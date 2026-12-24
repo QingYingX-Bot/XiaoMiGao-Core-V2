@@ -10,6 +10,12 @@
 #   GsCore  ：plugins/compat/pkgs/gscore/<插件目录>/
 #   AstrBot ：plugins/compat/pkgs/astrbot/<插件目录>/
 
+# 云崽（Yunzai）插件兼容开关
+yunzai:
+  game_aliases: false
+  ecosystem_preload: false
+  runtime: true
+
 # 总开关；关掉时不会加载任何外来插件，也不影响 JiuLi 自身
 enabled: false
 

@@ -9,9 +9,10 @@
 
 ```
 plugins/compat/
-  index.js       接入 JiuLi 分发的一个云崽插件（beforeMessage 钩子，priority -1e9）
+  index.js       接入 MiGao 分发的一个云崽插件（beforeMessage 钩子，priority -1e9）
   package.json   Koishi 桥接依赖与外来 npm 插件的安装位置
   hosts/         可放 <生态>.js 覆盖内置宿主
+  yunzai/        云崽插件兼容转发层（原 src/compat：config/util/plugins/modules/puppeteer/renderer 等）
   pkgs/
     koishi/      Koishi 插件（手动放的目录；也可 cd plugins/compat && pnpm add koishi-plugin-x）
     gscore/      GsCore 插件（<插件名>/__init__.py 或 <插件名>.py）
@@ -27,8 +28,12 @@ plugins/compat/
 
 ```yaml
 enabled: true
-timeout_ms: 15000     # 单个外来插件处理一条消息的上限，超时交回 JiuLi
+timeout_ms: 15000     # 单个外来插件处理一条消息的上限，超时交回 MiGao
 intercept: true       # 外来插件回了消息就不再走云崽插件
+yunzai:               # 云崽插件兼容开关
+  game_aliases: false
+  ecosystem_preload: false
+  runtime: true
 ecosystems:
   koishi:
     enabled: true

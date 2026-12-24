@@ -6,7 +6,7 @@
 |---|---|
 |`src/core`、`src/runtime`、`src/accounts`、`src/storage`、`src/render`、`src/types`|框架源码和类型|
 |`src/bootstrap`|CLI 和框架共享的路径、配置、调优、浏览器发现、事件监听入口。手写 JS 可在编译前读取|
-|`src/compat`|必要的旧包名和显式转发模块。外部插件请使用公开包入口，旧版硬编码相对路径需要调整|
+|`plugins/compat/yunzai`|云崽插件的旧包名和显式转发模块。外部插件请使用公开包入口，旧版硬编码相对路径需要调整|
 |`lib/`|TypeScript 编译输出。重建用 `pnpm build`，无需修改产物|
 |`plugins/`、`renderers/`|扫描的插件与渲染后端。外部插件独立安装，浏览器和 Shotium 运行文件分别留在各自的 runtime|
 |`src/cli/`|配置、插件管理及离线数据维护。`templates/` 供 CLI 创建插件，用户生成的个人插件仍放在 `plugins/example/`|

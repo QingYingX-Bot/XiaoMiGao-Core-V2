@@ -38,7 +38,7 @@ export function logical(name, get) {
   }
   if (name === 'migao' || name === 'jiuli') {
     const core = get('core')
-    return {compat:core.compat,perf:mergeConfig(core.perf,get('plugins').perf),redis_fallback:get('redis').redis_fallback}
+    return {perf:mergeConfig(core.perf,get('plugins').perf),redis_fallback:get('redis').redis_fallback}
   }
   return get(sources[name]?.[0] ?? name)
 }

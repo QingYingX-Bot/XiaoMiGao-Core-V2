@@ -35,6 +35,9 @@
 
 |字段|默认值|生效|
 |---|---|---|
+|`yunzai.game_aliases`|`false`|重启|
+|`yunzai.ecosystem_preload`|`false`|重启|
+|`yunzai.runtime`|`true`|重启|
 |`enabled`|`false`|重启|
 |`timeout_ms`|`15000`|重启|
 |`intercept`|`true`|重启|
@@ -70,11 +73,6 @@
 |`proxyAddress`|`null`|重启|
 |`file_max_bytes`|`33554432`|重启|
 |`file_max_count`|`512`|重启|
-|`compat.spoof_yunzai`|`false`|重启|
-|`compat.globals`|`true`|重启|
-|`compat.game_aliases`|`false`|重启|
-|`compat.ecosystem_preload`|`false`|重启|
-|`compat.runtime`|`true`|重启|
 |`perf.event_max_pending`|`256`|重启|
 |`perf.metrics`|`true`|重启|
 |`perf.count_flush_ms`|`1000`|仅旧宿主兼容，新统计忽略|

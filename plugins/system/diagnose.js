@@ -26,9 +26,8 @@ export default class Diagnose extends MiGaoPlugin {
     try {
       realVersion = JSON.parse(await (await import('node:fs/promises')).readFile('package.json', 'utf8')).version
     } catch {}
-    const compat = cfg.package.name === 'trss-yunzai' ? `（兼容 TRSS-Yunzai v${cfg.package.version}）` : ''
     lines.push(
-      `【运行】MiGao v${realVersion}${compat}`,
+      `【运行】MiGao v${realVersion}`,
       `运行时长 ${Bot.getTimeDiff()} · 内存 ${(process.memoryUsage().rss / 1024 / 1024).toFixed(1)}MB · Node ${process.version} ${process.platform}/${process.arch}`,
     )
 

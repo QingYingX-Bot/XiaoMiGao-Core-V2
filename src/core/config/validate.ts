@@ -123,12 +123,15 @@ export function validateConfig(name: string, value: any, file: string) {
   if (['migao','jiuli'].includes(name)) {
     for (const key of ['once_instance','event_index','metrics','reload_restart_on_heap_pressure']) boolean(value.perf,key)
     if (value.perf === null) bad('perf')
-    if (value.compat === null) bad('compat')
-    object(value.perf,'perf');object(value.compat,'compat');boolean(value,'redis_fallback')
+    object(value.perf,'perf');boolean(value,'redis_fallback')
     integer(value.perf,'event_max_pending',1)
     if(value.perf?.load_concurrency !== 'auto')integer(value.perf,'load_concurrency',1)
     for(const key of ['count_flush_ms','slow_plugin_ms','reload_limit','reload_window','reload_global_limit'])integer(value.perf,key)
-    for(const key of ['globals','runtime','game_aliases','ecosystem_preload','spoof_yunzai'])boolean(value.compat,key)
+  }
+  if (name === 'compat') {
+    if (value.yunzai === null) bad('compat.yunzai')
+    object(value.yunzai,'compat.yunzai')
+    for (const key of ['game_aliases','ecosystem_preload','runtime']) boolean(value.yunzai,key)
   }
   if(name === 'renderer'){ integer(value,'init_timeout_ms',1,2147483647); integer(value,'concurrency',1);integer(value,'max_pending',1) }
   if(name === 'group')for(const group of Object.values(value) as any[]){if (!group) bad('group');object(group,'group');integer(group,'groupCD');integer(group,'singleCD');for(const key of ['enable','disable','botAlias'])list(key,group[key],true)}

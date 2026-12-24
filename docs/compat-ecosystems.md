@@ -64,6 +64,9 @@ ecosystems:
 | `ecosystems.koishi.plugins` | 空 | 一般不用填。`pnpm add` 装的会自动加载；需要单独给某个插件传配置时才写包名 |
 | `ecosystems.koishi.config` | 空 | 传给 Koishi 插件的配置：`{ "插件包名": { ... } }` |
 | `ecosystems.koishi.database` | 空 | 需要数据库的 Koishi 插件才要填，见 3.1 |
+| `yunzai.game_aliases` | `false` | 云崽插件兼容：启用 `#星铁` / `#绝区零` 等游戏别名 |
+| `yunzai.ecosystem_preload` | `false` | 云崽插件兼容：启动前预加载 miao/genshin 生态模块 |
+| `yunzai.runtime` | `true` | 云崽插件兼容：为消息挂载 `e.runtime` |
 
 ## 三、装插件
 

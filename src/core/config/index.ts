@@ -153,7 +153,7 @@ export class Cfg {
     return this.uin
   }
 
-  /** package.json；启用框架伪装时对外以框架标识替换 name / version */
+  /** package.json；对外使用 MiGao 名称与真实版本，保留原始包名/版本到 real_name / real_version */
   get package(): Record<string, any> {
     if (this._package) return this._package
     let pkg: Record<string, any> = {}
@@ -164,26 +164,24 @@ export class Cfg {
     }
     const name = this.frameworkName
     const version = this.frameworkVersion
-    /** 对外名与真实包名不一致时，保留真实值到 real_name / real_version */
     if (name && name !== pkg.name)
       pkg = { ...pkg, real_name: pkg.name, real_version: pkg.version, name, version }
     return (this._package = pkg)
   }
 
-  /** 对外暴露的框架名，仅 compat.spoof_yunzai 时显示为 trss-yunzai */
+  /** 对外暴露的框架名 */
   get frameworkName(): string {
-    return this.getCompat().spoof_yunzai === true ? 'trss-yunzai' : 'MiGao'
+    return 'MiGao'
   }
 
-  /** 自用默认使用真实版本；只有显式伪装时才使用兼容版本 */
+  /** 框架版本号：只使用 package.json 的真实版本 */
   get frameworkVersion(): string {
-    const compat = this.getCompat()
-    if (compat.spoof_yunzai === true) return String(compat.framework_version ?? compat.version ?? '3.1.3')
     return JSON.parse(fs.readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')).version
   }
 
+  /** 云崽（Yunzai）插件兼容开关（config/compat.yaml → yunzai） */
   getCompat() {
-    return this.getAllCfg('migao').compat || {}
+    return this.getAllCfg('compat').yunzai || {}
   }
 
   getPerf() {

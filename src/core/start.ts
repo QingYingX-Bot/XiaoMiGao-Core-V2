@@ -52,11 +52,7 @@ export async function start() {
   try {
     realVersion = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version
   } catch {}
-  const compat = cfg.getCompat()
-  const frameworkName = cfg.frameworkName
   process.title = `MiGao v${realVersion}`
-  if (frameworkName && frameworkName !== 'jiuli' && frameworkName !== 'MiGao')
-    process.title += ` (对外标识 ${frameworkName})`
 
 
   setLogDir(runtimePaths().logs)
@@ -96,11 +92,7 @@ export async function start() {
   }
 
   bot.makeLog('mark', '──────── 启动中 ────────', 'MiGao')
-  bot.makeLog(
-    'mark',
-    `v${realVersion}${frameworkName !== 'MiGao' || cfg.frameworkVersion !== realVersion ? ` · 兼容标识 ${frameworkName} v${cfg.frameworkVersion}` : ''}`,
-    'MiGao',
-  )
+  bot.makeLog('mark', `v${realVersion}`, 'MiGao')
 
   // id 用短名，避免被日志对齐截断
   const fatalEvents: Array<[string, string]> = [

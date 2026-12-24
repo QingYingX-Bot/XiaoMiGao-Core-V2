@@ -3,7 +3,7 @@ import { paths } from './lib/paths.js'
 import { fork } from 'node:child_process'
 import { createRequire } from 'node:module'
 import path from 'node:path'
-import Renderer from '../../src/compat/renderer/Renderer.js'
+import Renderer from '../../plugins/compat/yunzai/renderer/Renderer.js'
 import { stopChild } from '../../lib/core/process-child.js'
 function workerAlive(child) {
   return !!child?.pid && child.exitCode == null && child.signalCode == null

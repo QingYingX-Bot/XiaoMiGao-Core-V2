@@ -1,10 +1,10 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import moment from 'moment'
-import { MiGaoPlugin, cfg } from 'migao'
+import { MiGaoPlugin } from 'migao'
 import { PluginsLoader, renderService } from 'migao/core'
 
-/** 真实框架版本（cfg.package 可能被伪装成 trss-yunzai） */
+/** 框架版本 */
 let realVersion
 function getRealVersion() {
   if (realVersion) return realVersion
@@ -76,12 +76,10 @@ export default class Status extends MiGaoPlugin {
   /** 主人视图：运行时间 / 内存 / 系统 / 收发消息 */
   async summary() {
     const {recv,send,recvAll,sendAll,users,groups,groupUsers,privateUsers,identities} = Bot.statistics?.config.enabled ? await Bot.statistics.overview() : {recv:'—',send:'—',recvAll:'—',sendAll:'—',users:'—',groups:'—'}
-    const name =
-      cfg.frameworkName === 'MiGao' ? 'MiGao' : `MiGao（对外标识 ${cfg.frameworkName}）`
     const rules = PluginsLoader.priority.reduce((n, i) => n + (i.plugin.rule?.length || 0), 0)
 
     return [
-      `${name} v${getRealVersion()}`,
+      `MiGao v${getRealVersion()}`,
       `运行时间：${Bot.getTimeDiff()}`,
       `内存使用：${mb(process.memoryUsage().rss)} / 系统 ${mb(os.totalmem())}`,
       `系统版本：${osName()} · ${process.platform} ${process.arch}`,

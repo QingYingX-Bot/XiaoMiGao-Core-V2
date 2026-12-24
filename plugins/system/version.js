@@ -1,5 +1,5 @@
 import fs from 'node:fs'
-import { MiGaoPlugin, cfg } from 'migao'
+import { MiGaoPlugin } from 'migao'
 
 /**
  * #版本
@@ -72,7 +72,6 @@ export default class Version extends MiGaoPlugin {
     const commit = await this.gitCommit()
     const msg = [
       `MiGao v${Version.realVersion()}`,
-      `插件可见的框架标识：${cfg.frameworkName} v${cfg.frameworkVersion}（config/core.yaml → compat）`,
       `Node：${process.version}  ${process.platform} ${process.arch}`,
       commit ? `提交：${commit}` : '',
       `许可：GPL-3.0（基于 TRSS-Yunzai 重构）`,

@@ -12,8 +12,8 @@ after(async()=>{await core.cfg.close();await core.renderService.stop();process.c
 test('public imports are read only and legacy shims share service identities',async()=>{
  assert.deepEqual(fs.readdirSync(root),[])
  assert.equal(api.cfg,core.cfg);assert.equal(api.renderService,core.renderService)
- assert.equal((await import('../../../src/compat/config/config.js')).default,core.cfg)
- assert.equal((await import('../../../src/compat/plugins/plugin.js')).default,core.BasePlugin)
+ assert.equal((await import('../../../plugins/compat/yunzai/config/config.js')).default,core.cfg)
+ assert.equal((await import('../../../plugins/compat/yunzai/plugins/plugin.js')).default,core.BasePlugin)
  const {createRequire}=await import('node:module')
  assert.ok(createRequire(join(repo,'dev/tests/fixtures/commands.js')).resolve('migao'))
  for(const name of ['md5','node-fetch','oicq'])assert.ok(await import(name))

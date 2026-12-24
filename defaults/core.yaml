@@ -16,12 +16,6 @@ msg_type_count: false
 proxyAddress: null
 file_max_bytes: 33554432
 file_max_count: 512
-compat:
-  spoof_yunzai: false
-  globals: true
-  game_aliases: false
-  ecosystem_preload: false
-  runtime: true
 perf:
   event_max_pending: 256
   metrics: true
