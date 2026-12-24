@@ -1324,7 +1324,13 @@ class PluginsLoader {
    * 类形态定义同名方法即可；DSL 形态的 beforeMessage(fn) / afterMessage(fn) 会绑定为同名方法
    */
   private async runHooks(e: MiGaoEvent, entries: PluginEntry[], name: 'beforeMessage' | 'afterMessage') {
-    for (const entry of entries) {
+    /**
+     * 钩子按 priority 排序后执行。事件索引是按加载顺序建的（sortPriority 只重排 priority 数组，
+     * 不重建索引），直接遍历会让钩子的先后取决于目录扫描顺序。生态兼容层靠 beforeMessage 拦截分发，
+     * 顺序不稳定就会出现「有时两边都回复、有时都不回复」。
+     */
+    const ordered = [...entries].sort((a, b) => priorityRank(a.priority) - priorityRank(b.priority) || (a.order ?? 0) - (b.order ?? 0))
+    for (const entry of ordered) {
       if (this.retiring.has(entry.key) || !this.priority.includes(entry)) continue
       const fn = entry.plugin?.[name]
       if (typeof fn !== 'function') continue

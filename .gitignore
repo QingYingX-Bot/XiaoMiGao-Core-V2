@@ -18,6 +18,8 @@ temp/
 !/plugins/README.md
 !/plugins/system
 !/plugins/adapter
+!/plugins/compat
+plugins/compat/node_modules/
 
 # 插件在 config/ 根目录写配置（可能含账号凭据），不入库
 /config/*
@@ -32,6 +34,13 @@ plugins/_test-fixtures/
 .vscode/
 *.log
 test/.commit-msg
+
+# Python 兼容层（lib/compat/py）运行产生的字节码
+__pycache__/
+*.pyc
+
+# docs 只放讲述框架本身的文档；生态调研报告留在本地参考，不入库
+docs/research/
 
 # 测试/调试临时产物
 test/.tmp-*
