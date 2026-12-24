@@ -38,18 +38,6 @@
 |`yunzai.game_aliases`|`false`|重启|
 |`yunzai.ecosystem_preload`|`false`|重启|
 |`yunzai.runtime`|`true`|重启|
-|`enabled`|`false`|重启|
-|`timeout_ms`|`15000`|重启|
-|`intercept`|`true`|重启|
-|`ecosystems.koishi.enabled`|`false`|重启|
-|`ecosystems.koishi.plugins`|`[]`|重启|
-|`ecosystems.koishi.config`|`{}`|重启|
-|`ecosystems.gscore.enabled`|`false`|重启|
-|`ecosystems.gscore.python`|`""`|重启|
-|`ecosystems.gscore.env`|`{}`|重启|
-|`ecosystems.astrbot.enabled`|`false`|重启|
-|`ecosystems.astrbot.python`|`""`|重启|
-|`ecosystems.astrbot.env`|`{}`|重启|
 
 ## core.yaml
 

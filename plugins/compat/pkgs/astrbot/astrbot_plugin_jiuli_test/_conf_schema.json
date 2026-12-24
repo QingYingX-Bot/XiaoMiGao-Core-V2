@@ -1,7 +1,0 @@
-{
-  "greeting": {
-    "type": "string",
-    "description": "问候语",
-    "default": "你好"
-  }
-}

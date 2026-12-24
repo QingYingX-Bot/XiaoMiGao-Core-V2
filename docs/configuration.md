@@ -6,9 +6,10 @@
 
 |实例内相对路径|用途|旧来源|
 |---|---|---|
-|config/core.yaml|核心开关、兼容、消息队列、统计、堆上限、定时控制|bot、migao、jiuli|
+|config/core.yaml|核心开关、消息队列、统计、堆上限、定时控制|bot、migao、jiuli|
 |config/logger.yaml|日志等级、格式、截断|bot 的 log_*|
 |config/plugins.yaml|内置模块选择、加载超时、文件监听、并发、重载保护|bot 与 migao 的插件设置|
+|config/compat.yaml|云崽插件兼容开关（game_aliases / ecosystem_preload / runtime）|compat|
 |config/groups.yaml|群规则、别名、冷却|group|
 |config/permissions.yaml|主人、黑白名单、好友和入群策略|other|
 |config/statistics.yaml|采集、媒体、规则、时区、榜单、缓存与日志|独立配置|

@@ -10,6 +10,7 @@
 | `example/` | **你的** | 自己写的插件，一个 `.js` 一个功能，增删改即时热重载 | 随意 |
 | `system/` | 框架 | 内置功能：状态 / 帮助 / 设置主人（新增·删除主人）/ 词条 / 诊断 / 重载 / 重启 / 更新 / 日志 / 版本 / 云崽 ck 文件兼容（`data/MysCookie`） … | 不要整删 |
 | `adapter/` | 框架 | `stdin.js` 终端交互、`mock.js` 调试 | 不要删 |
+| `compat/` | 框架 | 云崽插件兼容转发层（`plugins/compat/yunzai`：旧包名、配置、渲染等转发） | 不要删 |
 | `<第三方>/` | 别人 | clone 来的插件，**不入 git**，依赖由 `pnpm install` 装 | 随意 |
 
 自带演示已移除，CLI 从 `src/cli/templates/` 创建用户插件。`system/add.js`、`system/mys-ck-compat.js` 默认关闭。仅扫描 `builtin_adapters` 选中的内置适配器，mock 另需 `MIGAO_MOCK=1`。详见[配置指南](../docs/configuration.md)。

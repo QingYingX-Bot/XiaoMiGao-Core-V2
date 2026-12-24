@@ -1,85 +1,35 @@
-# 生态兼容（plugins/compat）
+# 云崽兼容层（plugins/compat/yunzai）
 
-让 JiuLi 除了云崽插件，还能加载 **Koishi / GsCore（早苗）/ AstrBot** 的插件。
-怎么开启、怎么装插件、能用哪些功能：见使用手册
-[`docs/compat-ecosystems.md`](../../docs/compat-ecosystems.md)；
-分支定位与整体兼容情况：[`V2.md`](../../V2.md)。
+这里只保留云崽（TRSS-Yunzai）插件兼容转发层，原 `src/compat` 已迁入 `plugins/compat/yunzai/`。
 
 ## 目录
 
 ```
 plugins/compat/
-  index.js       接入 MiGao 分发的一个云崽插件（beforeMessage 钩子，priority -1e9）
-  package.json   Koishi 桥接依赖与外来 npm 插件的安装位置
-  hosts/         可放 <生态>.js 覆盖内置宿主
-  yunzai/        云崽插件兼容转发层（原 src/compat：config/util/plugins/modules/puppeteer/renderer 等）
-  pkgs/
-    koishi/      Koishi 插件（手动放的目录；也可 cd plugins/compat && pnpm add koishi-plugin-x）
-    gscore/      GsCore 插件（<插件名>/__init__.py 或 <插件名>.py）
-    astrbot/     AstrBot 插件（含 main.py 的目录，可带 metadata.yaml / _conf_schema.json）
+  yunzai/
+    common/       common 工具转发
+    config/       配置、日志、Redis、初始化转发
+    listener/     事件监听器转发
+    modules/      旧包名模块：jiuli / md5 / node-fetch / oicq
+    other/        安装、重启、日志、更新、版本转发
+    plugins/      插件基类、配置、handler、loader、runtime 转发
+    puppeteer/    云崽 puppeteer 接口转发
+    renderer/     art-template 渲染器转发
+    util.js       工具集合转发
 ```
 
-> 这个目录有自己的 `package.json`，所以里面的文件**不能** `import 'jiuli'`（模块解析会被它截断）。
-> 需要框架能力就用全局变量（`Bot` / `logger` / `segment`）或相对路径 `../../lib/...`。
+根 `package.json` 通过 link 依赖引用 `plugins/compat/yunzai/modules/{jiuli,md5,node-fetch,oicq}`。
+本目录根下没有 `index.js`，不会被当作生态兼容插件加载；`yunzai/` 由适配器、系统插件和旧云崽插件按路径引用。
 
-## 开关
+## 配置
 
-`config/compat.yaml`：
+`defaults/compat.yaml`（实例可覆盖 `config/compat.yaml`）：
 
 ```yaml
-enabled: true
-timeout_ms: 15000     # 单个外来插件处理一条消息的上限，超时交回 MiGao
-intercept: true       # 外来插件回了消息就不再走云崽插件
-yunzai:               # 云崽插件兼容开关
-  game_aliases: false
-  ecosystem_preload: false
-  runtime: true
-ecosystems:
-  koishi:
-    enabled: true
-    plugins: []       # 额外加载的包名；不写则扫描 pkgs/koishi/
-    database: ''      # 需要数据库时填 @koishijs/plugin-database-sqlite（自行 pnpm add）
-  gscore:
-    enabled: true
-    python: ''        # 留空自动探测
-    env: {}
-  astrbot:
-    enabled: true
+yunzai:
+  game_aliases: false      # 启用 #星铁 / #绝区零 等游戏别名
+  ecosystem_preload: false # 启动前预加载 miao/genshin 生态模块
+  runtime: true            # 为消息挂载 e.runtime
 ```
 
-## 装插件
-
-```bash
-# Koishi
-cd plugins/compat && pnpm install --ignore-workspace --ignore-scripts
-cd plugins/compat && pnpm add --ignore-workspace koishi-plugin-xxx
-
-# Python 生态：放目录 + 用 pip 装插件自己声明的依赖
-python -m pip install -r pkgs/astrbot/<插件名>/requirements.txt
-```
-
-## 回归测试用的真实插件样本
-
-用来证明"真实生态插件零改动可跑"的四个样本：
-
-| 来源 | 位置 | 说明 |
-|---|---|---|
-| `pkgs/astrbot/helloworld/` | 仓库内 | <https://github.com/Soulter/helloworld>（AstrBot 官方模板 v1.3.0），原样收录 |
-| `pkgs/gscore/gs_test.py` | 仓库内 | `gsuid_core/buildin_plugins/gs_test.py`（GsCore 官方回归插件），原样收录 |
-| `koishi-plugin-markdown` | `package.json` 的依赖 | npm 上的真实社区插件，随 `pnpm install` 装上 |
-| `pkgs/koishi/koishi-plugin-jiuli-test/` | 仓库内 | 本仓库自写（模仿真实 koishi-plugin 的 CJS 形状） |
-
-`pkgs/astrbot/astrbot_plugin_jiuli_test/`、`pkgs/gscore/gs_jiuli_test/` 是本仓库自写的夹具插件，
-分别覆盖 AstrBot 的各种 filter / 消息组件、GsCore 的六种触发器与多步会话。
-
-> `koishi-plugin-markdown` 只是为了回归测试才作为依赖带上；开 Koishi 兼容后它会被自动加载，
-> 不需要的话 `cd plugins/compat && pnpm remove koishi-plugin-markdown` 即可（对应测试项会变成跳过）。
-
-## 已知边界
-
-- GsCore/AstrBot 的插件必须是 Python，跑在边车进程里；PIL 绘图、SQLModel 真实表、
-  WebUI、LLM Provider 等重运行时未实现，用到就会明确报错（不会静默失败）
-- Koishi 的 `ctx.database` / `console` / `puppeteer` / `assets` 默认没有：插件 `inject` 这些服务时
-  cordis 会**静默不加载**，宿主已加依赖预检并在日志里告警
-- 插件靠 `ev.user_id` / `ev.group_id` 做绑定查询时，字段映射错了会静默查不到 ——
-  对应的映射已有回归测试（`dev/tests/compat/compat-gscore.mjs` 的"身份测试"）
+> Koishi / GsCore / AstrBot 生态兼容已从本仓库移除；`plugins/compat/pkgs/`、`src/ecosystems/` 与相关测试/文档均已删除。

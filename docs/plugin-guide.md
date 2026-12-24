@@ -23,7 +23,7 @@ export default class Example extends MiGaoPlugin {
 
 事件包含来源账号、场景、会话、消息段和路由字段。使用 e.reply 保持回复账号与会话绑定；不要从原始 raw 自行覆盖用户或权限。owner/admin 规则仅适用于相应群身份。未知发送结果不自动重发。
 
-规则返回 false 才继续；accept 返回字符串 return 终止后续处理；beforeMessage 返回 false 拦截。处理结果错误会标记失败并保留下一事件继续运行。游戏别名改写和生态预载均需要在 compat 中显式启用。
+规则返回 false 才继续；accept 返回字符串 return 终止后续处理；beforeMessage 返回 false 拦截。处理结果错误会标记失败并保留下一事件继续运行。游戏别名改写和生态预载均需要在 `config/compat.yaml` 的 `yunzai` 中显式启用。
 
 定时任务由扩展 owner 管理。其他扩展加载时不会重建已有 job；skip 防止该任务重叠。makeConfig 可绑定 resources，多 owner 共享同一配置，最后 owner 退出才 flush 和关闭。
 

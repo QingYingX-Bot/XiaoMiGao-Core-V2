@@ -6,7 +6,6 @@
 
 ### 新增
 
-- 生态兼容层：支持加载 Koishi / GsCore（早苗）/ AstrBot 插件（`src/ecosystems`、`plugins/compat`、`defaults/compat.yaml`）。
 - 自用布局：拆分默认配置、实例配置、数据目录、运行目录、日志目录和临时目录，提供旧布局迁移与恢复工具。
 - 消息归档、SQLite 统计、动态重算、备份校验和水群榜能力。
 - 统一 Puppeteer 与 Shotium 渲染服务，管理队列、后端选择、模板缓存和进程清理。
@@ -27,6 +26,7 @@
 
 - 删除云崽版本伪装配置 `compat.spoof_yunzai`、`framework_version` / `3.1.3` 回退逻辑，以及无代码读取的 `compat.globals`。
 - 删除 `src/compat` 目录（实现全部迁至 `plugins/compat/yunzai`，不保留转发壳）。
+- 移除 Koishi / GsCore / AstrBot 生态兼容层及其配置、测试、文档；仅保留云崽兼容层 `plugins/compat/yunzai`。
 
 ### 修复
 

@@ -111,10 +111,6 @@ export default class Example extends MiGaoPlugin {
 
 详细契约见[扩展开发指南](docs/plugin-guide.md)。
 
-## 生态兼容（可选）
-
-仓库附带 Koishi / GsCore（早苗）/ AstrBot 的兼容宿主，源码位于 `src/ecosystems/`，插件入口为 `plugins/compat/`。默认关闭，配置见 `defaults/compat.yaml`（实例可覆盖 `config/compat.yaml`）。启用前在 `plugins/compat` 独立安装依赖（`pnpm install --ignore-workspace --ignore-scripts`），Python 生态需要本机 Python 3。使用说明见[生态兼容使用手册](docs/compat-ecosystems.md)。
-
 ## 渲染
 
 渲染服务统一管理请求队列、后端选择、模板缓存和停止清理。
@@ -152,8 +148,6 @@ npm run package:release /absolute/path/to/new-release-directory
 ```
 
 `npm test` 只运行框架类型检查、框架测试和框架文档检查。真实服务测试通过环境变量启用，未启用时明确显示 skipped。
-
-生态兼容层测试单独运行：`npm run test:compat`（需先在 `plugins/compat` 安装依赖，GsCore 回归还需要 Python 的 `async_timeout`），完整链路为 `npm run test:compat:integration`。
 
 本地交付脚本直接向空目录编译，不修改工作区 `lib/`，不推送也不部署。发布目录不包含 `dev/`、实例配置、运行数据或渲染器 runtime。部署时使用：
 
