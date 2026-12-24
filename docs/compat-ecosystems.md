@@ -3,7 +3,7 @@
 JiuLi 除了云崽（TRSS-Yunzai）插件，还能加载 **Koishi**、**GsCore（早苗）**、**AstrBot** 的插件。
 本文是使用说明：怎么开启、怎么装插件、哪些功能能用、出问题怎么查。
 
-> 这个能力目前在 **`v2` 分支**上，是探索性实现，**暂不建议用于生产环境**。
+> 这个能力已合并到当前 `migao` 分支，默认关闭，属于探索性实现，**暂不建议用于生产环境**。
 > 分支定位与整体兼容情况见 [V2.md](../V2.md)。
 
 ## 一、装之前先确认
@@ -21,7 +21,7 @@ JiuLi 除了云崽（TRSS-Yunzai）插件，还能加载 **Koishi**、**GsCore�
 
 ## 二、开启
 
-编辑 `config/config/compat.yaml`：
+编辑 `config/compat.yaml`：
 
 ```yaml
 enabled: true
@@ -97,7 +97,7 @@ pnpm add @koishijs/plugin-database-sqlite
 ```
 
 ```yaml
-# config/config/compat.yaml
+# config/compat.yaml
 ecosystems:
   koishi:
     database: '@koishijs/plugin-database-sqlite'
@@ -221,7 +221,7 @@ python -m pip install -r plugins/compat/pkgs/astrbot/astrbot_plugin_xxx/requirem
 
 ## 七、关闭或卸载
 
-- 临时关闭：`config/config/compat.yaml` → `enabled: false`，然后 `#重启`
+- 临时关闭：`config/compat.yaml` → `enabled: false`，然后 `#重启`
 - 只关某个生态：把对应的 `enabled` 改成 `false`
 - 不想要这个功能：直接用 `master` 分支 —— 兼容层只存在于 `v2`，不会再合并回 `master`
 

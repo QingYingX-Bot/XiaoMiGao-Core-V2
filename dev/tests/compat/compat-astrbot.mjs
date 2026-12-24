@@ -9,7 +9,7 @@ import { check, makeApi, makeDispatcher, summary, textOf } from './compat-harnes
 
 async function main() {
   console.log('AstrBot 兼容层自测')
-  const host = (await import('../lib/compat/hosts/astrbot.js')).default
+  const host = (await import('../../../src/ecosystems/hosts/astrbot.js')).default
   const { api, sent } = makeApi({ python: '', env: {} })
   const dispatch = makeDispatcher(host, sent)
 

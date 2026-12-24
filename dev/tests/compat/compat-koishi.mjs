@@ -9,7 +9,10 @@
 import assert from 'node:assert'
 import fs from 'node:fs'
 import path from 'node:path'
-import { jiuLiToUniversal, toSegments } from '../lib/compat/bridge.js'
+import { jiuLiToUniversal, toSegments } from '../../../src/ecosystems/bridge.js'
+import { createRequire } from 'node:module'
+try { createRequire(path.resolve('plugins/compat/package.json')).resolve('koishi') }
+catch { console.log('跳过：未安装 plugins/compat 依赖（cd plugins/compat && pnpm install --ignore-workspace --ignore-scripts）'); process.exit(0) }
 
 const FIXTURE = path.resolve('plugins/compat/pkgs/koishi/koishi-plugin-jiuli-test')
 
@@ -26,7 +29,7 @@ function check(name, fn) {
 
 async function main() {
   console.log('Koishi 兼容层自测')
-  const host = (await import('../lib/compat/hosts/koishi.js')).default
+  const host = (await import('../../../src/ecosystems/hosts/koishi.js')).default
 
   /** 假 api：收集宿主发出去的消息 */
   const sent = []
@@ -42,7 +45,7 @@ async function main() {
       if (level === 'error' || level === 'warn') console.log(`    [${level}] ${msg}`)
     },
     sendTo: async (target, msg) => {
-      /** 与真实的 lib/compat/index.js → sendTo 一样：通用元素在这里才变成 JiuLi segment */
+      /** 与真实的 src/ecosystems/index.js → sendTo 一样：通用元素在这里才变成 JiuLi segment */
       sent.push({ target, msg: toSegments(msg) })
       return true
     },

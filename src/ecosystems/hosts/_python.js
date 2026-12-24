@@ -15,6 +15,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import readline from 'node:readline'
 import { promisify } from 'node:util'
+import { fileURLToPath } from 'node:url'
 
 const execFileAsync = promisify(execFile)
 
@@ -54,13 +55,13 @@ export async function detectPython(explicit) {
  * 建一个 Python 边车宿主
  * @param opts.id 生态 id（gscore / astrbot）
  * @param opts.name 展示名
- * @param opts.boot 引导脚本（相对 lib/compat/py/）
+ * @param opts.boot 引导脚本（相对 src/ecosystems/py/）
  * @param opts.pluginDir 插件目录
  * @param opts.readyTimeout 启动等待上限
  */
 export function createPythonHost(opts) {
   const { id, name, boot, pluginDir } = opts
-  const shimDir = path.resolve('lib/compat/py')
+  const shimDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../py')
   const bootScript = path.resolve(shimDir, boot)
 
   return {

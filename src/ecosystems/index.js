@@ -120,7 +120,7 @@ export function makeHostApi(id) {
     /** 可选的渲染：需要图片的插件（帮助图、面板）走内核渲染，拿不到就返回 false */
     async render(tpl, data, opts) {
       try {
-        const { default: renderService } = await import('../core/render/index.js')
+        const { default: renderService } = await import('../../lib/core/render/index.js')
         return await renderService.render(tpl, data, opts)
       } catch {
         return false
@@ -131,12 +131,12 @@ export function makeHostApi(id) {
       try {
         const cfg = globalThis.cfg
         return {
-          name: cfg?.frameworkName || 'JiuLi',
+          name: cfg?.frameworkName || 'MiGao',
           version: cfg?.package?.version || '0.0.0',
           uin: [...(globalThis.Bot?.uin || [])],
         }
       } catch {
-        return { name: 'JiuLi', version: '0.0.0', uin: [] }
+        return { name: 'MiGao', version: '0.0.0', uin: [] }
       }
     },
   }

@@ -35,7 +35,7 @@ plugins/_test-fixtures/
 *.log
 test/.commit-msg
 
-# Python 兼容层（lib/compat/py）运行产生的字节码
+# Python 兼容层（src/ecosystems/py）运行产生的字节码
 __pycache__/
 *.pyc
 

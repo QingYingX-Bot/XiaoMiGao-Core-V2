@@ -20,7 +20,7 @@
  * 此时拿不到任何账号，宿主想主动发消息会失败。
  */
 import BasePlugin from '../../lib/core/plugin.js'
-import { compat, getConfig } from '../../lib/compat/index.js'
+import { compat, getConfig } from '../../src/ecosystems/index.js'
 
 /** online 监听与启动状态（模块级：热重载时旧实例的清理函数要能被新实例接住） */
 const state = {

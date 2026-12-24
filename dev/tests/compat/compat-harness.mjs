@@ -1,7 +1,7 @@
 /**
  * 生态兼容层测试公共部分：假 api + 造 JiuLi 事件
  */
-import { jiuLiToUniversal, toSegments } from '../lib/compat/bridge.js'
+import { jiuLiToUniversal, toSegments } from '../../../src/ecosystems/bridge.js'
 
 let failed = 0
 

@@ -24,7 +24,7 @@ for (const name of entries) {
  fs.mkdirSync(path.dirname(path.join(destination,name)), {recursive:true})
  fs.cpSync(source,path.join(destination,name),{recursive:true,filter:include,preserveTimestamps:true})
 }
-for (const name of ['system','adapter','message-stats']) {
+for (const name of ['system','adapter','message-stats','compat']) {
  const source=path.join(root,'plugins',name)
  if(fs.existsSync(source))fs.cpSync(source,path.join(destination,'plugins',name),{recursive:true,filter:include})
 }
@@ -36,6 +36,6 @@ metadata.migaoBuild = buildDigest(destination)
 fs.writeFileSync(path.join(destination,'package.json'), JSON.stringify(metadata,null,2)+'\n')
 for (const file of ['dev','examples','scripts','tests','runtime','config','data','renderers/shotium/runtime','renderers/puppeteer/runtime'])
   if (fs.existsSync(path.join(destination,file))) throw Error('Unexpected release content: '+file)
-for (const file of ['src/storage/sqlite/water.js','plugins/message-stats/resources/avatar.mjs','plugins/message-stats/resources/range.mjs','src/storage/sqlite/checks.js','src/storage/sqlite/migrations.js','plugins/message-stats/index.js','plugins/message-stats/resources/ranking.html','plugins/message-stats/resources/views.mjs',...['atoms','tokens','components','templates','bot-rank','bot-detail','bot-card','bot-help'].map(x=>'plugins/message-stats/resources/classic/'+x+'.mjs'),'src/statistics/service.js','src/storage/sqlite/worker.js','src/cli/statistics.mjs','defaults/statistics.yaml','src/cli/config.mjs','src/cli/plugin-admin.mjs','src/cli/maintenance/migrate-data.mjs','src/cli/templates/plugin-class/index.js','src/cli/templates/plugin-dsl/index.js','lib/storage/redis/index.js'])
+for (const file of ['src/storage/sqlite/water.js','plugins/message-stats/resources/avatar.mjs','plugins/message-stats/resources/range.mjs','src/storage/sqlite/checks.js','src/storage/sqlite/migrations.js','plugins/message-stats/index.js','plugins/message-stats/resources/ranking.html','plugins/message-stats/resources/views.mjs',...['atoms','tokens','components','templates','bot-rank','bot-detail','bot-card','bot-help'].map(x=>'plugins/message-stats/resources/classic/'+x+'.mjs'),'src/statistics/service.js','src/storage/sqlite/worker.js','src/cli/statistics.mjs','defaults/statistics.yaml','src/cli/config.mjs','src/cli/plugin-admin.mjs','src/cli/maintenance/migrate-data.mjs','src/cli/templates/plugin-class/index.js','src/cli/templates/plugin-dsl/index.js','lib/storage/redis/index.js','src/ecosystems/index.js','plugins/compat/index.js','defaults/compat.yaml'])
   if (!fs.existsSync(path.join(destination,file))) throw Error('Missing release module: '+file)
 console.log(destination)

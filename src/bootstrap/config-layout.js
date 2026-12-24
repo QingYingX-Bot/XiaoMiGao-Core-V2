@@ -6,7 +6,7 @@ import YAML from 'yaml'
 export const defaultRoot = fileURLToPath(new URL('../../defaults/', import.meta.url))
 export const configRoot = (cwd = process.cwd()) =>
   path.resolve(cwd, process.env.MIGAO_CONFIG_DIR || process.env.JIULI_CONFIG_DIR || 'config')
-export const sections = ['core','logger','plugins','groups','permissions','server','storage','redis','statistics','renderer','adapters/milky','adapters/satori']
+export const sections = ['core','logger','plugins','groups','permissions','server','storage','redis','statistics','renderer','compat','adapters/milky','adapters/satori']
 export const sources = {
   bot: ['core','logger','plugins'], migao: ['core','plugins','redis'], jiuli: ['core','plugins','redis'],
   other: ['permissions'], group: ['groups'], db: ['storage'], milky: ['adapters/milky'], satori: ['adapters/satori']

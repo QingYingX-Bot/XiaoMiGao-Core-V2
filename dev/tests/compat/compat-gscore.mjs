@@ -7,6 +7,11 @@
 import assert from 'node:assert'
 import fs from 'node:fs'
 import { check, makeApi, makeDispatcher, sleep, summary, textOf } from './compat-harness.mjs'
+import { spawnSync } from 'node:child_process'
+if (spawnSync(process.env.PYTHON || 'python3', ['-c', 'import async_timeout'], { stdio: 'ignore' }).status !== 0) {
+  console.log('跳过：缺少 Python 依赖 async_timeout（python3 -m pip install async_timeout）')
+  process.exit(0)
+}
 
 /** GsCore 仿制包的落盘位置隔离到测试目录，别碰真实 data/ */
 process.env.JIULI_GS_COMPAT_DATA = 'test/.tmp-gs-compat-data'
@@ -14,7 +19,7 @@ fs.rmSync('test/.tmp-gs-compat-data', { recursive: true, force: true })
 
 async function main() {
   console.log('GsCore 兼容层自测')
-  const host = (await import('../lib/compat/hosts/gscore.js')).default
+  const host = (await import('../../../src/ecosystems/hosts/gscore.js')).default
   const { api, sent } = makeApi({ python: '', env: {} })
   const dispatch = makeDispatcher(host, sent)
 

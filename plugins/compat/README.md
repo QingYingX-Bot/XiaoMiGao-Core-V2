@@ -23,7 +23,7 @@ plugins/compat/
 
 ## 开关
 
-`config/config/compat.yaml`：
+`config/compat.yaml`：
 
 ```yaml
 enabled: true
@@ -46,7 +46,8 @@ ecosystems:
 
 ```bash
 # Koishi
-cd plugins/compat && pnpm add koishi-plugin-xxx
+cd plugins/compat && pnpm install --ignore-workspace --ignore-scripts
+cd plugins/compat && pnpm add --ignore-workspace koishi-plugin-xxx
 
 # Python 生态：放目录 + 用 pip 装插件自己声明的依赖
 python -m pip install -r pkgs/astrbot/<插件名>/requirements.txt
@@ -76,4 +77,4 @@ python -m pip install -r pkgs/astrbot/<插件名>/requirements.txt
 - Koishi 的 `ctx.database` / `console` / `puppeteer` / `assets` 默认没有：插件 `inject` 这些服务时
   cordis 会**静默不加载**，宿主已加依赖预检并在日志里告警
 - 插件靠 `ev.user_id` / `ev.group_id` 做绑定查询时，字段映射错了会静默查不到 ——
-  对应的映射已有回归测试（`test/compat-gscore.mjs` 的"身份测试"）
+  对应的映射已有回归测试（`dev/tests/compat/compat-gscore.mjs` 的"身份测试"）
