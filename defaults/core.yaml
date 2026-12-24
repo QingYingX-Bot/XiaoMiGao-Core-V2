@@ -1,0 +1,28 @@
+no_handler_tip: false
+no_handler_tip_prefix: "#"
+max_old_space_size: 0
+update_time: 0
+restart_time: 0
+update_cron: null
+restart_cron: null
+stop_cron: null
+start_cron: null
+cache_group_member: true
+online_msg_exp: 1440
+file_to_url_time: 1
+file_to_url_times: null
+msg_type_count: false
+/→#: true
+proxyAddress: null
+file_max_bytes: 33554432
+file_max_count: 512
+compat:
+  spoof_yunzai: false
+  globals: true
+  game_aliases: false
+  ecosystem_preload: false
+  runtime: true
+perf:
+  event_max_pending: 256
+  metrics: true
+  count_flush_ms: 1000

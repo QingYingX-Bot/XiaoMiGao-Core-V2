@@ -1,0 +1,32 @@
+{
+  "account": "****9418",
+  "mode": "websocket",
+  "state": "connected",
+  "observed": [
+    {
+      "event": "C2C_MESSAGE_CREATE",
+      "scene": "private",
+      "selfTest": true,
+      "eventHash": "20a751144836f77eed0862d5d88ad3e74ee9d8f7b8133db4177d11098a71450e"
+    },
+    {
+      "event": "GROUP_MESSAGE_CREATE",
+      "scene": "group",
+      "selfTest": true,
+      "eventHash": "ef8e8e5f9d1123d115c065bd9767e8e54a01b1b258f0571f5d5d22c7d27e20c4"
+    }
+  ],
+  "counters": {
+    "received": 4,
+    "handled": 2,
+    "ignored": 2,
+    "rejected": 0,
+    "failed": 0,
+    "sendAttempts": 5,
+    "sent": 5,
+    "sendFailed": 0,
+    "sendUnsupported": 0,
+    "sendUnknown": 0
+  },
+  "note": "User-authorized destinations only. Client receipt confirmation is distinct from API receipts."
+}

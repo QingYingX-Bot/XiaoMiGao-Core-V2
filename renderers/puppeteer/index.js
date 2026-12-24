@@ -2,7 +2,7 @@ import Puppeteer from './lib/puppeteer.js'
 
 /**
  * puppeteer 渲染后端
- * @param config renderers/puppeteer/config.yaml 的配置内容
+ * @param config config/renderers/puppeteer.yaml 的配置内容
  * @returns renderer 渲染器对象
  * @returns renderer.id 渲染器ID，对应 renderer.yaml 中选择的 id
  * @returns renderer.type 渲染类型，保留字段，暂时支持 image

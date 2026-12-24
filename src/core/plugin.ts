@@ -1,5 +1,5 @@
-/** 插件基类：兼容云崽 `extends plugin`，也是 JiuLi 原生类形态插件的基类 */
-import type { JiuLiEvent, PluginOptions, Rule, Task, HandlerConfig } from './types.js'
+/** 插件基类：兼容云崽 `extends plugin`，也是 MiGao 原生类形态插件的基类 */
+import type { MiGaoEvent, PluginOptions, Rule, Task, HandlerConfig } from './types.js'
 
 const stateArr: Record<string, Record<string, any>> = {}
 const SymbolTimeout = Symbol('Timeout')
@@ -17,7 +17,7 @@ export default class plugin {
   namespace?: string
 
   /** 当前事件，由 loader 注入 */
-  e!: JiuLiEvent
+  e!: MiGaoEvent
   /** 旧插件常以 this.group_id / this.user_id 等简写访问上下文，由 loader 挂载 */
   [key: string]: any
 
@@ -63,7 +63,7 @@ export default class plugin {
     const name = opts.name || (this as any).__key || this.name
     if (!this._configPromise) {
       const { default: makeConfig } = await import('./plugin-config.js')
-      this._configPromise = makeConfig(name, defaults, opts.keep || {}, { watch: true, ...opts })
+      this._configPromise = makeConfig(name, defaults, opts.keep || {}, { ...opts, resources: this.resources })
     }
     return this._configPromise
   }
@@ -82,9 +82,8 @@ export default class plugin {
   }
 
   conKey(isGroup = false) {
-    return `${this.name}.${this.self_id || this.e.self_id}.${
-      isGroup ? this.group_id || this.e.group_id : this.user_id || this.e.user_id
-    }`
+    return JSON.stringify([this.__owner || this.name, this.name, this.e.adapter_id || '', this.self_id || this.e.self_id,
+      isGroup ? 'group' : 'user', isGroup ? this.group_id || this.e.group_id : this.user_id || this.e.user_id])
   }
 
   /**
@@ -157,3 +156,14 @@ export default class plugin {
 }
 
 export { stateArr }
+
+export function clearContexts(owner?: string) {
+  for (const key of Object.keys(stateArr)) {
+    if (owner && JSON.parse(key)[0] !== owner) continue
+    for (const context of Object.values(stateArr[key])) {
+      clearTimeout(context[SymbolTimeout])
+      context[SymbolResolve]?.(false)
+    }
+    delete stateArr[key]
+  }
+}

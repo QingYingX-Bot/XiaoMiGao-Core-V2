@@ -1,4 +1,4 @@
-import cfg from "../../lib/config/config.js"
+import cfg from "../../src/compat/config/config.js"
 import path from "node:path"
 import { ulid } from "ulid"
 

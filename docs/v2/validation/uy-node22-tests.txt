@@ -1,0 +1,850 @@
+TAP version 13
+# Subtest: closeout: direct configuration and CLI share instance PM2 settings and preserve custom files
+ok 1 - closeout: direct configuration and CLI share instance PM2 settings and preserve custom files
+  ---
+  duration_ms: 42.252729
+  type: 'test'
+  ...
+# Subtest: closeout: independent runtime CLI template links to installation and can import MiGao
+ok 2 - closeout: independent runtime CLI template links to installation and can import MiGao
+  ---
+  duration_ms: 218.970418
+  type: 'test'
+  ...
+# Subtest: closeout: default DSL template in an independent instance has a resolvable framework dependency
+ok 3 - closeout: default DSL template in an independent instance has a resolvable framework dependency
+  ---
+  duration_ms: 178.645043
+  type: 'test'
+  ...
+# Subtest: closeout: template cache stays bounded with file watching disabled and enabled
+ok 4 - closeout: template cache stays bounded with file watching disabled and enabled
+  ---
+  duration_ms: 161.973389
+  type: 'test'
+  ...
+# Subtest: closeout: concurrent first renders await backend initialization and old facade preserves methods
+ok 5 - closeout: concurrent first renders await backend initialization and old facade preserves methods
+  ---
+  duration_ms: 66.829544
+  type: 'test'
+  ...
+# Subtest: closeout: failing backend factory does not block another backend or shutdown
+ok 6 - closeout: failing backend factory does not block another backend or shutdown
+  ---
+  duration_ms: 6.208899
+  type: 'test'
+  ...
+# Subtest: closeout: HTTP deadline still removes listeners and releases its port
+ok 7 - closeout: HTTP deadline still removes listeners and releases its port
+  ---
+  duration_ms: 1047.754039
+  type: 'test'
+  ...
+# Subtest: configuration import and reads are side effect free; initialization preserves user values
+ok 8 - configuration import and reads are side effect free; initialization preserves user values
+  ---
+  duration_ms: 59.435519
+  type: 'test'
+  ...
+# Subtest: invalid hot configuration preserves last valid snapshot
+ok 9 - invalid hot configuration preserves last valid snapshot
+  ---
+  duration_ms: 5.992446
+  type: 'test'
+  ...
+# Subtest: pending configuration save is flushed on close
+ok 10 - pending configuration save is flushed on close
+  ---
+  duration_ms: 185.191482
+  type: 'test'
+  ...
+# Subtest: Level maps reuse handles and flush before close and reopen
+ok 11 - Level maps reuse handles and flush before close and reopen
+  ---
+  duration_ms: 76.894174
+  type: 'test'
+  ...
+# Subtest: shared extension configuration closes after its final owner and preserves pending save
+ok 12 - shared extension configuration closes after its final owner and preserves pending save
+  ---
+  duration_ms: 22.943352
+  type: 'test'
+  ...
+# Subtest: Level write errors are visible and do not commit in-memory state
+ok 13 - Level write errors are visible and do not commit in-memory state
+  ---
+  duration_ms: 20.548973
+  type: 'test'
+  ...
+# Subtest: core config false zero empty arrays and deletion retain documented precedence
+ok 14 - core config false zero empty arrays and deletion retain documented precedence
+  ---
+  duration_ms: 12.653355
+  type: 'test'
+  ...
+# Subtest: durable count batches survive lost acknowledgements without double increments
+ok 15 - durable count batches survive lost acknowledgements without double increments
+  ---
+  duration_ms: 37.860054
+  type: 'test'
+  ...
+# 08:01:41.001 [33mWARN [39m [34m[  Redis  ][39m 内存降级模式暂不支持命令 notSupported，操作失败
+# (node:3089522) ExperimentalWarning: The MockTimers API is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: memory TTL, batch validation and unsupported commands are explicit
+ok 16 - memory TTL, batch validation and unsupported commands are explicit
+  ---
+  duration_ms: 688.849035
+  type: 'test'
+  ...
+# Subtest: legacy count keys use receipt date and preserve total across midnight and accounts
+ok 17 - legacy count keys use receipt date and preserve total across midnight and accounts
+  ---
+  duration_ms: 128.337961
+  type: 'test'
+  ...
+# Subtest: late initialization is disposed once after overlapping unload
+ok 18 - late initialization is disposed once after overlapping unload
+  ---
+  duration_ms: 35.298591
+  type: 'test'
+  ...
+# Subtest: skip initialization releases resources without publishing rules
+ok 19 - skip initialization releases resources without publishing rules
+  ---
+  duration_ms: 4.017683
+  type: 'test'
+  ...
+# Subtest: repeated plugin mutations are serialized and preserve another plugin listener
+ok 20 - repeated plugin mutations are serialized and preserve another plugin listener
+  ---
+  duration_ms: 58.483899
+  type: 'test'
+  ...
+# Subtest: adapter synchronous failure can retry and closes exactly once per attempt
+ok 21 - adapter synchronous failure can retry and closes exactly once per attempt
+  ---
+  duration_ms: 25.045716
+  type: 'test'
+  ...
+# Subtest: same group and user in separate accounts do not share cooldown
+ok 22 - same group and user in separate accounts do not share cooldown
+  ---
+  duration_ms: 1.494453
+  type: 'test'
+  ...
+# Subtest: scoped resources and contexts are removed only for their owner
+ok 23 - scoped resources and contexts are removed only for their owner
+  ---
+  duration_ms: 3.809132
+  type: 'test'
+  ...
+# Subtest: method-name scheduled task preserves receiver and skip prevents overlap
+ok 24 - method-name scheduled task preserves receiver and skip prevents overlap
+  ---
+  duration_ms: 2.53384
+  type: 'test'
+  ...
+# Subtest: module graph reload refreshes nested files independently for two extensions
+ok 25 - module graph reload refreshes nested files independently for two extensions
+  ---
+  duration_ms: 36.683853
+  type: 'test'
+  ...
+# Subtest: permissions, before interception and rule errors preserve next-event processing
+ok 26 - permissions, before interception and rule errors preserve next-event processing
+  ---
+  duration_ms: 12.338488
+  type: 'test'
+  ...
+# Subtest: reply wrapper does not mutate shared arrays or count failed sends
+ok 27 - reply wrapper does not mutate shared arrays or count failed sends
+  ---
+  duration_ms: 3.186395
+  type: 'test'
+  ...
+# Subtest: a cancellation failure does not skip other jobs and watchers close only once
+ok 28 - a cancellation failure does not skip other jobs and watchers close only once
+  ---
+  duration_ms: 1.874484
+  type: 'test'
+  ...
+# Subtest: watcher batches simultaneous saves without losing either extension
+ok 29 - watcher batches simultaneous saves without losing either extension
+  ---
+  duration_ms: 2066.933804
+  type: 'test'
+  ...
+# Subtest: closeout: absolute plugin root handles nested deletion and new entries
+ok 30 - closeout: absolute plugin root handles nested deletion and new entries
+  ---
+  duration_ms: 6299.914839
+  type: 'test'
+  ...
+# Subtest: closeout: an event running in A does not retain B or execute its stale snapshot
+ok 31 - closeout: an event running in A does not retain B or execute its stale snapshot
+  ---
+  duration_ms: 15.316911
+  type: 'test'
+  ...
+# Subtest: real startup config failure never becomes ready and rolls back
+ok 32 - real startup config failure never becomes ready and rolls back
+  ---
+  duration_ms: 599.626865
+  type: 'test'
+  ...
+# Subtest: real startup https failure never becomes ready and rolls back
+ok 33 - real startup https failure never becomes ready and rolls back
+  ---
+  duration_ms: 727.91242
+  type: 'test'
+  ...
+# Subtest: real startup renderers failure never becomes ready and rolls back
+ok 34 - real startup renderers failure never becomes ready and rolls back
+  ---
+  duration_ms: 839.638607
+  type: 'test'
+  ...
+# Subtest: real startup plugins failure never becomes ready and rolls back
+ok 35 - real startup plugins failure never becomes ready and rolls back
+  ---
+  duration_ms: 1117.514688
+  type: 'test'
+  ...
+# Subtest: real startup listeners failure never becomes ready and rolls back
+ok 36 - real startup listeners failure never becomes ready and rolls back
+  ---
+  duration_ms: 1051.691987
+  type: 'test'
+  ...
+# Subtest: full external entry: two accounts, real listeners, rules, replies and clean stop
+ok 37 - full external entry: two accounts, real listeners, rules, replies and clean stop
+  ---
+  duration_ms: 1287.669677
+  type: 'test'
+  ...
+# Subtest: full internal entry: two accounts, real listeners, rules, replies and clean stop
+ok 38 - full internal entry: two accounts, real listeners, rules, replies and clean stop
+  ---
+  duration_ms: 1166.169407
+  type: 'test'
+  ...
+# Subtest: full cycle-0 entry: two accounts, real listeners, rules, replies and clean stop
+ok 39 - full cycle-0 entry: two accounts, real listeners, rules, replies and clean stop
+  ---
+  duration_ms: 1674.081155
+  type: 'test'
+  ...
+# Subtest: full cycle-1 entry: two accounts, real listeners, rules, replies and clean stop
+ok 40 - full cycle-1 entry: two accounts, real listeners, rules, replies and clean stop
+  ---
+  duration_ms: 1065.761749
+  type: 'test'
+  ...
+# Subtest: full cycle-2 entry: two accounts, real listeners, rules, replies and clean stop
+ok 41 - full cycle-2 entry: two accounts, real listeners, rules, replies and clean stop
+  ---
+  duration_ms: 941.679316
+  type: 'test'
+  ...
+# Subtest: full cycle-3 entry: two accounts, real listeners, rules, replies and clean stop
+ok 42 - full cycle-3 entry: two accounts, real listeners, rules, replies and clean stop
+  ---
+  duration_ms: 956.817082
+  type: 'test'
+  ...
+# Subtest: full cycle-4 entry: two accounts, real listeners, rules, replies and clean stop
+ok 43 - full cycle-4 entry: two accounts, real listeners, rules, replies and clean stop
+  ---
+  duration_ms: 1149.611159
+  type: 'test'
+  ...
+# Subtest: full cycle-5 entry: two accounts, real listeners, rules, replies and clean stop
+ok 44 - full cycle-5 entry: two accounts, real listeners, rules, replies and clean stop
+  ---
+  duration_ms: 939.532441
+  type: 'test'
+  ...
+# Subtest: full cycle-6 entry: two accounts, real listeners, rules, replies and clean stop
+ok 45 - full cycle-6 entry: two accounts, real listeners, rules, replies and clean stop
+  ---
+  duration_ms: 1270.475983
+  type: 'test'
+  ...
+# Subtest: full cycle-7 entry: two accounts, real listeners, rules, replies and clean stop
+ok 46 - full cycle-7 entry: two accounts, real listeners, rules, replies and clean stop
+  ---
+  duration_ms: 1352.191091
+  type: 'test'
+  ...
+# Subtest: baseline: plugin priority and equal-priority order remain stable
+ok 47 - baseline: plugin priority and equal-priority order remain stable
+  ---
+  duration_ms: 14.980598
+  type: 'test'
+  ...
+# Subtest: baseline: failed reload reconstructs prior class
+ok 48 - baseline: failed reload reconstructs prior class
+  ---
+  duration_ms: 6.216754
+  type: 'test'
+  ...
+# Subtest: baseline: Handler priority and explicit rejection
+ok 49 - baseline: Handler priority and explicit rejection
+  ---
+  duration_ms: 1.18831
+  type: 'test'
+  ...
+# Subtest: baseline: contexts are separated by account, shutdown settles waits
+ok 50 - baseline: contexts are separated by account, shutdown settles waits
+  ---
+  duration_ms: 0.665384
+  type: 'test'
+  ...
+# Subtest: baseline: config arrays retain legacy merge semantics
+ok 51 - baseline: config arrays retain legacy merge semantics
+  ---
+  duration_ms: 43.345051
+  type: 'test'
+  ...
+# Subtest: template lock serializes same output path but allows unrelated output
+ok 52 - template lock serializes same output path but allows unrelated output
+  ---
+  duration_ms: 2.216297
+  type: 'test'
+  ...
+# Subtest: all renderer backends stop once, including static engines
+ok 53 - all renderer backends stop once, including static engines
+  ---
+  duration_ms: 4.426479
+  type: 'test'
+  ...
+# Subtest: baseline: accept, false continuation and hooks retain dispatch order
+ok 54 - baseline: accept, false continuation and hooks retain dispatch order
+  ---
+  duration_ms: 27.848806
+  type: 'test'
+  ...
+# Subtest: shutdown waits for admitted events and scheduled work before unloading
+ok 55 - shutdown waits for admitted events and scheduled work before unloading
+  ---
+  duration_ms: 4.366665
+  type: 'test'
+  ...
+# Subtest: cancelled debounce settles callers without running pending work
+ok 56 - cancelled debounce settles callers without running pending work
+  ---
+  duration_ms: 1.583321
+  type: 'test'
+  ...
+# Subtest: renderer stop drains admitted requests before closing backends
+ok 57 - renderer stop drains admitted requests before closing backends
+  ---
+  duration_ms: 3.54587
+  type: 'test'
+  ...
+# Subtest: real Bot startup with memory storage and empty fixture directory closes HTTP and watchers
+ok 58 - real Bot startup with memory storage and empty fixture directory closes HTTP and watchers
+  ---
+  duration_ms: 652.904234
+  type: 'test'
+  ...
+# Subtest: required directory failure rejects bootstrap
+ok 59 - required directory failure rejects bootstrap
+  ---
+  duration_ms: 1.999545
+  type: 'test'
+  ...
+# Subtest: disabled storage fallback rejects without invoking process shutdown
+ok 60 - disabled storage fallback rejects without invoking process shutdown
+  ---
+  duration_ms: 6.205482
+  type: 'test'
+  ...
+# Subtest: template failure releases queue and content change invalidates cache
+ok 61 - template failure releases queue and content change invalidates cache
+  ---
+  duration_ms: 1.611298
+  type: 'test'
+  ...
+# Subtest: unload waits for admitted owner task; unrelated scheduled jobs retain identity
+ok 62 - unload waits for admitted owner task; unrelated scheduled jobs retain identity
+  ---
+  duration_ms: 86.79616
+  type: 'test'
+  ...
+# Subtest: retired initialization context cannot register resources into a replacement generation
+ok 63 - retired initialization context cannot register resources into a replacement generation
+  ---
+  duration_ms: 1.261297
+  type: 'test'
+  ...
+# Subtest: legacy framework settings survive initialization and MiGao overrides use per-key precedence
+ok 64 - legacy framework settings survive initialization and MiGao overrides use per-key precedence
+  ---
+  duration_ms: 30.139086
+  type: 'test'
+  ...
+# Subtest: configuration reacquisition waits for an old owner pending save
+ok 65 - configuration reacquisition waits for an old owner pending save
+  ---
+  duration_ms: 17.161275
+  type: 'test'
+  ...
+# Subtest: fresh configuration defaults to Redis DB 9 and preserves an existing DB selection
+ok 66 - fresh configuration defaults to Redis DB 9 and preserves an existing DB selection
+  ---
+  duration_ms: 22.672741
+  type: 'test'
+  ...
+# Subtest: tuning writes the instance renderer configuration and accepts CLI generated JSON PM2 files
+ok 67 - tuning writes the instance renderer configuration and accepts CLI generated JSON PM2 files
+  ---
+  duration_ms: 29.255643
+  type: 'test'
+  ...
+# Subtest: notice and request subtypes dispatch from leaf to root
+ok 68 - notice and request subtypes dispatch from leaf to root
+  ---
+  duration_ms: 1.573959
+  type: 'test'
+  ...
+# Subtest: closeout: unloading a hung owner cleans resources and keeps it isolated
+ok 69 - closeout: unloading a hung owner cleans resources and keeps it isolated
+  ---
+  duration_ms: 2004.78724
+  type: 'test'
+  ...
+# Subtest: closeout: active extension cannot await its own unload and unrelated owner can unload
+ok 70 - closeout: active extension cannot await its own unload and unrelated owner can unload
+  ---
+  duration_ms: 5.472577
+  type: 'test'
+  ...
+# Subtest: closeout: failing onUnload reports failure after removing remaining owner resources
+ok 71 - closeout: failing onUnload reports failure after removing remaining owner resources
+  ---
+  duration_ms: 5.199247
+  type: 'test'
+  ...
+# Subtest: timed out connection callers share a bounded result; late completion is disposed before retry
+ok 72 - timed out connection callers share a bounded result; late completion is disposed before retry
+  ---
+  duration_ms: 24.681304
+  type: 'test'
+  ...
+# Subtest: persistent journals cannot be consumed by a memory or different Redis backend
+ok 73 - persistent journals cannot be consumed by a memory or different Redis backend
+  ---
+  duration_ms: 20.238686
+  type: 'test'
+  ...
+# Subtest: Level migration retains originals on failure and persists recursive maps with rollback
+ok 74 - Level migration retains originals on failure and persists recursive maps with rollback
+  ---
+  duration_ms: 62.383971
+  type: 'test'
+  ...
+# Subtest: MiGao public API and legacy package retain identical service objects
+ok 75 - MiGao public API and legacy package retain identical service objects
+  ---
+  duration_ms: 785.580764
+  type: 'test'
+  ...
+# Subtest: renderer admission is bounded and drains all queued work
+ok 76 - renderer admission is bounded and drains all queued work
+  ---
+  duration_ms: 3.126083
+  type: 'test'
+  ...
+# Subtest: directory sync failure after journal rename does not enqueue the same deltas twice
+ok 77 - directory sync failure after journal rename does not enqueue the same deltas twice
+  ---
+  duration_ms: 17.353083
+  type: 'test'
+  ...
+# Subtest: late callbacks cannot reuse a finished mutation queue reentrancy token
+ok 78 - late callbacks cannot reuse a finished mutation queue reentrancy token
+  ---
+  duration_ms: 3.851764
+  type: 'test'
+  ...
+# Subtest: closeout: hanging initialization receives cancellation and stop even without settlement
+ok 79 - closeout: hanging initialization receives cancellation and stop even without settlement
+  ---
+  duration_ms: 1507.486442
+  type: 'test'
+  ...
+# Subtest: closeout: late acquisition is cleaned after early driver cancellation
+ok 80 - closeout: late acquisition is cleaned after early driver cancellation
+  ---
+  duration_ms: 6.360684
+  type: 'test'
+  ...
+# Subtest: closeout: detached nested maps cannot resurrect deleted or replaced parent values
+ok 81 - closeout: detached nested maps cannot resurrect deleted or replaced parent values
+  ---
+  duration_ms: 67.122029
+  type: 'test'
+  ...
+# Subtest: resource cleanup is reverse order, bounded, continues after failure and runs once
+ok 82 - resource cleanup is reverse order, bounded, continues after failure and runs once
+  ---
+  duration_ms: 20.867628
+  type: 'test'
+  ...
+# Subtest: startup failure at stage 0 unwinds partial acquisition
+ok 83 - startup failure at stage 0 unwinds partial acquisition
+  ---
+  duration_ms: 7.87152
+  type: 'test'
+  ...
+# Subtest: startup failure at stage 1 unwinds partial acquisition
+ok 84 - startup failure at stage 1 unwinds partial acquisition
+  ---
+  duration_ms: 1.483415
+  type: 'test'
+  ...
+# Subtest: startup failure at stage 2 unwinds partial acquisition
+ok 85 - startup failure at stage 2 unwinds partial acquisition
+  ---
+  duration_ms: 3.058331
+  type: 'test'
+  ...
+# Subtest: stop during startup prevents ready and closes a partially started resource once
+ok 86 - stop during startup prevents ready and closes a partially started resource once
+  ---
+  duration_ms: 8.980622
+  type: 'test'
+  ...
+# Subtest: concurrent start/stop calls share operations
+ok 87 - concurrent start/stop calls share operations
+  ---
+  duration_ms: 1.085958
+  type: 'test'
+  ...
+# Subtest: signals coalesce and remove listeners
+ok 88 - signals coalesce and remove listeners
+  ---
+  duration_ms: 2.896658
+  type: 'test'
+  ...
+# Subtest: abort listeners can reenter close without duplicating cleanup
+ok 89 - abort listeners can reenter close without duplicating cleanup
+  ---
+  duration_ms: 1.294252
+  type: 'test'
+  ...
+# Subtest: a stage finishing after shutdown deadline reclaims late resources
+ok 90 - a stage finishing after shutdown deadline reclaims late resources
+  ---
+  duration_ms: 2006.97068
+  type: 'test'
+  ...
+# Subtest: failed rollback issues are reported once and a stopped runtime cannot restart
+ok 91 - failed rollback issues are reported once and a stopped runtime cannot restart
+  ---
+  duration_ms: 4.764167
+  type: 'test'
+  ...
+# Subtest: total cleanup budget reaches every resource and reports independent failures
+ok 92 - total cleanup budget reaches every resource and reports independent failures
+  ---
+  duration_ms: 61.167924
+  type: 'test'
+  ...
+# 19:03:01.490 [33mWARN [39m [34m[  Redis  ][39m MIGAO_REDIS=memory，使用内存实现
+# 19:03:01.496 [35mMARK [39m [34m[  Server ][39m 启动 HTTP 服务器 [32mhttp://[::]:36109[39m
+# 19:03:01.738 [36mINFO [39m [34m[  Render ][39m 渲染后端 [32mpuppeteer[39m 已就绪 · 类型 image · 支持 script 是
+# 19:03:01.756 [36mINFO [39m [34m[  Render ][39m 渲染后端 [32mshotium[39m 已就绪 · 类型 image · 支持 script 否
+# 19:03:01.776 [36mINFO [39m [34m[  Plugin ][39m 扫描插件目录 plugins/ …
+# 19:03:01.781 [36mINFO [39m [34m[  Plugin ][39m 插件 [32m0[39m 个 · 规则 0 条 · 事件监听 0 个 · 定时任务 0 个 · 用时 1
+# 19:03:01.782 [36mINFO [39m [34m[ Listener][39m 加载事件监听器 lib/events/ …
+# 19:03:01.792 [36mINFO [39m [34m[ Listener][39m 事件监听器 5 个
+# 19:03:01.795 [36mINFO [39m [34m[WebSocket][39m 连接地址：[34mws://127.0.0.1//[39m[36m[][39m
+# 19:03:01.796 [35mMARK [39m [34m[  Online ][39m MiGao 就绪 · 用时 801 · 适配器 0 个 · 在线账号 0 个
+# 19:03:01.802 [35mMARK [39m [1m[32m[  MiGao  ][39m[22m ──────── 启动完成 · 总耗时 807 ────────
+# 19:03:01.864 [1m[31mERROR[39m[22m [34m[undefined://undefined:undefined/health <≠ 203.0.113.1:undefined][39m HTTP GET 请求 /health 拒绝 鉴权失败 { headers: { host: [90mundefined[39m, ua: [32m''[39m, type: [90mundefined[39m, length: [90mundefined[39m } }
+# Subtest: local health omits credentials and errors redact configured secrets
+ok 93 - local health omits credentials and errors redact configured secrets
+  ---
+  duration_ms: 58.466566
+  type: 'test'
+  ...
+# 19:03:01.879 [35mMARK [39m [34m[http://127.0.0.1:36109/fixture-a <= ::ffff:127.0.0.1:60978][39m HTTP GET 请求 { path: [32m'/fixture-a'[39m }
+# 19:03:01.886 [35mMARK [39m [34m[http://127.0.0.1:36109/fixture-a <= ::ffff:127.0.0.1:60964][39m HTTP GET 请求 { path: [32m'/fixture-a'[39m }
+# 19:03:01.905 [35mMARK [39m [34m[http://127.0.0.1:36109/fixture-b <= ::ffff:127.0.0.1:60978][39m HTTP GET 请求 { path: [32m'/fixture-b'[39m }
+# Subtest: owned HTTP routes survive independent extension unload
+ok 94 - owned HTTP routes survive independent extension unload
+  ---
+  duration_ms: 46.241903
+  type: 'test'
+  ...
+# 19:03:01.947 [35mMARK [39m [34m[http://127.0.0.1:36109/File/same <= ::ffff:127.0.0.1:60964][39m HTTP GET 请求 { path: [32m'/File/same'[39m }
+# 19:03:01.949 [35mMARK [39m [34m[http://127.0.0.1:36109/File/same => ::ffff:127.0.0.1:60964][39m 发送文件：same(undefined 0.00KB)
+# Subtest: file replacement ignores old expiry and download quota expires the correct buffer
+ok 95 - file replacement ignores old expiry and download quota expires the correct buffer
+  ---
+  duration_ms: 42.313385
+  type: 'test'
+  ...
+# 19:03:01.971 [35mMARK [39m [34m[ws://127.0.0.1:36109/fixture-ws?access_token=[REDACTED] <=> ::ffff:127.0.0.1:60986-YF060F179keOsfvNk59cCA==][39m 建立连接 { query: [32m'34B access_token'[39m }
+# 19:03:01.978 [35mMARK [39m [34m[http://127.0.0.1:36109/slow <= ::ffff:127.0.0.1:60964][39m HTTP GET 请求 { path: [32m'/slow'[39m }
+# 19:03:01.993 [35mMARK [39m [34m[ws://127.0.0.1:36109/fixture-ws?access_token=[REDACTED] <≠> ::ffff:127.0.0.1:60986-YF060F179keOsfvNk59cCA==][39m 断开连接
+# Subtest: stop drains HTTP and closes WebSocket, waiters, file buffers and port
+ok 96 - stop drains HTTP and closes WebSocket, waiters, file buffers and port
+  ---
+  duration_ms: 116.745791
+  type: 'test'
+  ...
+# Subtest: isolated PM2 CLI creates configuration, restarts one instance and leaves the other running
+ok 97 - isolated PM2 CLI creates configuration, restarts one instance and leaves the other running
+  ---
+  duration_ms: 14591.125491
+  type: 'test'
+  ...
+# Subtest: real runtime drains SIGTERM and exits without forced process.exit
+ok 98 - real runtime drains SIGTERM and exits without forced process.exit
+  ---
+  duration_ms: 1504.231099
+  type: 'test'
+  ...
+# Subtest: real runtime drains SIGINT and exits without forced process.exit
+ok 99 - real runtime drains SIGINT and exits without forced process.exit
+  ---
+  duration_ms: 1543.979326
+  type: 'test'
+  ...
+# Subtest: real runtime drains SIGHUP and exits without forced process.exit
+ok 100 - real runtime drains SIGHUP and exits without forced process.exit
+  ---
+  duration_ms: 1384.673315
+  type: 'test'
+  ...
+# Subtest: occupied port rolls back storage and leaves unrelated listener alive
+ok 101 - occupied port rolls back storage and leaves unrelated listener alive
+  ---
+  duration_ms: 1052.474382
+  type: 'test'
+  ...
+# Subtest: owned child ignoring TERM is killed after bounded grace period
+ok 102 - owned child ignoring TERM is killed after bounded grace period
+  ---
+  duration_ms: 94.387507
+  type: 'test'
+  ...
+# Subtest: public imports are read only and legacy shims share service identities
+ok 103 - public imports are read only and legacy shims share service identities
+  ---
+  duration_ms: 17.323849
+  type: 'test'
+  ...
+# Subtest: external TypeScript consumer resolves package and core declarations
+ok 104 - external TypeScript consumer resolves package and core declarations
+  ---
+  duration_ms: 2429.352465
+  type: 'test'
+  ...
+# 19:03:06.288 [36mINFO [39m [34m[   Msg   ][39m 收 ◀ 好友 ([35mu[39m) · [33m\#示例[39m
+# 19:03:06.292 [36mINFO [39m [34m[  Plugin ][39m 中 ▶ [92m[1mplugin-class[22m[39m [36m<plugin-class>[39m · 规则 [33m/^\#示例$/[39m · 方法 [36mdemo[39m · 优先级 5000
+# 19:03:06.293 [35mMARK [39m [34m[  Plugin ][39m 完成 [32m[1mplugin-class[22m[39m · [32m1ms[39m · 好友 (u)
+# 19:03:06.297 [36mINFO [39m [34m[   Msg   ][39m 收 ◀ 好友 ([35mu[39m) · [33m\#示例[39m
+# 19:03:06.299 [36mINFO [39m [34m[  Plugin ][39m 中 ▶ [92m[1mplugin-dsl[22m[39m [36m<plugin-dsl>[39m · 规则 [33m/^\#示例$/[39m · 方法 [36m示例[39m · 优先级 5000
+# 19:03:06.300 [35mMARK [39m [34m[  Plugin ][39m 完成 [32m[1mplugin-dsl[22m[39m · [32m0ms[39m · 好友 (u)
+# Subtest: class and DSL templates load, dispatch and unload without ecosystem directories
+ok 105 - class and DSL templates load, dispatch and unload without ecosystem directories
+  ---
+  duration_ms: 84.802952
+  type: 'test'
+  ...
+# Subtest: real Redis persists acknowledged-lost batches across server restart without double count
+ok 106 - real Redis persists acknowledged-lost batches across server restart without double count
+  ---
+  duration_ms: 301.787774
+  type: 'test'
+  ...
+# 19:03:07.764 [36mINFO [39m [34m[  Render ][39m 使用配置的浏览器 · /tmp/migao-kt-tools/browser/chrome-headless-shell/linux-153.0.8010.36/chrome-headless-shell-linux64/chrome-headless-shell
+# 19:03:07.766 [36mINFO [39m [34m[  Render ][39m Chromium 启动中
+#   程序 /tmp/migao-kt-tools/browser/chrome-headless-shell/linux-153.0.8010.36/chrome-headless-shell-linux64/chrome-headless-shell
+#   模式 headless
+#   参数 --disable-gpu --disable-setuid-sandbox --no-sandbox --no-zygote
+#   截图 100 次后重启 · 空闲 0 分钟关闭
+# 19:03:07.925 [35mMARK [39m [34m[  Render ][39m Chromium 已启动 · HeadlessChrome/153.0.8010.36 · 用时 155ms · 端点 ws://127.0.0.1:43193/devtools/browser/c96524e1-c467-44d1-97ab-8699d3688bcb
+# 19:03:08.156 [35mMARK [39m [34m[  Render ][39m 生成图片 · fixture · 0.80KB · 222ms · 本次进程累计第 1 张
+# 19:03:08.209 [36mINFO [39m [34m[  Render ][39m 使用配置的浏览器 · /tmp/migao-kt-tools/browser/chrome-headless-shell/linux-153.0.8010.36/chrome-headless-shell-linux64/chrome-headless-shell
+# 19:03:08.209 [36mINFO [39m [34m[  Render ][39m Chromium 启动中
+#   程序 /tmp/migao-kt-tools/browser/chrome-headless-shell/linux-153.0.8010.36/chrome-headless-shell-linux64/chrome-headless-shell
+#   模式 headless
+#   指定端点 ws://127.0.0.1:43193/devtools/browser/c96524e1-c467-44d1-97ab-8699d3688bcb
+#   参数 --disable-gpu --disable-setuid-sandbox --no-sandbox --no-zygote
+#   截图 100 次后重启 · 空闲 0 分钟关闭
+# Subtest: real browser renders templates and disposing a shared backend keeps external browser alive
+ok 107 - real browser renders templates and disposing a shared backend keeps external browser alive
+  ---
+  duration_ms: 1363.573176
+  type: 'test'
+  ...
+# Subtest: real Shotium worker renders static templates and tiles then exits
+ok 108 - real Shotium worker renders static templates and tiles then exits
+  ---
+  duration_ms: 172.338382
+  type: 'test'
+  ...
+# 19:03:08.670 [36mINFO [39m [34m[  Render ][39m 使用配置的浏览器 · /tmp/migao-kt-tools/browser/chrome-headless-shell/linux-153.0.8010.36/chrome-headless-shell-linux64/chrome-headless-shell
+# 19:03:08.674 [36mINFO [39m [34m[  Render ][39m Chromium 启动中
+#   程序 /tmp/migao-kt-tools/browser/chrome-headless-shell/linux-153.0.8010.36/chrome-headless-shell-linux64/chrome-headless-shell
+#   模式 headless
+#   参数 --disable-gpu --disable-setuid-sandbox --no-sandbox --no-zygote
+#   截图 100 次后重启 · 空闲 0 分钟关闭
+# 19:03:08.828 [35mMARK [39m [34m[  Render ][39m Chromium 已启动 · HeadlessChrome/153.0.8010.36 · 用时 153ms · 端点 ws://127.0.0.1:40875/devtools/browser/d8fec0a4-8c72-4c59-8722-0f1e3ebc9ecb
+# 19:03:09.129 [1m[31mERROR[39m[22m [34m[  Render ][39m 图片渲染失败 · slow · Navigation timeout of 200 ms exceeded
+# 19:03:09.148 [1m[31mERROR[39m[22m [1m[32m[  MiGao  ][39m[22m ProtocolError: Protocol error (Target.closeTarget): No target with given id found
+#     at <instance_members_initializer> (file:///qy/Bot/XiaoMiGao-Core-V2/node_modules/.pnpm/puppeteer-core@25.11.0_yauzl@2.10.0/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:108:14)
+#     at new Callback (file:///qy/Bot/XiaoMiGao-Core-V2/node_modules/.pnpm/puppeteer-core@25.11.0_yauzl@2.10.0/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:112:16)
+#     at CallbackRegistry.create (file:///qy/Bot/XiaoMiGao-Core-V2/node_modules/.pnpm/puppeteer-core@25.11.0_yauzl@2.10.0/node_modules/puppeteer-core/lib/puppeteer/common/CallbackRegistry.js:27:26)
+#     at Connection._rawSend (file:///qy/Bot/XiaoMiGao-Core-V2/node_modules/.pnpm/puppeteer-core@25.11.0_yauzl@2.10.0/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:125:26)
+#     at Connection.send (file:///qy/Bot/XiaoMiGao-Core-V2/node_modules/.pnpm/puppeteer-core@25.11.0_yauzl@2.10.0/node_modules/puppeteer-core/lib/puppeteer/cdp/Connection.js:112:21)
+#     at CdpPage.close (file:///qy/Bot/XiaoMiGao-Core-V2/node_modules/.pnpm/puppeteer-core@25.11.0_yauzl@2.10.0/node_modules/puppeteer-core/lib/puppeteer/cdp/Page.js:958:34)
+#     at async Puppeteer.captureScreenshot (file:///qy/Bot/XiaoMiGao-Core-V2/renderers/puppeteer/lib/puppeteer.js:452:17)
+#     at async Renderer.withTpl (file:///qy/Bot/XiaoMiGao-Core-V2/lib/core/render/Renderer.js:51:20)
+#     at async TestContext.<anonymous> (file:///qy/Bot/XiaoMiGao-Core-V2/tests/framework/real-services.test.mjs:74:15)
+#     at async Test.run (node:internal/test_runner/test:1054:7)
+# 19:03:09.175 [36mINFO [39m [34m[  Render ][39m 使用配置的浏览器 · /tmp/migao-kt-tools/browser/chrome-headless-shell/linux-153.0.8010.36/chrome-headless-shell-linux64/chrome-headless-shell
+# 19:03:09.175 [36mINFO [39m [34m[  Render ][39m Chromium 启动中
+#   程序 /tmp/migao-kt-tools/browser/chrome-headless-shell/linux-153.0.8010.36/chrome-headless-shell-linux64/chrome-headless-shell
+#   模式 headless
+#   参数 --disable-gpu --disable-setuid-sandbox --no-sandbox --no-zygote
+#   截图 100 次后重启 · 空闲 0 分钟关闭
+# 19:03:09.292 [35mMARK [39m [34m[  Render ][39m Chromium 已启动 · HeadlessChrome/153.0.8010.36 · 用时 111ms · 端点 ws://127.0.0.1:43125/devtools/browser/3847d452-6692-4fd9-b483-48b448eb6361
+# 19:03:09.490 [35mMARK [39m [34m[  Render ][39m 生成图片 · ok · 0.60KB · 192ms · 本次进程累计第 1 张
+# 19:03:09.513 [36mINFO [39m [34m[  Render ][39m 使用配置的浏览器 · /tmp/migao-kt-tools/browser/chrome-headless-shell/linux-153.0.8010.36/chrome-headless-shell-linux64/chrome-headless-shell
+# 19:03:09.513 [36mINFO [39m [34m[  Render ][39m Chromium 启动中
+#   程序 /tmp/migao-kt-tools/browser/chrome-headless-shell/linux-153.0.8010.36/chrome-headless-shell-linux64/chrome-headless-shell
+#   模式 headless
+#   参数 --disable-gpu --disable-setuid-sandbox --no-sandbox --no-zygote
+#   截图 100 次后重启 · 空闲 0 分钟关闭
+# 19:03:09.625 [35mMARK [39m [34m[  Render ][39m Chromium 已启动 · HeadlessChrome/153.0.8010.36 · 用时 103ms · 端点 ws://127.0.0.1:40623/devtools/browser/14b544ba-28e4-48b6-99c1-36ba3a0b2799
+# 19:03:09.889 [35mMARK [39m [34m[  Render ][39m 生成图片 · recovered · 0.60KB · 229ms · 本次进程累计第 2 张
+# 19:03:09.950 [36mINFO [39m [34m[  Render ][39m 使用配置的浏览器 · /tmp/migao-kt-tools/browser/chrome-headless-shell/linux-153.0.8010.36/chrome-headless-shell-linux64/chrome-headless-shell
+# 19:03:09.950 [36mINFO [39m [34m[  Render ][39m Chromium 启动中
+#   程序 /tmp/migao-kt-tools/browser/chrome-headless-shell/linux-153.0.8010.36/chrome-headless-shell-linux64/chrome-headless-shell
+#   模式 headless
+#   参数 --disable-gpu --disable-setuid-sandbox --no-sandbox --no-zygote
+#   截图 100 次后重启 · 空闲 0 分钟关闭
+# 19:03:10.076 [35mMARK [39m [34m[  Render ][39m Chromium 已启动 · HeadlessChrome/153.0.8010.36 · 用时 118ms · 端点 ws://127.0.0.1:35825/devtools/browser/7cebb8ba-af4b-4603-add6-ed35af386cd7
+# Subtest: closeout: real browser recovers from render timeout and crash, and initialization stop cannot reopen it
+ok 109 - closeout: real browser recovers from render timeout and crash, and initialization stop cannot reopen it
+  ---
+  duration_ms: 1595.071769
+  type: 'test'
+  ...
+# Subtest: closeout: real Shotium worker crash rejects pending work and a fresh worker renders
+ok 110 - closeout: real Shotium worker crash rejects pending work and a fresh worker renders
+  ---
+  duration_ms: 306.811849
+  type: 'test'
+  ...
+# 19:03:11.242 [36mINFO [39m [34m[  Render ][39m 使用配置的浏览器 · /tmp/migao-kt-tools/browser/chrome-headless-shell/linux-153.0.8010.36/chrome-headless-shell-linux64/chrome-headless-shell
+# 19:03:11.242 [36mINFO [39m [34m[  Render ][39m Chromium 启动中
+#   程序 /tmp/migao-kt-tools/browser/chrome-headless-shell/linux-153.0.8010.36/chrome-headless-shell-linux64/chrome-headless-shell
+#   模式 headless
+#   参数 --disable-gpu --disable-setuid-sandbox --no-sandbox --no-zygote
+#   截图 100 次后重启 · 空闲 0 分钟关闭
+# 19:03:11.402 [35mMARK [39m [34m[  Render ][39m Chromium 已启动 · HeadlessChrome/153.0.8010.36 · 用时 159ms · 端点 ws://127.0.0.1:34055/devtools/browser/9a49358c-a94e-4a1d-8900-66bbf4606e64
+# 19:03:12.187 [35mMARK [39m [34m[  Render ][39m 生成图片 · script · 0.88KB · 781ms · 本次进程累计第 1 张
+# 19:03:12.211 [1m[31mERROR[39m[22m [34m[  Render ][39m 渲染后端 shotium 渲染出错 · Shotium disposed
+# 19:03:13.370 [35mMARK [39m [34m[  Render ][39m 生成图片 · fallback · 2.54KB · 1158ms · 本次进程累计第 2 张
+# Subtest: UY: real dispatcher selects Shotium, scripts select Puppeteer and backend failure falls back
+ok 111 - UY: real dispatcher selects Shotium, scripts select Puppeteer and backend failure falls back
+  ---
+  duration_ms: 2908.433419
+  type: 'test'
+  ...
+# Subtest: UY: real worker timeout settles work and limits repeated restart
+ok 112 - UY: real worker timeout settles work and limits repeated restart
+  ---
+  duration_ms: 4357.895334
+  type: 'test'
+  ...
+# Subtest: accounts with same ID isolate replies, capabilities, duplicate delivery and original messages
+ok 113 - accounts with same ID isolate replies, capabilities, duplicate delivery and original messages
+  ---
+  duration_ms: 23.169375
+  type: 'test'
+  ...
+# Subtest: session ordering, bounded admission, pause and drain preserve already admitted replies
+ok 114 - session ordering, bounded admission, pause and drain preserve already admitted replies
+  ---
+  duration_ms: 20.398803
+  type: 'test'
+  ...
+# Subtest: send failures and unknown delivery never auto retry or increment sent
+ok 115 - send failures and unknown delivery never auto retry or increment sent
+  ---
+  duration_ms: 1.748051
+  type: 'test'
+  ...
+# Subtest: MiGao unregister removes resource ownership after repeated connections
+ok 116 - MiGao unregister removes resource ownership after repeated connections
+  ---
+  duration_ms: 31.116957
+  type: 'test'
+  ...
+# Subtest: MiGao distinct event types retain routing fields and do not share deduplication
+ok 117 - MiGao distinct event types retain routing fields and do not share deduplication
+  ---
+  duration_ms: 1.517836
+  type: 'test'
+  ...
+# Subtest: MiGao shutdown waits for proactive sends before closing the driver
+ok 118 - MiGao shutdown waits for proactive sends before closing the driver
+  ---
+  duration_ms: 9.897484
+  type: 'test'
+  ...
+# Subtest: account unregister drains its proactive send before driver disposal
+ok 119 - account unregister drains its proactive send before driver disposal
+  ---
+  duration_ms: 3.378094
+  type: 'test'
+  ...
+# Subtest: closeout: graceful account unregister drains queued events and replies before replacement
+ok 120 - closeout: graceful account unregister drains queued events and replies before replacement
+  ---
+  duration_ms: 7.490085
+  type: 'test'
+  ...
+# Subtest: closeout: forced account removal rejects an admitted late reply
+ok 121 - closeout: forced account removal rejects an admitted late reply
+  ---
+  duration_ms: 6.586803
+  type: 'test'
+  ...
+# Subtest: supervisor propagates restart and leaves no child
+ok 122 - supervisor propagates restart and leaves no child
+  ---
+  duration_ms: 1695.641351
+  type: 'test'
+  ...
+# Subtest: supervisor propagates failure and leaves no child
+ok 123 - supervisor propagates failure and leaves no child
+  ---
+  duration_ms: 884.541329
+  type: 'test'
+  ...
+# Subtest: supervisor propagates cap and leaves no child
+ok 124 - supervisor propagates cap and leaves no child
+  ---
+  duration_ms: 5305.446065
+  type: 'test'
+  ...
+1..124
+# tests 124
+# suites 0
+# pass 124
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 29343.992467

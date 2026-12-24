@@ -1,9 +1,10 @@
-/** 消息元素工厂 segment；lib/modules/oicq 指向本实现，旧插件从 'oicq' 包名导入 */
+/** 消息元素工厂 segment；src/compat/modules/oicq 指向本实现，旧插件从 'oicq' 包名导入 */
 export interface SegmentFactory {
   [key: string]: (...args: any[]) => any
 }
 
 const segment: SegmentFactory = {
+  text(text: string) { return { type: 'text', text } },
   custom(type: string, data: any) {
     return { type, ...data }
   },

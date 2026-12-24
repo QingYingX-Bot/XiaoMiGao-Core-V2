@@ -1,10 +1,14 @@
+import { pluginData } from '../src/bootstrap/paths.js'
+export { runtimePaths, pluginData } from '../src/bootstrap/paths.js'
 /**
- * JiuLi 原生插件 API（`import { ... } from 'jiuli'`）
- * 三种形态并存：旧插件 extends plugin、原生类 extends JiuLiPlugin、原生 DSL definePlugin。
+ * MiGao 原生插件 API（`import { ... } from 'migao'`）
+ * 三种形态并存：旧插件 extends plugin、原生类 extends MiGaoPlugin、原生 DSL definePlugin。
  */
 import fs from 'node:fs'
+import { sep as pathSeparator } from 'node:path'
+import { pluginResources } from '../src/bootstrap/plugin-paths.js'
 import BasePlugin from './core/plugin.js'
-import type { JiuLiEvent, Rule, Task, HandlerConfig, PluginOptions, RenderOptions } from './core/types.js'
+import type { MiGaoEvent, Rule, Task, HandlerConfig, PluginOptions, RenderOptions } from './core/types.js'
 import { logger, chalk } from './core/log.js'
 import cfg from './core/config/index.js'
 
@@ -38,22 +42,22 @@ export function getBot(): any {
   return (globalThis as any).Bot
 }
 
-/** JiuLi 原生插件基类 */
-export class JiuLiPlugin extends BasePlugin {
+/** MiGao 原生插件基类 */
+export class MiGaoPlugin extends BasePlugin {
   /** 插件目录名，由 loader 注入，用于定位渲染与数据目录 */
   declare __key: string
-  declare e: JiuLiEvent
+  declare e: MiGaoEvent
 
   /** 插件私有数据目录 data/plugins/<插件名>，首次访问自动创建 */
   get dataDir(): string {
-    const dir = `data/plugins/${this.__key || this.name}`
+    const dir = pluginData(this.__key || this.name)
     fs.mkdirSync(dir, { recursive: true })
     return dir
   }
 
   /** 插件 resources/ 路径前缀，渲染模板中以 pluResPath 引用 */
   get resDir(): string {
-    return `plugins/${this.__key || this.name}/resources/`
+    return pluginResources(this.__key || this.name).directory + pathSeparator
   }
 
   /**
@@ -67,15 +71,15 @@ export class JiuLiPlugin extends BasePlugin {
     /** 未经分发（如定时任务）时的兜底渲染 */
     const { default: renderService } = await import('./core/render/index.js')
     const paths = String(tpl).replace(/\.html$/, '').split('/').filter(Boolean)
-    const up = '../'.repeat(paths.length)
+    const resources = pluginResources(plugin, paths.join('/') + '.html')
     const tplData = {
       sys: { scale: 1 },
       ...data,
       _plugin: plugin,
       _htmlPath: paths.join('/'),
-      pluResPath: `../../../${up}plugins/${plugin}/resources/`,
-      _res_path: `../../../${up}plugins/${plugin}/resources/`,
-      tplFile: `./plugins/${plugin}/resources/${paths.join('/')}.html`,
+      pluResPath: resources.url,
+      _res_path: resources.url,
+      tplFile: resources.template,
       saveId: data.saveId || paths[paths.length - 1],
     }
     const img = await renderService.render(`${plugin}/${paths.join('/')}`, tplData)
@@ -110,20 +114,20 @@ export interface AppDescriptor {
   [key: string]: any
 }
 
-/** 分发前钩子：候选插件按优先级依次执行，返回 false 拦截本次分发（JiuLi 原生扩展） */
-export function beforeMessage(fnc: (e: JiuLiEvent) => any, options: { priority?: number } = {}): AppDescriptor {
+/** 分发前钩子：候选插件按优先级依次执行，返回 false 拦截本次分发（MiGao 原生扩展） */
+export function beforeMessage(fnc: (e: MiGaoEvent) => any, options: { priority?: number } = {}): AppDescriptor {
   return { __type: 'hook', stage: 'beforeMessage', fnc, ...options }
 }
 
 /** 分发后钩子：无论是否命中插件都会执行 */
-export function afterMessage(fnc: (e: JiuLiEvent) => any, options: { priority?: number } = {}): AppDescriptor {
+export function afterMessage(fnc: (e: MiGaoEvent) => any, options: { priority?: number } = {}): AppDescriptor {
   return { __type: 'hook', stage: 'afterMessage', fnc, ...options }
 }
 
 /** 命令：正则 → 处理函数；fnc 返回 false 时继续匹配后续规则 */
 export function command(
   reg: RegExp | string,
-  fnc: (e: JiuLiEvent, match?: RegExpMatchArray) => any,
+  fnc: (e: MiGaoEvent, match?: RegExpMatchArray) => any,
   options: CommandOptions = {},
 ): AppDescriptor {
   return { __type: 'command', reg, fnc, ...options }
@@ -139,7 +143,7 @@ export function task(
 }
 
 /** 事件监听（通知/请求等），等价于插件级 accept；event 如 notice.group.poke */
-export function accept(event: string, fnc: (e: JiuLiEvent) => any, options: { priority?: number } = {}): AppDescriptor {
+export function accept(event: string, fnc: (e: MiGaoEvent) => any, options: { priority?: number } = {}): AppDescriptor {
   return { __type: 'accept', event, fnc, ...options }
 }
 
@@ -159,7 +163,7 @@ export interface DefinePluginOptions {
 
 /** 定义插件，返回可被内核加载的类；apps 中的描述符会被转成插件规则 */
 export function definePlugin(options: DefinePluginOptions) {
-  const { name = 'jiuli-plugin', dsc = '无', priority = 5000, apps = [] } = options
+  const { name = 'migao-plugin', dsc = '无', priority = 5000, apps = [] } = options
   const commands = apps.filter(a => a.__type === 'command')
   const tasks = apps.filter(a => a.__type === 'task')
   const accepts = apps.filter(a => a.__type === 'accept')
@@ -179,7 +183,7 @@ export function definePlugin(options: DefinePluginOptions) {
     return fn
   }
 
-  return class extends JiuLiPlugin {
+  return class extends MiGaoPlugin {
     constructor(e?: any) {
       super({ name, dsc, priority, event: pluginEvent } as PluginOptions)
       void e
@@ -190,7 +194,7 @@ export function definePlugin(options: DefinePluginOptions) {
         permission: c.permission,
         log: c.log,
         priority: c.priority,
-        fnc: named((ev: JiuLiEvent, match?: RegExpMatchArray) => c.fnc.call(this, ev, match), c.name || 'command'),
+        fnc: named((ev: MiGaoEvent, match?: RegExpMatchArray) => c.fnc.call(this, ev, match), c.name || 'command'),
       })) as Rule[]
 
       this.task = tasks.map(t => ({
@@ -203,7 +207,7 @@ export function definePlugin(options: DefinePluginOptions) {
 
       /** 多个 accept 依次执行；返回 "return" 仍然终止分发 */
       if (accepts.length)
-        this.accept = named(async (ev: JiuLiEvent) => {
+        this.accept = named(async (ev: MiGaoEvent) => {
           let ret: any
           for (const a of accepts) {
             const r = await a.fnc.call(this, ev)
@@ -227,13 +231,14 @@ export function definePlugin(options: DefinePluginOptions) {
     }
 
     /** DSL 形态下插件级 accept（动态注入） */
-    declare accept?: (e: JiuLiEvent) => any
+    declare accept?: (e: MiGaoEvent) => any
   }
 }
 
-/** 默认导出：常用 API 集合，方便 `import jiuli from 'jiuli'` */
+/** 默认导出：常用 API 集合，方便 `import migao from 'migao'` */
 export default {
-  JiuLiPlugin,
+  MiGaoPlugin,
+  JiuLiPlugin: MiGaoPlugin,
   definePlugin,
   command,
   task,
@@ -245,3 +250,9 @@ export default {
   cfg,
   logger,
 }
+
+export { RuntimeContext, accountKey, conversationKey } from './core/runtime-context.js'
+export type { AccountRef, AccountDriver, EventEnvelope, SendRequest, SendResult, DispatchResult } from './core/runtime-context.js'
+
+export { MiGaoPlugin as JiuLiPlugin }
+export type { JiuLiEvent as MiGaoEvent } from './core/types.js'

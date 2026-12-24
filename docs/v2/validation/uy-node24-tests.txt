@@ -1,0 +1,215 @@
+✔ closeout: direct configuration and CLI share instance PM2 settings and preserve custom files (50.808763ms)
+✔ closeout: independent runtime CLI template links to installation and can import MiGao (161.303015ms)
+✔ closeout: default DSL template in an independent instance has a resolvable framework dependency (142.092771ms)
+✔ closeout: template cache stays bounded with file watching disabled and enabled (137.510959ms)
+✔ closeout: concurrent first renders await backend initialization and old facade preserves methods (50.20427ms)
+✔ closeout: failing backend factory does not block another backend or shutdown (3.721357ms)
+✔ closeout: HTTP deadline still removes listeners and releases its port (1049.006899ms)
+✔ configuration import and reads are side effect free; initialization preserves user values (56.885564ms)
+✔ invalid hot configuration preserves last valid snapshot (5.573668ms)
+✔ pending configuration save is flushed on close (95.202713ms)
+✔ Level maps reuse handles and flush before close and reopen (62.493029ms)
+✔ shared extension configuration closes after its final owner and preserves pending save (12.636248ms)
+✔ Level write errors are visible and do not commit in-memory state (12.154689ms)
+✔ core config false zero empty arrays and deletion retain documented precedence (9.205687ms)
+08:01:41.001 [33mWARN [39m [34m[  Redis  ][39m 内存降级模式暂不支持命令 notSupported，操作失败
+✔ durable count batches survive lost acknowledgements without double increments (35.944032ms)
+✔ memory TTL, batch validation and unsupported commands are explicit (541.915628ms)
+✔ legacy count keys use receipt date and preserve total across midnight and accounts (66.909072ms)
+✔ late initialization is disposed once after overlapping unload (42.633188ms)
+✔ skip initialization releases resources without publishing rules (2.958461ms)
+✔ repeated plugin mutations are serialized and preserve another plugin listener (31.83656ms)
+✔ adapter synchronous failure can retry and closes exactly once per attempt (19.361509ms)
+✔ same group and user in separate accounts do not share cooldown (1.498787ms)
+✔ scoped resources and contexts are removed only for their owner (3.743929ms)
+✔ method-name scheduled task preserves receiver and skip prevents overlap (1.890422ms)
+✔ module graph reload refreshes nested files independently for two extensions (23.614278ms)
+✔ permissions, before interception and rule errors preserve next-event processing (12.474265ms)
+✔ reply wrapper does not mutate shared arrays or count failed sends (3.059248ms)
+✔ a cancellation failure does not skip other jobs and watchers close only once (1.906658ms)
+✔ watcher batches simultaneous saves without losing either extension (2071.157966ms)
+✔ closeout: absolute plugin root handles nested deletion and new entries (6291.116347ms)
+✔ closeout: an event running in A does not retain B or execute its stale snapshot (4.368701ms)
+✔ real startup config failure never becomes ready and rolls back (493.600105ms)
+✔ real startup https failure never becomes ready and rolls back (608.90614ms)
+✔ real startup renderers failure never becomes ready and rolls back (694.777481ms)
+✔ real startup plugins failure never becomes ready and rolls back (955.438559ms)
+✔ real startup listeners failure never becomes ready and rolls back (908.559129ms)
+✔ full external entry: two accounts, real listeners, rules, replies and clean stop (1078.33593ms)
+✔ full internal entry: two accounts, real listeners, rules, replies and clean stop (994.99467ms)
+✔ full cycle-0 entry: two accounts, real listeners, rules, replies and clean stop (1525.356983ms)
+✔ full cycle-1 entry: two accounts, real listeners, rules, replies and clean stop (926.720794ms)
+✔ full cycle-2 entry: two accounts, real listeners, rules, replies and clean stop (840.901939ms)
+✔ full cycle-3 entry: two accounts, real listeners, rules, replies and clean stop (868.154773ms)
+✔ full cycle-4 entry: two accounts, real listeners, rules, replies and clean stop (974.539479ms)
+✔ full cycle-5 entry: two accounts, real listeners, rules, replies and clean stop (885.596642ms)
+✔ full cycle-6 entry: two accounts, real listeners, rules, replies and clean stop (931.046066ms)
+✔ full cycle-7 entry: two accounts, real listeners, rules, replies and clean stop (1088.563518ms)
+✔ baseline: plugin priority and equal-priority order remain stable (14.252116ms)
+✔ baseline: failed reload reconstructs prior class (5.326052ms)
+✔ baseline: Handler priority and explicit rejection (1.174865ms)
+✔ baseline: contexts are separated by account, shutdown settles waits (1.314559ms)
+✔ baseline: config arrays retain legacy merge semantics (44.13954ms)
+✔ template lock serializes same output path but allows unrelated output (3.146589ms)
+✔ all renderer backends stop once, including static engines (2.830256ms)
+✔ baseline: accept, false continuation and hooks retain dispatch order (25.829186ms)
+✔ shutdown waits for admitted events and scheduled work before unloading (3.125727ms)
+✔ cancelled debounce settles callers without running pending work (1.253131ms)
+✔ renderer stop drains admitted requests before closing backends (2.802162ms)
+✔ real Bot startup with memory storage and empty fixture directory closes HTTP and watchers (535.9459ms)
+✔ required directory failure rejects bootstrap (1.780615ms)
+✔ disabled storage fallback rejects without invoking process shutdown (6.845146ms)
+✔ template failure releases queue and content change invalidates cache (1.683465ms)
+✔ unload waits for admitted owner task; unrelated scheduled jobs retain identity (73.942014ms)
+✔ retired initialization context cannot register resources into a replacement generation (2.455131ms)
+✔ legacy framework settings survive initialization and MiGao overrides use per-key precedence (36.618707ms)
+✔ configuration reacquisition waits for an old owner pending save (16.846443ms)
+✔ fresh configuration defaults to Redis DB 9 and preserves an existing DB selection (21.156815ms)
+✔ tuning writes the instance renderer configuration and accepts CLI generated JSON PM2 files (14.408104ms)
+✔ notice and request subtypes dispatch from leaf to root (1.185713ms)
+✔ closeout: unloading a hung owner cleans resources and keeps it isolated (2005.681521ms)
+✔ closeout: active extension cannot await its own unload and unrelated owner can unload (4.313532ms)
+✔ closeout: failing onUnload reports failure after removing remaining owner resources (3.626592ms)
+✔ timed out connection callers share a bounded result; late completion is disposed before retry (27.559316ms)
+✔ persistent journals cannot be consumed by a memory or different Redis backend (23.215364ms)
+✔ Level migration retains originals on failure and persists recursive maps with rollback (93.136627ms)
+✔ MiGao public API and legacy package retain identical service objects (602.901837ms)
+✔ renderer admission is bounded and drains all queued work (2.836588ms)
+✔ directory sync failure after journal rename does not enqueue the same deltas twice (8.12066ms)
+✔ late callbacks cannot reuse a finished mutation queue reentrancy token (3.51359ms)
+✔ closeout: hanging initialization receives cancellation and stop even without settlement (1506.390029ms)
+✔ closeout: late acquisition is cleaned after early driver cancellation (7.067974ms)
+✔ closeout: detached nested maps cannot resurrect deleted or replaced parent values (63.188405ms)
+✔ resource cleanup is reverse order, bounded, continues after failure and runs once (20.200064ms)
+✔ startup failure at stage 0 unwinds partial acquisition (2.732387ms)
+✔ startup failure at stage 1 unwinds partial acquisition (1.038196ms)
+✔ startup failure at stage 2 unwinds partial acquisition (2.321499ms)
+✔ stop during startup prevents ready and closes a partially started resource once (7.059068ms)
+✔ concurrent start/stop calls share operations (1.848893ms)
+✔ signals coalesce and remove listeners (2.053934ms)
+✔ abort listeners can reenter close without duplicating cleanup (0.730347ms)
+✔ a stage finishing after shutdown deadline reclaims late resources (2001.894993ms)
+✔ failed rollback issues are reported once and a stopped runtime cannot restart (1.359375ms)
+✔ total cleanup budget reaches every resource and reports independent failures (60.973709ms)
+19:02:29.751 [33mWARN [39m [34m[  Redis  ][39m MIGAO_REDIS=memory，使用内存实现
+19:02:29.757 [35mMARK [39m [34m[  Server ][39m 启动 HTTP 服务器 [32mhttp://[::]:39759[39m
+19:02:29.942 [36mINFO [39m [34m[  Render ][39m 渲染后端 [32mpuppeteer[39m 已就绪 · 类型 image · 支持 script 是
+19:02:29.947 [36mINFO [39m [34m[  Render ][39m 渲染后端 [32mshotium[39m 已就绪 · 类型 image · 支持 script 否
+19:02:29.956 [36mINFO [39m [34m[  Plugin ][39m 扫描插件目录 plugins/ …
+19:02:29.958 [36mINFO [39m [34m[  Plugin ][39m 插件 [32m0[39m 个 · 规则 0 条 · 事件监听 0 个 · 定时任务 0 个 · 用时 1
+19:02:29.959 [36mINFO [39m [34m[ Listener][39m 加载事件监听器 lib/events/ …
+19:02:29.965 [36mINFO [39m [34m[ Listener][39m 事件监听器 5 个
+19:02:29.966 [36mINFO [39m [34m[WebSocket][39m 连接地址：[34mws://127.0.0.1//[39m[36m[][39m
+19:02:29.966 [35mMARK [39m [34m[  Online ][39m MiGao 就绪 · 用时 568 · 适配器 0 个 · 在线账号 0 个
+19:02:29.971 [35mMARK [39m [1m[32m[  MiGao  ][39m[22m ──────── 启动完成 · 总耗时 573 ────────
+19:02:30.026 [1m[31mERROR[39m[22m [34m[undefined://undefined:undefined/health <≠ 203.0.113.1:undefined][39m HTTP GET 请求 /health 拒绝 鉴权失败 { headers: { host: [90mundefined[39m, ua: [32m''[39m, type: [90mundefined[39m, length: [90mundefined[39m } }
+✔ local health omits credentials and errors redact configured secrets (51.401635ms)
+19:02:30.037 [35mMARK [39m [34m[http://127.0.0.1:39759/fixture-a <= ::ffff:127.0.0.1:38764][39m HTTP GET 请求 { path: [32m'/fixture-a'[39m }
+19:02:30.044 [35mMARK [39m [34m[http://127.0.0.1:39759/fixture-a <= ::ffff:127.0.0.1:38750][39m HTTP GET 请求 { path: [32m'/fixture-a'[39m }
+19:02:30.052 [35mMARK [39m [34m[http://127.0.0.1:39759/fixture-b <= ::ffff:127.0.0.1:38764][39m HTTP GET 请求 { path: [32m'/fixture-b'[39m }
+✔ owned HTTP routes survive independent extension unload (26.058827ms)
+19:02:30.089 [35mMARK [39m [34m[http://127.0.0.1:39759/File/same <= ::ffff:127.0.0.1:38750][39m HTTP GET 请求 { path: [32m'/File/same'[39m }
+19:02:30.091 [35mMARK [39m [34m[http://127.0.0.1:39759/File/same => ::ffff:127.0.0.1:38750][39m 发送文件：same(undefined 0.00KB)
+✔ file replacement ignores old expiry and download quota expires the correct buffer (40.498712ms)
+19:02:30.108 [35mMARK [39m [34m[ws://127.0.0.1:39759/fixture-ws?access_token=[REDACTED] <=> ::ffff:127.0.0.1:38768-P/Ubgs2wxriVq5jl0KxoyA==][39m 建立连接 { query: [32m'34B access_token'[39m }
+19:02:30.115 [35mMARK [39m [34m[http://127.0.0.1:39759/slow <= ::ffff:127.0.0.1:38750][39m HTTP GET 请求 { path: [32m'/slow'[39m }
+19:02:30.132 [35mMARK [39m [34m[ws://127.0.0.1:39759/fixture-ws?access_token=[REDACTED] <≠> ::ffff:127.0.0.1:38768-P/Ubgs2wxriVq5jl0KxoyA==][39m 断开连接
+✔ stop drains HTTP and closes WebSocket, waiters, file buffers and port (112.993399ms)
+✔ isolated PM2 CLI creates configuration, restarts one instance and leaves the other running (12938.830989ms)
+✔ real runtime drains SIGTERM and exits without forced process.exit (1164.260049ms)
+✔ real runtime drains SIGINT and exits without forced process.exit (1258.625565ms)
+✔ real runtime drains SIGHUP and exits without forced process.exit (1298.683753ms)
+✔ occupied port rolls back storage and leaves unrelated listener alive (872.851166ms)
+✔ owned child ignoring TERM is killed after bounded grace period (227.782737ms)
+19:02:33.538 [36mINFO [39m [34m[   Msg   ][39m 收 ◀ 好友 ([35mu[39m) · [33m#示例[39m
+19:02:33.542 [36mINFO [39m [34m[  Plugin ][39m 中 ▶ [92m[1mplugin-class[22m[39m [36m<plugin-class>[39m · 规则 [33m/^#示例$/[39m · 方法 [36mdemo[39m · 优先级 5000
+19:02:33.544 [35mMARK [39m [34m[  Plugin ][39m 完成 [32m[1mplugin-class[22m[39m · [32m0ms[39m · 好友 (u)
+19:02:33.548 [36mINFO [39m [34m[   Msg   ][39m 收 ◀ 好友 ([35mu[39m) · [33m#示例[39m
+19:02:33.549 [36mINFO [39m [34m[  Plugin ][39m 中 ▶ [92m[1mplugin-dsl[22m[39m [36m<plugin-dsl>[39m · 规则 [33m/^#示例$/[39m · 方法 [36m示例[39m · 优先级 5000
+19:02:33.550 [35mMARK [39m [34m[  Plugin ][39m 完成 [32m[1mplugin-dsl[22m[39m · [32m1ms[39m · 好友 (u)
+✔ public imports are read only and legacy shims share service identities (10.90244ms)
+✔ external TypeScript consumer resolves package and core declarations (2029.106645ms)
+✔ class and DSL templates load, dispatch and unload without ecosystem directories (89.337374ms)
+✔ real Redis persists acknowledged-lost batches across server restart without double count (296.185087ms)
+19:02:34.842 [36mINFO [39m [34m[  Render ][39m 使用配置的浏览器 · /tmp/migao-kt-tools/browser/chrome-headless-shell/linux-153.0.8010.36/chrome-headless-shell-linux64/chrome-headless-shell
+19:02:34.845 [36mINFO [39m [34m[  Render ][39m Chromium 启动中
+  程序 /tmp/migao-kt-tools/browser/chrome-headless-shell/linux-153.0.8010.36/chrome-headless-shell-linux64/chrome-headless-shell
+  模式 headless
+  参数 --disable-gpu --disable-setuid-sandbox --no-sandbox --no-zygote
+  截图 100 次后重启 · 空闲 0 分钟关闭
+19:02:35.073 [35mMARK [39m [34m[  Render ][39m Chromium 已启动 · HeadlessChrome/153.0.8010.36 · 用时 223ms · 端点 ws://127.0.0.1:36403/devtools/browser/f4ca404c-1cf0-4eca-b1c2-bc408a78aa0f
+19:02:35.307 [35mMARK [39m [34m[  Render ][39m 生成图片 · fixture · 0.80KB · 226ms · 本次进程累计第 1 张
+19:02:35.358 [36mINFO [39m [34m[  Render ][39m 使用配置的浏览器 · /tmp/migao-kt-tools/browser/chrome-headless-shell/linux-153.0.8010.36/chrome-headless-shell-linux64/chrome-headless-shell
+19:02:35.358 [36mINFO [39m [34m[  Render ][39m Chromium 启动中
+  程序 /tmp/migao-kt-tools/browser/chrome-headless-shell/linux-153.0.8010.36/chrome-headless-shell-linux64/chrome-headless-shell
+  模式 headless
+  指定端点 ws://127.0.0.1:36403/devtools/browser/f4ca404c-1cf0-4eca-b1c2-bc408a78aa0f
+  参数 --disable-gpu --disable-setuid-sandbox --no-sandbox --no-zygote
+  截图 100 次后重启 · 空闲 0 分钟关闭
+✔ real browser renders templates and disposing a shared backend keeps external browser alive (1231.682654ms)
+✔ real Shotium worker renders static templates and tiles then exits (151.940738ms)
+19:02:35.762 [36mINFO [39m [34m[  Render ][39m 使用配置的浏览器 · /tmp/migao-kt-tools/browser/chrome-headless-shell/linux-153.0.8010.36/chrome-headless-shell-linux64/chrome-headless-shell
+19:02:35.762 [36mINFO [39m [34m[  Render ][39m Chromium 启动中
+  程序 /tmp/migao-kt-tools/browser/chrome-headless-shell/linux-153.0.8010.36/chrome-headless-shell-linux64/chrome-headless-shell
+  模式 headless
+  参数 --disable-gpu --disable-setuid-sandbox --no-sandbox --no-zygote
+  截图 100 次后重启 · 空闲 0 分钟关闭
+19:02:35.906 [35mMARK [39m [34m[  Render ][39m Chromium 已启动 · HeadlessChrome/153.0.8010.36 · 用时 143ms · 端点 ws://127.0.0.1:43693/devtools/browser/52ca1edb-e371-4295-9e9b-2c7949019438
+19:02:36.230 [1m[31mERROR[39m[22m [34m[  Render ][39m 图片渲染失败 · slow · Navigation timeout of 200 ms exceeded
+19:02:36.283 [36mINFO [39m [34m[  Render ][39m 使用配置的浏览器 · /tmp/migao-kt-tools/browser/chrome-headless-shell/linux-153.0.8010.36/chrome-headless-shell-linux64/chrome-headless-shell
+19:02:36.283 [36mINFO [39m [34m[  Render ][39m Chromium 启动中
+  程序 /tmp/migao-kt-tools/browser/chrome-headless-shell/linux-153.0.8010.36/chrome-headless-shell-linux64/chrome-headless-shell
+  模式 headless
+  参数 --disable-gpu --disable-setuid-sandbox --no-sandbox --no-zygote
+  截图 100 次后重启 · 空闲 0 分钟关闭
+19:02:36.417 [35mMARK [39m [34m[  Render ][39m Chromium 已启动 · HeadlessChrome/153.0.8010.36 · 用时 123ms · 端点 ws://127.0.0.1:36683/devtools/browser/888f40e3-5b6c-447c-9112-df6f6ca8d456
+19:02:36.621 [35mMARK [39m [34m[  Render ][39m 生成图片 · ok · 0.60KB · 201ms · 本次进程累计第 1 张
+19:02:36.639 [36mINFO [39m [34m[  Render ][39m 使用配置的浏览器 · /tmp/migao-kt-tools/browser/chrome-headless-shell/linux-153.0.8010.36/chrome-headless-shell-linux64/chrome-headless-shell
+19:02:36.639 [36mINFO [39m [34m[  Render ][39m Chromium 启动中
+  程序 /tmp/migao-kt-tools/browser/chrome-headless-shell/linux-153.0.8010.36/chrome-headless-shell-linux64/chrome-headless-shell
+  模式 headless
+  参数 --disable-gpu --disable-setuid-sandbox --no-sandbox --no-zygote
+  截图 100 次后重启 · 空闲 0 分钟关闭
+19:02:36.747 [35mMARK [39m [34m[  Render ][39m Chromium 已启动 · HeadlessChrome/153.0.8010.36 · 用时 100ms · 端点 ws://127.0.0.1:46851/devtools/browser/f86ae070-1340-4299-95c4-6b3154d35d14
+19:02:36.975 [35mMARK [39m [34m[  Render ][39m 生成图片 · recovered · 0.60KB · 183ms · 本次进程累计第 2 张
+19:02:37.032 [36mINFO [39m [34m[  Render ][39m 使用配置的浏览器 · /tmp/migao-kt-tools/browser/chrome-headless-shell/linux-153.0.8010.36/chrome-headless-shell-linux64/chrome-headless-shell
+19:02:37.032 [36mINFO [39m [34m[  Render ][39m Chromium 启动中
+  程序 /tmp/migao-kt-tools/browser/chrome-headless-shell/linux-153.0.8010.36/chrome-headless-shell-linux64/chrome-headless-shell
+  模式 headless
+  参数 --disable-gpu --disable-setuid-sandbox --no-sandbox --no-zygote
+  截图 100 次后重启 · 空闲 0 分钟关闭
+19:02:37.165 [35mMARK [39m [34m[  Render ][39m Chromium 已启动 · HeadlessChrome/153.0.8010.36 · 用时 122ms · 端点 ws://127.0.0.1:35811/devtools/browser/d5efce41-b6b9-487a-8fb0-ae864f710b4e
+✔ closeout: real browser recovers from render timeout and crash, and initialization stop cannot reopen it (1565.200315ms)
+✔ closeout: real Shotium worker crash rejects pending work and a fresh worker renders (265.465843ms)
+19:02:37.983 [36mINFO [39m [34m[  Render ][39m 使用配置的浏览器 · /tmp/migao-kt-tools/browser/chrome-headless-shell/linux-153.0.8010.36/chrome-headless-shell-linux64/chrome-headless-shell
+19:02:37.983 [36mINFO [39m [34m[  Render ][39m Chromium 启动中
+  程序 /tmp/migao-kt-tools/browser/chrome-headless-shell/linux-153.0.8010.36/chrome-headless-shell-linux64/chrome-headless-shell
+  模式 headless
+  参数 --disable-gpu --disable-setuid-sandbox --no-sandbox --no-zygote
+  截图 100 次后重启 · 空闲 0 分钟关闭
+19:02:38.109 [35mMARK [39m [34m[  Render ][39m Chromium 已启动 · HeadlessChrome/153.0.8010.36 · 用时 125ms · 端点 ws://127.0.0.1:36811/devtools/browser/652cc26b-fa6d-4d43-8f25-7fbaaa0aa2a0
+19:02:39.322 [35mMARK [39m [34m[  Render ][39m 生成图片 · script · 0.88KB · 1212ms · 本次进程累计第 1 张
+19:02:39.347 [1m[31mERROR[39m[22m [34m[  Render ][39m 渲染后端 shotium 渲染出错 · Shotium disposed
+19:02:40.055 [35mMARK [39m [34m[  Render ][39m 生成图片 · fallback · 2.54KB · 706ms · 本次进程累计第 2 张
+✔ UY: real dispatcher selects Shotium, scripts select Puppeteer and backend failure falls back (2582.747661ms)
+✔ UY: real worker timeout settles work and limits repeated restart (4326.981882ms)
+✔ accounts with same ID isolate replies, capabilities, duplicate delivery and original messages (10.551593ms)
+✔ session ordering, bounded admission, pause and drain preserve already admitted replies (13.712089ms)
+✔ send failures and unknown delivery never auto retry or increment sent (1.48851ms)
+✔ MiGao unregister removes resource ownership after repeated connections (13.362076ms)
+✔ MiGao distinct event types retain routing fields and do not share deduplication (1.171851ms)
+✔ MiGao shutdown waits for proactive sends before closing the driver (10.964556ms)
+✔ account unregister drains its proactive send before driver disposal (2.710945ms)
+✔ closeout: graceful account unregister drains queued events and replies before replacement (4.552797ms)
+✔ closeout: forced account removal rejects an admitted late reply (2.165891ms)
+✔ supervisor propagates restart and leaves no child (1546.577764ms)
+✔ supervisor propagates failure and leaves no child (720.770278ms)
+✔ supervisor propagates cap and leaves no child (5045.978409ms)
+ℹ tests 124
+ℹ suites 0
+ℹ pass 124
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 26162.356745

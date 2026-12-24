@@ -1,4 +1,4 @@
-import { JiuLiPlugin, cfg } from 'jiuli'
+import { MiGaoPlugin, cfg } from 'migao'
 
 /**
  * 主人账号：masterQQ 与 master 映射两种写法都要认
@@ -23,7 +23,7 @@ function masterIds() {
  * 只处理「被好友拉进群」：群里没有任何好友、也没有主人时，说明是机器人自己申请/加入的，不退。
  * 这个区分只能靠成员表推：icqq 的群成员增加通知里没有邀请人字段（TRSS 同样拿不到）。
  */
-export default class AutoQuit extends JiuLiPlugin {
+export default class AutoQuit extends MiGaoPlugin {
   constructor() {
     super({
       name: 'notice',

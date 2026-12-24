@@ -383,7 +383,7 @@
 * 补上 ComWeChat / OPQBot / Satori / GSUIDCore / Milky 适配器 ([805f21a](https://github.com/HL-z7/JiuLi/commit/805f21a11c9f6875aac96e8a01a8d538cda75f03))
 * 补上 Milky / Satori 的默认配置模板 ([eaa55db](https://github.com/HL-z7/JiuLi/commit/eaa55dbe5a090fd533fa6ee9f8b3255f6536e376))
 * 补上 OneBotv11.js 适配器 ([34d290d](https://github.com/HL-z7/JiuLi/commit/34d290d8690559454bdebee75a6dcd255d9868cb))
-* 补齐开箱可用能力（stdin 交互 / 内置插件 / pm2 / CLI）并实机验证 QQBot 适配器 ([6e83893](https://github.com/HL-z7/JiuLi/commit/6e83893be241a52b8864f231b2685f5d36be948a))
+* 补齐开箱可用能力（stdin 交互 / 内置插件 / pm2 / CLI）并实机验证协议适配器 ([6e83893](https://github.com/HL-z7/JiuLi/commit/6e83893be241a52b8864f231b2685f5d36be948a))
 
 
 ### 🐛 Bug 修复

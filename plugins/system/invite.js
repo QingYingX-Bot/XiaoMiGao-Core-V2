@@ -1,9 +1,9 @@
-import { JiuLiPlugin, cfg } from 'jiuli'
+import { MiGaoPlugin, cfg } from 'migao'
 
 /**
- * 群邀请处理（config/config/other.yaml → autoGroup: 0 仅主人 / 1 所有人）
+ * 群邀请处理（config/permissions.yaml → autoGroup: 0 仅主人 / 1 所有人）
  */
-export default class Invite extends JiuLiPlugin {
+export default class Invite extends MiGaoPlugin {
   constructor() {
     super({
       name: 'invite',

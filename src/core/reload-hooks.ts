@@ -9,7 +9,7 @@
  * 实测：给 lib/panel.js 里的标题加个标记，重载后指令输出里没有标记。
  *
  * 这里用 Node 的同步模块钩子（`module.registerHooks`，v22.15 / v23.5 起）在解析阶段
- * 给「plugins/ 下的插件文件」追加查询参数 `?jiuli_reload=<该插件的代数>`：
+ * 给「plugins/ 下的插件文件」追加查询参数 `?migao_reload=<该插件的代数>`：
  * 重载某个插件只把它的代数 +1，它自己的整张模块图以全新 URL 重新求值（嵌套的也换），
  * 其他插件仍解析到原来的模块实例。
  *
@@ -30,7 +30,7 @@ import { constants, PerformanceObserver } from 'node:perf_hooks'
 import { getHeapStatistics } from 'node:v8'
 
 /** 查询参数名。插件自己带 query 时不会冲突（用独立的键名） */
-const STAMP = 'jiuli_reload'
+const STAMP = 'migao_reload'
 
 /** plugins 目录的 file:// 前缀（带尾斜杠），只给这个前缀下的文件加参数 */
 let prefix = ''
@@ -169,7 +169,7 @@ export function watchReloadHeap(onPressure: (used: number, limit: number) => voi
 /**
  * 为什么需要恢复：
  *
- * `?jiuli_reload=N` 会让整张插件模块图按**新的求值顺序**重来。插件若把「循环 import +
+ * `?migao_reload=N` 会让整张插件模块图按**新的求值顺序**重来。插件若把「循环 import +
  * 顶层副作用」混在一起（例如 `model/db/BaseModel.js` 顶层就用从 `#index` 来的 `Data`，
  * 而 `#index` 又和 `base.js`、`gsCfg.js` 互成环），新顺序下顶层访问会撞上 TDZ：
  * `ReferenceError: Cannot access 'Data' before initialization`。
@@ -207,7 +207,7 @@ export function isReloading(): boolean {
   return reloadDepth > 0
 }
 
-/** 这次错误是否发生在某次重载新求值出来的模块里（错误信息里的 URL 会带 ?jiuli_reload=<代数>） */
+/** 这次错误是否发生在某次重载新求值出来的模块里（错误信息里的 URL 会带 ?migao_reload=<代数>） */
 export function isReloadEvalError(err: any): boolean {
   const text = `${err?.stack || ''}\n${String(err?.message || err)}`
   for (const m of text.matchAll(new RegExp(`${STAMP}=(\\d+)`, 'g')))

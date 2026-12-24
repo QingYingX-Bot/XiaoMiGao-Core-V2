@@ -1,0 +1,15 @@
+# 静态 HTML/CSS 后端；含脚本的模板由 Puppeteer 处理。
+enabled: true
+timeout: 15000
+cache:
+  enabled: true
+log:
+  enabled: true
+  retention_days: 7
+html:
+  retain: false
+debug:
+  enabled: false
+worker:
+  max_restarts: 3
+  restart_window: 60000

@@ -1,0 +1,41 @@
+enabled: true
+timezone: Asia/Shanghai
+database:
+  batch_size: 100
+  busy_timeout_ms: 5000
+capture:
+  group: true
+  private: true
+  guild_channel: true
+  guild_direct: true
+  outgoing: true
+  notices: true
+media:
+  mode: selective
+  types: [image, gif, voice]
+  concurrency: 2
+  max_file_mb: 16
+  max_total_mb: 4096
+  min_free_mb: 1024
+  hosts: [multimedia.nt.qq.com.cn, multimedia.nt.qq.com, gchat.qpic.cn, c2cpicdw.qpic.cn]
+identity:
+  group_refresh_hours: 24
+policy:
+  include_commands: true
+  include_bots: false
+  include_self: false
+  include_recalled: true
+  hide_left_members: true
+  include_blacklisted: false
+ranking:
+  max_rows: 10
+  trend_days: 7
+  avatar: true
+  avatar_hosts: []
+  format: image
+cache:
+  enabled: true
+  overview_ttl: 15
+  ranking_ttl: 600
+logging:
+  private_content: true

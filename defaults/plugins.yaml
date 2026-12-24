@@ -1,0 +1,15 @@
+# Names are case-sensitive, without .js. Applied at process start.
+builtin_adapters: [stdin, mock]
+disabled_system: [add, mys-ck-compat]
+plugin_load_timeout: 60
+reload_restart_on_error: true
+file_watch: true
+perf:
+  slow_plugin_ms: 3000
+  once_instance: true
+  event_index: true
+  load_concurrency: auto
+  reload_limit: 5
+  reload_window: 60
+  reload_global_limit: 12
+  reload_restart_on_heap_pressure: true

@@ -1,5 +1,5 @@
-import { JiuLiPlugin } from 'jiuli'
-import { PluginsLoader } from 'jiuli/core'
+import { MiGaoPlugin } from 'migao'
+import { PluginsLoader } from 'migao/core'
 
 /**
  * #重载 / #重载 <关键词>
@@ -11,7 +11,7 @@ import { PluginsLoader } from 'jiuli/core'
  *
  * 强制刷新同时会**解除该插件的重载风暴熔断**（插件自激重载被暂停监听时，用它恢复）。
  */
-export default class Reload extends JiuLiPlugin {
+export default class Reload extends MiGaoPlugin {
   constructor() {
     super({
       name: '重载插件',

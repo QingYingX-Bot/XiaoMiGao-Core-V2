@@ -1,10 +1,10 @@
-import { JiuLiPlugin } from 'jiuli'
+import { MiGaoPlugin } from 'migao'
 
 /**
  * #Bot验证 <self_id>:<内容>   —— 转发验证事件给适配器（如扫码登录）
  * #Bot上线 <self_id> / #Bot下线 <self_id>
  */
-export default class BotOperate extends JiuLiPlugin {
+export default class BotOperate extends MiGaoPlugin {
   constructor() {
     super({
       name: 'botOperate',

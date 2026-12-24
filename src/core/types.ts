@@ -1,4 +1,4 @@
-/** JiuLi 公共类型定义；字段命名沿用云崽（TRSS-Yunzai），旧插件零改动 */
+/** MiGao 公共类型定义；字段命名沿用云崽（TRSS-Yunzai），旧插件零改动 */
 
 /** 消息元素（segment） */
 export interface Segment {
@@ -24,7 +24,7 @@ export interface ReplyData {
 }
 
 /** 事件对象（兼容云崽字段命名） */
-export interface JiuLiEvent {
+export interface MiGaoEvent {
   [key: string]: any
 
   post_type: string
@@ -82,8 +82,8 @@ export interface JiuLiEvent {
 /** 命令规则 */
 export interface Rule {
   reg: RegExp | string
-  /** 执行方法名，或直接传入函数（JiuLi 原生写法） */
-  fnc: string | ((e: JiuLiEvent, match?: RegExpMatchArray) => any)
+  /** 执行方法名，或直接传入函数（MiGao 原生写法） */
+  fnc: string | ((e: MiGaoEvent, match?: RegExpMatchArray) => any)
   /** 执行事件，默认 message */
   event?: string
   /** false 时不显示执行日志 */
@@ -141,7 +141,7 @@ export interface Adapter {
 
 /** 插件类（可被 new 的构造函数） */
 export interface PluginClass {
-  new (e?: JiuLiEvent): any
+  new (e?: MiGaoEvent): any
   prototype: any
 }
 
@@ -191,3 +191,6 @@ export interface PluginMetric {
   last: number
   lastAt: number
 }
+
+/** Legacy type alias. */
+export type JiuLiEvent = MiGaoEvent

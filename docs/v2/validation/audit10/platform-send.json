@@ -1,0 +1,20 @@
+{
+  "mode": "websocket",
+  "account": "****9418",
+  "login": "connected",
+  "gracefulStops": 2,
+  "relogin": true,
+  "sends": [
+    {
+      "scene": "private",
+      "status": "sent",
+      "receiptHash": "91ed2ee3ab7630f122b8f818c5af2c430b2066650b36e3eb5ac92b4f40f10357"
+    },
+    {
+      "scene": "group",
+      "status": "sent",
+      "receiptHash": "c485a63dbd231c2c7ec4e0fa3cc350ee8ae598741cccfcdaac6f5daf9453394f"
+    }
+  ],
+  "note": "No destructive operations or credential reset. Receive/reply recorded separately. One additional send was framework login greeting."
+}

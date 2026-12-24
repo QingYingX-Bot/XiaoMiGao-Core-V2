@@ -27,7 +27,7 @@
  *   现在区分「读失败」与「真的没有」：
  *     - 任何一个库读失败 → 本次只写不删；
  *     - 库里一条 ck 都没有、但导出记录还在 → 视为异常，只写不删，日志 warn；
- *     - 确认是用户自己解绑（库里还有别的 ck）才清理，而且是移动到 `temp/MysCookieBak/`，不是 unlink。
+ *     - 确认是用户自己解绑（库里还有别的 ck）才清理，而且是移动到 `runtime/temp/MysCookieBak/`，不是 unlink。
  *
  * 注意
  *   - 只导出国服（`type: mys`）的 gs / sr uid：迁移靠 `region_name` 猜游戏与类型，
@@ -38,13 +38,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 import YAML from 'yaml'
 import { Sequelize } from 'sequelize'
-import { JiuLiPlugin, logger } from 'jiuli'
+import { MiGaoPlugin, logger } from 'migao'
 
-const DATA_DIR = path.join(process.cwd(), 'data')
+const DATA_DIR = Bot.host.paths.data
 /** 云崽 v3 的 ck 文件目录（生态插件按这个路径读） */
 const COOKIE_DIR = path.join(DATA_DIR, 'MysCookie')
 /** 清理时把文件挪到这里，误删还能捞回来，而且不会被 genshin 启动迁移再导入 */
-const BAK_DIR = path.join(process.cwd(), 'temp', 'MysCookieBak')
+const BAK_DIR = path.join(Bot.host.paths.temp, 'MysCookieBak')
 /** 游戏 → 云崽 v3 的 region_name：迁移用 `region_name === '星穹列车'` 判断星铁，其余认成原神 */
 const GAME_REGION = { gs: '天空岛', sr: '星穹列车' }
 /** 参与导出的游戏，见文件头注释 */
@@ -181,7 +181,7 @@ function readCookieFile(file) {
 }
 
 /**
- * 恢复来源：当前兼容文件优先，文件已经没了才用 temp/MysCookieBak/ 里最新的备份
+ * 恢复来源：当前兼容文件优先，文件已经没了才用 runtime/temp/MysCookieBak/ 里最新的备份
  * @param qq 只恢复某个 QQ；留空表示全部
  */
 function restoreSources(qq = '') {
@@ -366,7 +366,7 @@ const pending = new Set()
 
 const emptyStore = () => ({ tickets: {}, exported: {} })
 
-export default class MysCookieCompat extends JiuLiPlugin {
+export default class MysCookieCompat extends MiGaoPlugin {
   constructor() {
     super({
       name: '云崽ck兼容',
@@ -547,7 +547,7 @@ export default class MysCookieCompat extends JiuLiPlugin {
         `${files.length ? `数据库没读全（扫到 ${files.length} 个库）` : '没有找到 ck 数据库'}，只写了 ${count} 个用户的 ck，没有删任何文件`,
       )
     const lines = [`已同步 ${count} 个用户的 ck → data/MysCookie/`]
-    if (retired) lines.push(`清理 ${retired} 个已解绑的文件（移到 temp/MysCookieBak/）`)
+    if (retired) lines.push(`清理 ${retired} 个已解绑的文件（移到 ${BAK_DIR}）`)
     return this.reply(lines.join('\n'))
   }
 
@@ -557,7 +557,7 @@ export default class MysCookieCompat extends JiuLiPlugin {
    */
   async restoreCk(apply = false) {
     const sources = restoreSources()
-    if (!sources.length) return this.reply('data/MysCookie/ 与 temp/MysCookieBak/ 里都没有可恢复的 ck 文件')
+    if (!sources.length) return this.reply(`${COOKIE_DIR} 与 ${BAK_DIR} 里都没有可恢复的 ck 文件`)
     const file = await pickRestoreDb()
     if (!file) return this.reply('没找到带 Users / MysUsers 表的插件数据库，先在插件里绑定一次 ck')
     const report = await restoreRows(file, sources, apply)
@@ -584,7 +584,7 @@ export default class MysCookieCompat extends JiuLiPlugin {
       try {
         fs.mkdirSync(BAK_DIR, { recursive: true })
         fs.renameSync(file, path.join(BAK_DIR, `${qq}.${Date.now()}.yaml`))
-        logger.mark(`[云崽ck兼容] ${qq} 已解绑，兼容文件移到 temp/MysCookieBak/`)
+        logger.mark(`[云崽ck兼容] ${qq} 已解绑，兼容文件移到 ${BAK_DIR}`)
       } catch (err) {
         logger.debug(`[云崽ck兼容] 移动 ${qq} 的兼容文件失败：${err}`)
         return false
@@ -627,7 +627,7 @@ export default class MysCookieCompat extends JiuLiPlugin {
     }
     if (!Object.values(out).some(ds => ds.isMain)) Object.values(out)[0].isMain = true
 
-    const text = `# 由 JiuLi「云崽ck兼容」自动维护：改 ck 请用 #绑定ck，不要手工编辑\n${YAML.stringify(out)}`
+    const text = `# 由 MiGao「云崽ck兼容」自动维护：改 ck 请用 #绑定ck，不要手工编辑\n${YAML.stringify(out)}`
     /** 自动同步会频繁触发，内容没变就不落盘，避免无谓的写放大 */
     let same = false
     try {
@@ -649,7 +649,7 @@ export default class MysCookieCompat extends JiuLiPlugin {
   /* ==================== login_ticket 存取 ==================== */
 
   get storeFile() {
-    return path.join(this.dataDir, 'mys-ck.json')
+    return path.join(Bot.host.paths.plugins, 'mys-compat', 'mys-ck.json')
   }
 
   /** 读取（只读一次）login_ticket / 导出记录 */

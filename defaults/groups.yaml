@@ -1,0 +1,14 @@
+default:
+  groupCD: 500
+  singleCD: 2000
+  onlyReplyAt: 0
+  onlyReplyMaster: 0
+  botAlias:
+    - 米糕
+  addLimit: 0
+  addPrivate: 1
+  addReply: 1
+  addAt: 0
+  addRecall: 60
+  enable: null
+  disable: null

@@ -1,0 +1,8 @@
+Git diff --check: passed
+Documentation local links: passed
+Release workflow depends on reusable framework and real-service jobs: passed (remote Actions not run)
+Source/release matching code and test files: 196
+Lock file match: passed
+No user config/data/logs/temp packaged: passed
+Production TypeScript absent: passed
+Owned Redis/PM2/browser/Shotium service leftovers: 0

@@ -61,7 +61,7 @@ class Metrics {
   /** 文本总结（#性能 指令） */
   summary(limit = 15) {
     const list = this.list()
-    if (!list.length) return '暂无性能数据（config/jiuli.yaml → perf.metrics）'
+    if (!list.length) return '暂无性能数据（config/core.yaml → perf.metrics）'
     const lines = ['插件性能统计（按总耗时排序）', '']
     for (const i of list.slice(0, limit))
       lines.push(

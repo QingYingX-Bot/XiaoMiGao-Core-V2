@@ -1,8 +1,8 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import moment from 'moment'
-import { JiuLiPlugin, cfg } from 'jiuli'
-import { PluginsLoader, renderService } from 'jiuli/core'
+import { MiGaoPlugin, cfg } from 'migao'
+import { PluginsLoader, renderService } from 'migao/core'
 
 /** 真实框架版本（cfg.package 可能被伪装成 trss-yunzai） */
 let realVersion
@@ -50,21 +50,21 @@ function osName() {
  * 默认给主人一屏概要；带参数时查明细：
  *   #状态 用户 10001 · #状态 群 123456 · #状态 日期 20260914 · #状态 消息 image
  */
-export default class Status extends JiuLiPlugin {
+export default class Status extends MiGaoPlugin {
   constructor() {
     super({
       name: '状态统计',
       dsc: '#状态 #插件速度',
       event: 'message',
       rule: [
-        { reg: '^#(状态|统计)', fnc: 'status' },
+        { reg: '^#(状态|统计(?!范围))', fnc: 'status' },
         { reg: '^#插件(加载|速度|耗时)', fnc: 'pluginSpeed', permission: 'master' },
       ],
     })
   }
 
   async status() {
-    const arg = String(this.e.msg).replace(/^#(状态|统计)/, '').trim()
+    const arg = String(this.e.msg).replace(/^#(状态|统计(?!范围))/, '').trim()
     /** 非主人或带参数：只给消息统计 */
     if (arg || !this.e.isMaster) {
       const cmd = arg ? this.parseArgs(arg) : { 用户: this.e.user_id, 群: this.e.group_id }
@@ -75,18 +75,9 @@ export default class Status extends JiuLiPlugin {
 
   /** 主人视图：运行时间 / 内存 / 系统 / 收发消息 */
   async summary() {
-    const today = moment().format('YYYY:MM:DD')
-    const [recv, send, recvAll, sendAll, users, groups] = await Promise.all([
-      this.readCount(`receive:msg:total:${today}`),
-      this.readCount(`send:msg:total:${today}`),
-      this.readCount('receive:msg:total:total'),
-      this.readCount('send:msg:total:total'),
-      this.keysLength('Yz:count:receive:msg:user:*:total'),
-      this.keysLength('Yz:count:receive:msg:group:*:total'),
-    ])
-
+    const {recv,send,recvAll,sendAll,users,groups,groupUsers,privateUsers,identities} = Bot.statistics?.config.enabled ? await Bot.statistics.overview() : {recv:'—',send:'—',recvAll:'—',sendAll:'—',users:'—',groups:'—'}
     const name =
-      cfg.frameworkName === 'JiuLi' ? 'JiuLi' : `JiuLi（对外标识 ${cfg.frameworkName}）`
+      cfg.frameworkName === 'MiGao' ? 'MiGao' : `MiGao（对外标识 ${cfg.frameworkName}）`
     const rules = PluginsLoader.priority.reduce((n, i) => n + (i.plugin.rule?.length || 0), 0)
 
     return [
@@ -97,6 +88,7 @@ export default class Status extends JiuLiPlugin {
       `运行环境：Node ${process.version} · ${Bot.uin.length} 个账号在线`,
       `插件：${PluginsLoader.pluginCount} 个 · 规则 ${rules} 条 · 渲染${renderService.renderers.size ? '就绪' : '不可用'}`,
       `用户量：${users} · 群量：${groups}`,
+      `群用户：${groupUsers??'—'} · 私聊用户：${privateUsers??'—'} · 身份记录：${identities??'—'}`,
       `消息 今日：收 ${recv} · 发 ${send}`,
       `消息 总计：收 ${recvAll} · 发 ${sendAll}`,
     ].join('\n')
@@ -134,90 +126,17 @@ export default class Status extends JiuLiPlugin {
   }
 
   async getCount(cmd) {
-    const date = []
-    if (cmd['日期']) {
-      cmd['日期'] = String(cmd['日期']).replace(/[^\d]/g, '')
-      switch (cmd['日期'].length) {
-        case 8:
-          date.push([cmd['日期'].slice(0, 4), cmd['日期'].slice(4, 6), cmd['日期'].slice(6, 8)])
-          break
-        case 4:
-          date.push([moment().format('YYYY'), cmd['日期'].slice(0, 2), cmd['日期'].slice(2, 4)])
-          break
-        case 2:
-          date.push([moment().format('YYYY'), moment().format('MM'), cmd['日期']])
-          break
-        default:
-          await this.reply(`日期格式错误：${cmd['日期']}`)
-          return ''
-      }
-    } else {
-      const d = moment()
-      for (let i = 0; i < 3; i++) {
-        date.push(d.format('YYYY MM DD').split(' '))
-        d.add(-86400000)
-      }
-      date.push([d.format('YYYY'), d.format('MM')], [d.format('YYYY')], ['total'])
-    }
-
-    let msg = '消息统计'
-    if (cmd['消息']) msg = `${cmd['消息']} ${msg}`
-    else cmd['消息'] = 'msg'
-
-    const array = []
-    if (cmd['机器人']) array.push({ text: '机器人', key: 'bot', id: cmd['机器人'] })
-    if (cmd['用户']) array.push({ text: '用户', key: 'user', id: cmd['用户'] })
-    if (cmd['群']) array.push({ text: '群', key: 'group', id: cmd['群'] })
-    if (!array.length) {
-      array.push(
-        { text: msg, key: 'total' },
-        { type: 'keys', text: '用户量', key: 'user:*' },
-        { type: 'keys', text: '群量', key: 'group:*' },
-      )
-      msg = ''
-      if (this.e.self_id) array.push({ text: '机器人', key: 'bot', id: this.e.self_id })
-      if (this.e.user_id) array.push({ text: '用户', key: 'user', id: this.e.user_id })
-      if (this.e.group_id) array.push({ text: '群', key: 'group', id: this.e.group_id })
-    }
-
-    for (const i of array) {
-      if (i.id) {
-        i.text += ` ${i.id}`
-        i.key += `:${i.id}`
-      }
-      msg += `\n\n${i.text}`
-      for (let d of date) {
-        const key = `:${cmd['消息']}:${i.key}:${d.join(':')}`
-        const label = d.join('-')
-        const line = label === 'total' ? '总计 -------' : `${label} ${'-'.repeat(Math.max(0, 11 - label.length))}`
-        const ret = await this.getRedisCount(i.type, key)
-        msg += `\n${line} 收 ${ret.receive} 发 ${ret.send}`
-      }
-    }
-    return msg
-  }
-
-  async getRedisCount(type, key) {
-    const ret = {}
-    for (const i of ['receive', 'send']) {
-      const k = `Yz:count:${i}${key}`
-      ret[i] = type === 'keys' ? await this.keysLength(k) : Number(await redis.get(k)) || 0
-    }
-    return ret
-  }
-
-  async readCount(key) {
-    return Number(await redis.get(`Yz:count:${key}`)) || 0
-  }
-
-  async keysLength(match) {
-    let cursor = 0
-    let length = 0
-    do {
-      const reply = await redis.scan(cursor, { MATCH: match, COUNT: 10000 })
-      cursor = reply.cursor
-      length += reply.keys.length
-    } while (cursor !== 0)
-    return length
+    if (!Bot.statistics?.config.enabled) return '消息统计未开启'
+    const e=this.e
+    const raw=id=>id==null?undefined:String(id).replace(/^\d+:/,'')
+    const group=e.isMaster?raw(cmd['群']):e.statisticsIdentity?.group||raw(e.group_id)
+    const user=e.isMaster?raw(cmd['用户']):e.statisticsIdentity?.user||raw(e.user_id)
+    const date=String(cmd['日期']||'').replace(/\D/g,'')
+    const range=date?moment(date,['YYYYMMDD','MMDD','DD'],true).format('YYYY-MM-DD'):'total'
+    if(date&&!/^\d{4}-/.test(range))return '日期格式错误'
+    const type = cmd['消息']
+    const scene = !e.isMaster && !group ? (e.platform === 'guild-private' ? 'guild_direct' : 'private') : undefined
+    const r = await Bot.statistics.overview({ account: e.isMaster ? cmd['机器人'] : e.self_id, group, user, range, type, scene })
+    return ['消息统计 '+(date||'累计'),'接收 '+r.recvAll+' · 发送 '+r.sendAll,'用户 '+r.users+' · 群 '+r.groups,'群用户 '+r.groupUsers+' · 私聊用户 '+r.privateUsers+' · 身份记录 '+r.identities].join('\n')
   }
 }

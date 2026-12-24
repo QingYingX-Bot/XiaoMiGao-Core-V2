@@ -56,14 +56,10 @@ export async function missingDeps(): Promise<SystemDep[]> {
   return missing
 }
 
-/** 是否具备自动安装条件：Linux + root，且没设 JIULI_NO_AUTO_INSTALL=1 */
+/** 运行时不自动安装系统依赖 */
 export function canAutoInstall(): boolean {
-  return (
-    !process.env.JIULI_NO_AUTO_INSTALL &&
-    process.platform === 'linux' &&
-    typeof process.getuid === 'function' &&
-    process.getuid() === 0
-  )
+  // System packages are an explicit administrator action, never a runtime side effect.
+  return false
 }
 
 /** 按平台 / 发行版挑包管理器组装安装命令，都给不出则返回空串 */

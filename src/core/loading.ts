@@ -2,7 +2,7 @@
  * 「当前正在加载哪个插件」的加载上下文
  *
  * loader 在导入插件前后要让 Bot 知道「这批 express 路由 / WS 路径归哪个插件」，
- * 原来只用一个全局变量 `globalThis.__jiuliLoading`。而插件是**并行导入**的
+ * 原来只用一个全局变量 `globalThis.__migaoLoading`。而插件是**并行导入**的
  * （load() 起多个 worker），全局量会被同时进行的另一个插件覆盖：实测把生态插件
  * 全开时，某个插件的 35 条路由全被记到了 `HMeme` 名下。后果有两层 ——
  * 卸载/重载它时清理不到自己的路由（路由翻倍、限流闸门跑两遍），而重载 HMeme 时
@@ -14,14 +14,18 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
 
-const als = new AsyncLocalStorage<string>()
+const generations = new Map<string, number>()
+const als = new AsyncLocalStorage<{ key: string; generation: number }>()
+export function invalidateLoading(key: string) { generations.set(key, (generations.get(key) ?? 0) + 1) }
 
 /**
  * 当前正在加载的插件 key；不在任何加载上下文里时返回 undefined。
  * @returns plugins/ 下的相对 key（如 `hl-douyin-plugin`、`example/foo.js`）
  */
 export function currentLoadingKey(): string | undefined {
-  return als.getStore() ?? (globalThis as any).__jiuliLoading
+  const owner = als.getStore()
+  if (owner && owner.generation !== (generations.get(owner.key) ?? 0)) throw new Error('Extension generation retired: ' + owner.key)
+  return owner?.key ?? (globalThis as any).__migaoLoading
 }
 
 /**
@@ -36,11 +40,11 @@ export function currentLoadingKey(): string | undefined {
  */
 export function runAsLoading<T>(key: string, fn: () => T): T {
   const g = globalThis as any
-  const prev = g.__jiuliLoading
-  g.__jiuliLoading = key
+  const prev = g.__migaoLoading
+  g.__migaoLoading = key
   try {
-    return als.run(key, fn)
+    return als.run({ key, generation: generations.get(key) ?? 0 }, fn)
   } finally {
-    g.__jiuliLoading = prev
+    g.__migaoLoading = prev
   }
 }

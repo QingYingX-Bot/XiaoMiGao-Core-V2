@@ -1,11 +1,11 @@
 {
-  "name": "jiuli",
+  "name": "migao",
   "version": "4.5.1",
-  "description": "JiuLi - 兼容 TRSS-Yunzai 生态的机器人框架",
+  "description": "MiGao — modular bot framework based on JiuLi",
   "type": "module",
   "main": "app.js",
   "bin": {
-    "jiuli": "./jiuli.mjs"
+    "migao": "./migao.mjs"
   },
   "exports": {
     ".": {
@@ -19,18 +19,23 @@
     "./package.json": "./package.json"
   },
   "scripts": {
-    "setup": "node jiuli.mjs init",
+    "setup": "node migao.mjs init",
     "app": "node .",
     "dev": "node . dev",
-    "start": "node jiuli.mjs start",
-    "stop": "node jiuli.mjs stop",
-    "restart": "node jiuli.mjs rs",
-    "rs": "node jiuli.mjs rs",
-    "log": "node jiuli.mjs log",
-    "jiuli": "node jiuli.mjs",
+    "start": "node migao.mjs start",
+    "stop": "node migao.mjs stop",
+    "restart": "node migao.mjs rs",
+    "rs": "node migao.mjs rs",
+    "log": "node migao.mjs log",
     "build": "tsc",
     "watch": "tsc --watch",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "npm run typecheck && npm run test:framework && npm run docs:check",
+    "test:framework": "npm run build && node --test --test-concurrency=5 dev/tests/framework/*.test.mjs",
+    "docs:config": "node dev/scripts/config-reference.mjs",
+    "docs:check": "node dev/scripts/config-reference.mjs --check && node dev/scripts/statistics/schema.mjs --check",
+    "package:release": "node dev/scripts/package-release.mjs",
+    "migao": "node migao.mjs"
   },
   "imports": {
     "#miao": "./plugins/miao-plugin/components/index.js",
@@ -48,15 +53,16 @@
     "fluent-ffmpeg": "^2.1.3",
     "https-proxy-agent": "^7.0.6",
     "image-size": "^2.0.2",
+    "jiuli": "link:src/compat/modules/jiuli",
     "jsqr": "^1.4.0",
     "level": "^10.0.0",
     "lodash": "^4.17.21",
     "log4js": "^6.9.1",
-    "md5": "link:lib/modules/md5",
+    "md5": "link:src/compat/modules/md5",
     "moment": "^2.30.1",
-    "node-fetch": "link:lib/modules/node-fetch",
+    "node-fetch": "link:src/compat/modules/node-fetch",
     "node-schedule": "^2.1.1",
-    "oicq": "link:lib/modules/oicq",
+    "oicq": "link:src/compat/modules/oicq",
     "pm2": "^7.0.4",
     "puppeteer": "*",
     "redis": "^4.7.1",
@@ -76,11 +82,20 @@
     "typescript": "^5.7.2"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.15.0"
   },
   "pnpm": {
     "overrides": {
       "sqlite3": "npm:@karinjs/sqlite3@^0.4.3"
     }
+  },
+  "packageManager": "pnpm@9.15.9",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/QingYingX-Bot/XiaoMiGao-Core-V2.git"
+  },
+  "homepage": "https://github.com/QingYingX-Bot/XiaoMiGao-Core-V2",
+  "optionalDependencies": {
+    "@pixel.js/shotium": "0.15.0"
   }
 }

@@ -1,3 +1,5 @@
+import { runtimePaths } from '../../src/bootstrap/paths.js'
+import levelStorage from '../storage/level.js'
 /**
  * 工具层（兼容云崽 util / Bot.* 工具方法面）
  * Bot 的 Proxy 会将未命中的属性回落到这里，故这些方法同时是 Bot.fsStat / Bot.String 等的实现。
@@ -18,12 +20,16 @@ class Util {
   /** 最近发言过的 user_id → 昵称缓存（徽章日志里用于 @ 显示名字） */
   userNameCache = new Map<string, string>()
 
-  /** 缩短超长 ID（如官机 appId♦openid），普通 QQ/群号保持原样 */
-  shortId(id: any) {
-    const s = String(id ?? '')
-    if (!s || s.length <= 12) return s
-    const body = s.includes('♦') ? s.split('♦').pop()! : s
-    return body.length > 10 ? `${body.slice(0, 4)}..${body.slice(-4)}` : body
+  /** 日志显示 ID：去掉机器人 scoped 前缀，普通 QQ/群号保持完整，长标识显示首尾 */
+  shortId(id: any, selfId?: any) {
+    let s = String(id ?? '')
+    if (!s) return ''
+    const bot = selfId == null ? '' : String(selfId)
+    const sep = bot && s.startsWith(bot) ? s.charAt(bot.length) : ''
+    if (bot && [':', '♦', '/'].includes(sep)) s = s.slice(bot.length + 1)
+    else if (s.includes('♦')) s = s.split('♦').pop()!
+    else if (/^\d{5,12}[:/]/.test(s)) s = s.replace(/^\d{5,12}[:/]/, '')
+    return s.length > 12 ? `${s.slice(0, 4)}..${s.slice(-4)}` : s
   }
 
   /** 截断文本（日志预览用） */
@@ -64,7 +70,7 @@ class Util {
       String(item?.text || item?.name || '')
         .replace(/^@+/, '')
         .trim() || this.resolveUserName(item?.qq, e)
-    return `@${label || this.shortId(item?.qq)}`
+    return `@${label || this.shortId(item?.qq, e?.self_id)}`
   }
 
   /** 提取消息中的所有 @ 列表（用于徽章日志前缀展示） */
@@ -239,17 +245,22 @@ class Util {
     const tags: string[] = []
 
     if (e.isGroup || e.group_id) {
-      scene.push(`群 ${paint(logger.cyan, e.group_name || '')}(${paint(logger.cyan, e.group_id)})`)
+      const gid = this.shortId(e.group_id, e.self_id)
+      const uid = this.shortId(e.user_id, e.self_id)
+      scene.push(`群 ${paint(logger.cyan, e.group_name || '')}(${paint(logger.cyan, gid)})`)
       const who = e.sender?.card || e.sender?.nickname
-      if (who) scene.push(`${paint(logger.magenta, who)}(${paint(logger.magenta, e.user_id)})`)
-      else if (e.user_id) scene.push(paint(logger.magenta, e.user_id))
+      if (who) scene.push(`${paint(logger.magenta, who)}(${paint(logger.magenta, uid)})`)
+      else if (e.user_id) scene.push(paint(logger.magenta, uid))
     } else if (e.user_id) {
       const who = e.sender?.nickname || e.sender?.card || ''
-      scene.push(`好友 ${paint(logger.magenta, who)}(${paint(logger.magenta, e.user_id)})`)
+      const uid = this.shortId(e.user_id, e.self_id)
+      scene.push(`好友 ${paint(logger.magenta, who)}(${paint(logger.magenta, uid)})`)
     } else if (e.notice_type || e.request_type) {
       scene.push(paint(logger.cyan, `${e.post_type}.${e.notice_type || e.request_type}`))
     }
 
+    if (e.sender?.role==='owner') tags.push('群主')
+    else if (e.sender?.role==='admin') tags.push('管理员')
     if (e.isMaster) tags.push('主人')
     if (e.atBot) tags.push('@Bot')
     if (e.hasAlias) tags.push('别名')
@@ -266,23 +277,25 @@ class Util {
     const tags: string[] = []
 
     if (e.isGroup || e.group_id) {
-      const gid = this.shortId(e.group_id)
+      const gid = this.shortId(e.group_id, e.self_id)
       const gname = e.group_name ? `${paint(logger.cyan, e.group_name)}` : ''
       scene.push(`${dim('群')}${gname ? ` ${gname}` : ''}${dim(`(${gid})`)}`)
       const who = e.sender?.card || e.sender?.nickname
       if (who && e.user_id) this.rememberUserName(e.user_id, who)
-      const uid = this.shortId(e.user_id)
+      const uid = this.shortId(e.user_id, e.self_id)
       if (who) scene.push(`${paint(logger.magentaBright, who)}${dim(`(${uid})`)}`)
       else if (e.user_id) scene.push(paint(logger.magentaBright, uid))
     } else if (e.user_id) {
       const who = e.sender?.nickname || e.sender?.card || ''
       if (who && e.user_id) this.rememberUserName(e.user_id, who)
-      const uid = this.shortId(e.user_id)
+      const uid = this.shortId(e.user_id, e.self_id)
       scene.push(`${dim('私')}${who ? ` ${paint(logger.magentaBright, who)}` : ''}${dim(`(${uid})`)}`)
     } else if (e.notice_type || e.request_type) {
       scene.push(paint(logger.cyan, `${e.post_type}.${e.notice_type || e.request_type}`))
     }
 
+    if (e.sender?.role==='owner') tags.push('群主')
+    else if (e.sender?.role==='admin') tags.push('管理员')
     if (e.isMaster) tags.push('主人')
     if (e.atBot) tags.push('@Bot')
     if (e.hasAlias) tags.push('别名')
@@ -307,7 +320,7 @@ class Util {
   }
 
   makeLogID(id: any) {
-    if (!id) return cfg.bot?.log_align || 'JiuLi'
+    if (!id) return cfg.bot?.log_align || 'MiGao'
     if (!cfg.bot?.log_align) return id
     if (typeof id !== 'string') id = this.String(id)
     const width = (s: string) => {
@@ -364,7 +377,7 @@ class Util {
     const frames: string[] = []
     for (const line of stack.split('\n')) {
       /**
-       * 模块 URL 上可能带查询串（插件热重载会给 plugins/ 下的模块加 `?jiuli_reload=N`），
+       * 模块 URL 上可能带查询串（插件热重载会给 plugins/ 下的模块加 `?migao_reload=N`），
        * 所以 `.js` 与 `:行:列` 之间要允许一段 `?xxx`；不给这个口子整条帧都匹配不上，
        * 报错里就只剩原因、没有位置了。
        */
@@ -450,105 +463,12 @@ class Util {
     return { url, file: target, buffer }
   }
 
-  /** 带磁盘持久化的 Map（插件数据存储） */
-  makeMap(parent_map: any, parent_key: string, map: Map<any, any>) {
-    const save = async () => {
-      try {
-        await parent_map.db.put(parent_key, { map_array: Array.from(map) })
-      } catch (err) {
-        this.makeLog('error', ['写入', parent_map.db.location, parent_key, '错误', map, err])
-      }
-    }
-
-    const set = map.set.bind(map)
-    Object.defineProperty(map, 'set', {
-      value: async (key: any, value: any) => {
-        if (JSON.stringify(map.get(key)) !== JSON.stringify(value)) {
-          set(key, value)
-          await save()
-        }
-        return map
-      },
-    })
-    const del = map.delete.bind(map)
-    Object.defineProperty(map, 'delete', {
-      value: async (key: any) => {
-        if (!del(key)) return false
-        await save()
-        return true
-      },
-    })
-    return map
-  }
-
-  async setMap(map: any, set: any, key: string, value: any) {
-    try {
-      if (value instanceof Map) {
-        set(key, this.makeMap(map, key, value))
-        await map.db.put(key, { map_array: Array.from(value) })
-      } else if (JSON.stringify(map.get(key)) !== JSON.stringify(value)) {
-        set(key, value)
-        await map.db.put(key, value)
-      }
-    } catch (err) {
-      this.makeLog('error', ['写入', map.db.location, key, '错误', value, err])
-    }
-    return map
-  }
-
-  async delMap(map: any, del: any, key: string) {
-    if (!del(key)) return false
-    try {
-      await map.db.del(key)
-    } catch (err) {
-      this.makeLog('error', ['删除', map.db.location, key, '错误', err])
-    }
-    return true
-  }
-
-  async importMap(dir: string, map: Map<any, any>) {
-    for (const i of await fs.readdir(dir)) {
-      const file = path.join(dir, i)
-      try {
-        await map.set(
-          i,
-          ((await this.fsStat(file)) as any)?.isDirectory?.()
-            ? await this.importMap(file, new Map())
-            : JSON.parse(await fs.readFile(file, 'utf8')),
-        )
-      } catch (err) {
-        this.makeLog('error', ['读取', file, '错误', err])
-      }
-      await this.rm(file)
-    }
-    await this.rm(dir)
-    return map
-  }
-
-  async getMap(dir: string) {
-    const map: any = new Map()
-    const db = new (await import('level')).Level(`${dir}-leveldb`, { valueEncoding: 'json' })
-    try {
-      await db.open()
-      for await (let [key, value] of db.iterator() as any) {
-        if (typeof value === 'object' && value.map_array)
-          value = this.makeMap(map, key, new Map(value.map_array))
-        map.set(key, value)
-      }
-    } catch (err) {
-      this.makeLog('error', ['打开', dir, '数据库错误', err])
-      return map
-    }
-
-    Object.defineProperty(map, 'db', { value: db })
-    const set = map.set.bind(map)
-    Object.defineProperty(map, 'set', { value: (key: any, value: any) => this.setMap(map, set, key, value) })
-    const del = map.delete.bind(map)
-    Object.defineProperty(map, 'delete', { value: (key: any) => this.delMap(map, del, key) })
-
-    if (await this.fsStat(dir)) await this.importMap(dir, map)
-    return map
-  }
+  get mapHandles() { return levelStorage.mapHandles }
+  getMap(dir: string) { return levelStorage.getMap(dir) }
+  importMap(dir: string, map: Map<any, any>) { return levelStorage.importMap(dir, map) }
+  makeMap(parent: any, key: string, map: Map<any, any>) { return levelStorage.makeMap(parent, key, map) }
+  setMap(map: any, set: any, key: string, value: any) { return levelStorage.setMap(map, set, key, value) }
+  delMap(map: any, del: any, key: string) { return levelStorage.delMap(map, del, key) }
 
   StringOrNull(data: any) {
     if (typeof data === 'object' && typeof data.toString !== 'function') return '[object null]'
@@ -665,8 +585,8 @@ class Util {
     }
 
     if (typeof opts.size === 'number' && data.length > opts.size) {
-      const file = path.join('temp', ulid())
-      await this.mkdir('temp')
+      const file = path.join(runtimePaths().temp, ulid())
+      await this.mkdir(runtimePaths().temp)
       await fs.writeFile(file, data)
       setTimeout(this.rm.bind(this, file, {}), 60000)
       data = `file://${path.resolve(file)}`
@@ -808,33 +728,36 @@ class Util {
   debounceTime = Symbol('debounceTime')
   debounce(func: (...args: any[]) => any, time = 5000) {
     const debounceTime = this.debounceTime
-    let promise: any = false
-    function ret(this: any, ...args: any[]): any {
-      if (promise) {
-        if (promise.start)
-          return (async (): Promise<any> => {
-            try {
-              await promise.promise
-            } finally {
-              return ret.apply(Object.assign({ [debounceTime]: time }, this), args)
-            }
-          })()
-        else clearTimeout(promise.timeout)
-      } else {
-        promise = Promise.withResolvers()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let pending: { promise: Promise<any>; resolve: (v: any) => void; reject: (e: any) => void } | undefined
+    let args: any[] = [], receiver: any
+    let running: Promise<any> = Promise.resolve()
+    const flush = () => {
+      if (!pending) return running
+      clearTimeout(timer)
+      const batch = pending, callArgs = args, self = receiver
+      pending = undefined
+      const work = running.catch(() => {}).then(() => func.apply(self, callArgs))
+      running = work
+      void work.then(batch.resolve, batch.reject)
+      return batch.promise
+    }
+    function ret(this: any, ...next: any[]) {
+      args = next; receiver = this
+      if (!pending) {
+        let resolve!: (v: any) => void, reject!: (e: any) => void
+        const promise = new Promise<any>((a, b) => { resolve = a; reject = b })
+        pending = { promise, resolve, reject }
       }
-
-      promise.timeout = setTimeout(async () => {
-        try {
-          promise.start = true
-          promise.resolve(await func.apply(this, args))
-        } catch (err) {
-          promise.reject(err)
-        } finally {
-          promise = false
-        }
-      }, this?.[debounceTime] ?? 0)
-      return promise.promise
+      clearTimeout(timer)
+      timer = setTimeout(() => { void flush().catch(() => {}) }, this?.[debounceTime] ?? time)
+      return pending.promise
+    }
+    ret.flush = flush
+    ret.cancel = () => {
+      clearTimeout(timer)
+      pending?.resolve(undefined)
+      pending = undefined
     }
     return ret
   }

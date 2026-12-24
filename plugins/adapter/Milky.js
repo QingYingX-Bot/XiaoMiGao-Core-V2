@@ -1,5 +1,5 @@
-import cfg from "../../lib/config/config.js"
-import util from "../../lib/util.js"
+import cfg from "../../src/compat/config/config.js"
+import util from "../../src/compat/util.js"
 import fetch from "node-fetch"
 import { WebSocket } from "ws"
 import fs from "node:fs"

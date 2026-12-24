@@ -1,0 +1,12 @@
+enable: false
+host: 127.0.0.1
+port: 3000
+prefix: ""
+access_token: ""
+connection: ws
+webhook:
+  path: /milky
+ws:
+  heartbeat: 30
+  reconnect_interval: 10
+http_timeout: 15

@@ -1,0 +1,104 @@
+# MiGao 框架契约与恢复说明
+
+本文件描述当前框架运行契约。框架当前验收见[统一验收](../acceptance.md)。平台适配器、账号登录和业务插件的验收由各自仓库维护，不放入框架仓库。
+
+## 安装目录与实例目录
+
+源码、依赖和编译操作固定在安装目录；实例 cwd 由 `MIGAO_RUNTIME_DIR` 指定。配置、数据、日志、临时文件相对实例目录。`MIGAO_PROCESS_NAME` 指定 PM2 名称。CLI 安装、编译不再依赖实例目录里是否存在 package.json 或 node_modules。
+
+`MIGAO_CONFIG_DIR`、`MIGAO_PLUGINS_DIR`、`MIGAO_RENDERERS_DIR` 分别覆盖配置、扩展和后端代码目录。旧 XMG / JIULI 环境变量保留兼容，新的 MIGAO 值优先。默认后端代码来自实例 renderers（如果存在），否则来自安装目录；后端配置统一写入实例 `config/renderers/<name>.yaml`。内置后端按同名路径从 defaults/renderers 读取默认值。
+
+配置目录与合并规则见[配置指南](../configuration.md)。文件读操作不创建配置，初始化开启监听。add/change/unlink 经防抖后重读，解析或校验失败保留有效快照，删除实例覆盖恢复默认。
+
+## 核心服务与旧门面
+
+|职责|实现|兼容入口|
+|---|---|---|
+|连接尝试状态|src/accounts/connections.ts|core/events.ts|
+|账号、事件队列和发送|core/runtime-context.ts|Bot.context / migao 导出|
+|扩展变更串行化|src/runtime/mutations.ts|PluginsLoader|
+|统计键与可靠提交|src/storage/statistics.ts、count-store.ts|loader.pushCount / core/count-store.ts|
+|内存存储与 Level|src/storage/memory.ts、level.ts|core/redis.ts / util.getMap|
+|渲染队列与后端契约|src/render/service.ts、contracts.ts|core/render、src/compat/renderer、src/compat/puppeteer|
+|生命周期与清理|core/lifecycle.ts、resource-scope.ts|Bot.shutdown|
+
+导入 migao 与 jiuli 共享实现，不创建第二套服务。MiGaoPlugin/MiGaoBot/MiGaoEvent 是新名称，旧类型与类名为别名。Bot 保留 HTTP、文件和旧协议对象的门面；不是为拆文件而重新实现旧协议。已有 Yz 统计键及 Xmg 幂等标记前缀保留，防止更名引起数据割裂或重复重放。
+
+## 账号、事件与发送
+
+AccountRef 为 `{ source, instance, id }`，三个字段都是非空字符串，原始账号 ID 不转换成数字。注册句柄绑定 driver 和身份，重复注册拒绝；注销幂等、移除资源归属、等待该账号已进入的事件和发送后关闭 driver，旧句柄不会转投新账号。
+
+EventEnvelope 包含 type(message/notice/request)、scene(private/group/channel)、conversation、sender；可选 action、subtype、id、message、receivedAt(毫秒)、permissions 和 raw。原始 raw 不覆盖框架身份。permissions.owner/admin 只接受注册 driver 提供的布尔真值，不读取 raw 中自报的权限。owner/admin 规则不在私聊中自动放行；权限拒绝回复纳入等待。
+
+按账号+场景+会话串行，跨会话并行。在途上限 perf.event_max_pending 默认 256，包含排队事件。去重使用账号、会话、type、action、subtype、id，保留 60 秒、最多 4096 项。分发失败移除去重标记，允许来源显式重试。notice/request 具有完整路由字段，分层通知从最具体子类型到根类型。Bot.em 的消息/通知/请求进入兼容队列；直接 EventEmitter.emit 仍是低层接口，不承诺队列语义。
+
+SendRequest 指定 scene、target、message[]。driver.capabilities 声明消息段类型。框架返回 sent/failed/unsupported/unknown；无法确认投递不自动重发。主动发送和事件回复均进入排空跟踪。副本保护输入数组和消息段第一层；任意自定义深层对象由 driver/调用方保持不可变。
+
+原生指标区分接收、处理、忽略、拒绝、失败、发送尝试及四种发送结果；旧 Yz 收发计数只统计消息，通知/请求不增加消息数量。成功回复计数、日/月/年/累计桶保留；日期在入桶时确定，不因晚 flush 改变。服务器默认时区 Asia/Shanghai，可用 TZ 明确覆盖。
+
+## 生命周期和扩展
+
+启动：配置/目录 → Redis → HTTP/WS → 渲染注册 → 扩展 → 内置监听/连接 → ready → online。无账号仍可 ready。必要阶段失败逆序回滚；可选后端失败不阻止文本运行。
+
+停止拒绝新事件，排空已接收事件、主动发送、扩展任务，再逆序清理资源。CleanupIssue[] 保留 owner/resource/error，health 仅展示归属与资源名。startup drain 2 秒，框架清理总预算 25 秒，父进程/PM2 等待 30 秒。嵌套清理继承父级 deadline，不能重新领取完整预算。超时限制等待，不能强制取消任意 JS Promise；扩展必须响应 AbortSignal。
+
+HTTP 在途请求有 1 秒排空窗口；持续回收已空闲连接，超时强制关闭并记录失败。WS 终止本实例连接。正常清理退出 0，失败退出 1，重启意图为 255。PM2 命令失败必须非零；不再创建延迟保存后台 helper。端口冲突不处理无关 PID。
+
+同 key 的加载、卸载和重载共享可重入异步队列。卸载先阻止新调度，等待所属在途工作，再调用 onUnload 和资源清理。其他扩展的任务不重新调度。模块加载上下文带 generation，旧代异步回调不能把资源登记到新代。重载失败重建旧类，状态区分 restored/failed；不能回滚模块顶层已经造成的外部副作用。
+
+makeConfig 的最后 owner 关闭时先 flush，再关闭 watcher；新 owner 等待旧实例关闭，避免读取旧值后覆盖刚保存的数据。资源接口不替第三方自行创建但未登记的连接、计时器和后台进程兜底。
+
+## Redis、内存和 Level
+
+新实例 Redis 默认数据库为 9，已有配置不会被覆盖。真实 Redis 失败只有本机地址且 redis_fallback 开启时才允许降级。远程地址失败不会静默切换内存。health 使用 isReady 表达可用状态。`redis.auto_start` 默认 false；显式启用时只能启动本机子进程，使用实例 data/framework/redis、绑定回环并开启 AOF。运行时不安装系统包。
+
+内存存储是明确的子集，不是完整 Redis。支持实现中列出的字符串、hash、集合、有序集合、列表、TTL 及顺序 pipeline；未实现命令（包括 duplicate）明确失败。它不提供持久化、完整事务、Lua 或集群语义。生产可靠统计使用真实 Redis。
+
+计数批次先写临时文件、fsync、原子改名，改名成功后立即从内存缓冲扣除同批增量，再在支持目录 fsync 的平台同步目录；目录同步失败仍保留已落盘批次，后续不会为同一增量生成第二个 UUID。批次绑定不含密码的 backend identity；不同 Redis 目标或内存降级不能消费它。提交使用同一 UUID 幂等，响应丢失时保留文件。Redis 幂等标记有效 7 天，自动重试窗口 6 天。真实 Redis 的可靠性仍依赖其自身持久化设置。
+
+Level 同路径复用句柄，set/delete/clear 串行；close 等待全部已进入写操作（包括某个写失败后的其他操作）。深层 Map 编解码递归保留结构，写失败回滚内存值。旧目录仅在全部写入成功后改名为 `.migrated-<时间戳>`，归档不自动删除。
+
+### 待确认批次人工恢复
+
+1. 停止该实例，备份整个批次目录和相应 Redis 数据，禁止两个实例消费同一批次目录。
+2. 执行 `node migao.mjs data journal`。此工具只读，列出 id、backend、时间和增量。
+3. 后端不一致时恢复连接原目标，不把旧批次发送到内存或其他数据库。未绑定 backend 的旧版批次需要先依据旧配置确认原目标；人工在备份后补齐 identity，保留 UUID 和 items。
+4. 超过 6 天时，核查原 Redis 的 `Xmg:count:batch:<id>` 标记及相关计数/备份。标记存在表示已提交；缺失可能是过期，不能据此认定未提交。
+5. 经对账确认已提交的文件移入实例外的已确认归档；确认未提交的增量由管理员明确补记并归档原批次。无法确认则保持阻塞，不能重生成 UUID、改时间或删除文件后盲目重放。
+
+## 渲染
+
+服务默认并发 2、最多 64 个待处理请求，renderer.yaml 的 concurrency/max_pending 可调整；指定后端优先，失败可继续尝试其他满足能力的后端。每模板输出路径串行，避免 HTML 覆盖串图。请求浅拷贝后传入后端。
+
+Puppeteer 支持脚本，配置外部端点时仅 disconnect；自建浏览器才 close。移除了通过 MAC/Redis 静默共享浏览器的隐式行为。Shotium 使用可选依赖 @pixel.js/shotium 0.15.0，在专用 Node 子进程运行；支持静态模板、PNG/JPEG/WebP、分片，有超时和自有子进程回收。含 script 模板不回落到静态后端。协议依据 [Shotium SDK](https://github.com/sj817/shotium/blob/main/apps/typescript/README.zh.md)，本轮另有真实引擎验证。
+
+关闭服务拒绝新请求并等待工作，遍历后端释放，最后关闭模板 watcher。任意自定义后端也须满足 RenderBackend 契约；健康状态中的已加载不等于浏览器已启动，首次渲染才实际启动引擎。
+
+## 升级、交付和回退
+
+发布脚本在开发环境清理指定生成目录并重新 tsc 编译，保留手写兼容目录，仅打包源码白名单、默认配置和生成产物。发布安装必须使用匹配锁文件。脚本不发布远程仓库。
+
+停止实例后备份匹配源码、锁文件、配置和数据；恢复源码快照时不得覆盖用户数据或参考 tmp/JiuLi。Level 归档是只读回退材料；数据库已经接受新写入后，不能简单用旧目录替换新库。计数批次先按上述流程对账。新平台适配应在本框架基线上另行实施。
+
+
+## 四批收尾后的补充契约
+
+- CLI 和直接入口使用同一个 `src/bootstrap/instance-config.js` 生成缺失的 PM2 配置，使用安装目录绝对脚本路径、实例 cwd、实例进程名；既有文件不覆盖。历史手写或旧模板配置需要按实例核对 script/cwd/name。
+- CLI 类式/DSL 模板的 `migao` link 指向安装目录，包括默认 example 目录；在生成目录安装其依赖后使用。绝对扩展目录的入口和子文件检查统一从该目录解析。
+- 连接驱动 `load(signal)` 可响应 AbortSignal；停止时立即 abort 并调用 stop/dispose，即使 load 不结束也会尝试释放资源。初始化期间提前关闭后若发生迟到完成，再执行一次释放，因此驱动关闭必须幂等。超时仍报告，不能把未响应取消的第三方任务宣称为已终止。
+- `account.unregister()` 拒绝新接收和主动发送，但允许预算内已接收事件及其回复完成，再关闭驱动。排空期间保留账号占位，防止同一标识提前注册替代实例。连接实际失效时使用 `unregister({force:true})`，在途回复明确失败，不转投其他账号。
+- 扩展仅跟踪实际执行的上下文、钩子、accept、规则和定时任务；已被卸载的候选快照不再执行。处理函数内同步发起自身 unload/change 会明确拒绝，避免互相等待；应由外部控制流程在处理完成后执行变更。
+- 扩展排空超时仍尝试清理已登记资源，并保留 failed/隔离状态；onUnload 或资源清理失败同样向调用方报告，不误报正常卸载。隔离状态下禁止直接重新加载，建议检查原因后重启。未响应取消的任意 JS 回调无法被强制停止。
+- Level 嵌套 Map 在执行写入时验证父项和嵌套归属；父项删除、替换、清空或嵌套项脱离后，旧引用写入报 `Detached Map reference`，不能恢复旧数据库键。
+- 模板缓存独立限制为最多 256 项，与 file_watch 开关无关；关闭监听时不承诺自动感知文件修改。渲染加载完成才置 ready，并发首请求共享加载结果。
+- getRenderer(name) 保留后端属性及方法接收者、同步返回约定；render 仍进入服务调度，其他异步方法纳入排空，停止后拒绝方法调用。直接使用裸后端属于底层接口，由调用方承担生命周期管理。
+- HTTP 排空超时依然强制关闭连接并移除框架监听。Puppeteer 自动重启共享在途 Promise，关闭期间禁止重新创建；真实截图超时、崩溃恢复、初始化中停止由独立实例验证。
+- 发布由本地 `pnpm package:release` 生成交付目录，回归由本地测试命令执行。项目不使用 GitHub Actions，不自动推送 `release` 分支。
+
+## U～Y 渲染运行目录
+
+Shotium 的独立 Worker 在后端代码目录的 runtime 内运行，按实例和 session 隔离。HTTP 缓存、系统临时目录和 HTML 都位于 session，默认正常关闭删除整个 session。中间 HTML 使用原位置的 base URL 保持相对资源解析，Puppeteer 输出路径保持兼容。缓存启用状态和 Worker 运行信息进入后端 health。运行目录不进入 Git 和发布包。
+
+渲染后端动态导入与工厂调用共享每后端默认 10 秒初始化预算（RendererLoader 构造参数 initTimeoutMs 优先，其次为 config/renderer.yaml 的 init_timeout_ms）；工厂可通过第二参数 {signal} 响应停止和超时。迟到导入不调用工厂，迟到对象尝试清理；异步超时不能中断同步 JS 或撤销模块顶层副作用。相关边界由框架回归覆盖。
+
+所有后端对象清理共用 dispose 优先、否则 stop(browser)/stop() 的选择规则和 2 秒等待预算；停止后交接及迟到对象遵循同一规则。已注册的同一对象免于重复清理，空 browser 调用无参 stop()。见[当前验收](../acceptance.md)。

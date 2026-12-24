@@ -1,7 +1,11 @@
+import { acquireInstance } from '../../src/bootstrap/instance-guard.js'
+import { runtimePaths, assertDataLayout } from '../../src/bootstrap/paths.js'
 /**
  * 启动流程
  */
 import fs from 'node:fs'
+import { bindTerminationSignals } from './process-signals.js'
+import { stopChild } from './process-child.js'
 import cfg from './config/index.js'
 import { flushLog, logger, setLog, setLogDir } from './log.js'
 import { consumeReloadFailure, failReload, noteCrash, watchReloadHeap } from './reload-hooks.js'
@@ -22,14 +26,14 @@ if (!(Promise as any).withResolvers) {
   }, '请更新 Node.js')
 }
 
-export const DIRS = ['temp', 'temp/html', 'data', 'data/db', 'logs', 'resources']
-
 export async function ensureDirs() {
-  for (const dir of DIRS)
+  assertDataLayout()
+  const { temp, data, run, logs, cache } = runtimePaths()
+  for (const dir of [temp, temp + '/html', data, run, logs, cache])
     try {
-      fs.mkdirSync(dir, { recursive: true })
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
     } catch (err) {
-      util.makeLog('warn', `创建目录 ${dir} 失败：${err}`, 'Start')
+      throw new Error(`创建目录 ${dir === temp ? 'temp' : dir} 失败`, { cause: err })
     }
 }
 
@@ -46,41 +50,56 @@ export async function start() {
   process.env.TZ ??= 'Asia/Shanghai'
   let realVersion = '0.0.0'
   try {
-    realVersion = JSON.parse(fs.readFileSync('package.json', 'utf8')).version
+    realVersion = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version
   } catch {}
   const compat = cfg.getCompat()
   const frameworkName = cfg.frameworkName
-  process.title = `JiuLi v${realVersion}`
-  if (frameworkName && frameworkName !== 'jiuli' && frameworkName !== 'JiuLi')
+  process.title = `MiGao v${realVersion}`
+  if (frameworkName && frameworkName !== 'jiuli' && frameworkName !== 'MiGao')
     process.title += ` (对外标识 ${frameworkName})`
 
-  for (const i of ['SIGHUP', 'SIGTERM'] as const)
-    process.on(i, (_signal: string, code: number) => process.exit(code))
 
-  setLogDir('logs')
-  await ensureDirs()
-  setLog()
+  setLogDir(runtimePaths().logs)
+  const releaseInstance = acquireInstance(runtimePaths())
+  let bot: any
+  try {
+    await ensureDirs()
+    setLog()
+    const { default: MiGaoBot } = await import('./bot.js')
+    bot = new MiGaoBot()
+    bot.lifecycle.resources.defer('instance marker', releaseInstance)
+  } catch (error) { releaseInstance(); throw error }
 
-  const { default: JiuLiBot } = await import('./bot.js')
-  const bot = new JiuLiBot() as any
   await injectGlobals(bot)
+  const unbindSignals = bindTerminationSignals(async () => {
+    bot.makeLog('mark', '收到退出请求，正在关闭服务并保存数据…', 'MiGao')
+    const issues = await bot.shutdown()
+    if (issues.length) throw new AggregateError(issues.map((i: any) => i.error), 'Shutdown failed')
+  }, code => {
+    logger.mark(code ? '[MiGao] 退出时有资源清理失败，请检查日志' : '[MiGao] 已安全退出')
+    flushLog()
+    process.exit(code)
+  })
+  bot.lifecycle.resources.defer('termination signals', unbindSignals)
   /** 子进程 PID 写进环境变量：插件更新脚本（npm run start）据此请求原地重启 */
-  process.env.JIULI_PID = String(process.pid)
-  if (process.platform !== 'win32' && process.env.JIULI_CHILD === '1') {
+  process.env.MIGAO_PID = String(process.pid)
+  if (process.platform !== 'win32' && (process.env.MIGAO_CHILD || process.env.JIULI_CHILD) === '1') {
     let restarting = false
-    process.on('SIGUSR2', () => {
+    const onRestart = () => {
       if (restarting) return
       restarting = true
       bot.makeLog('mark', '收到原地重启请求（插件更新），正在重启…', 'Restart')
       Promise.resolve(bot.restart?.()).catch(() => process.exit(RESTART_CODE))
-    })
+    }
+    process.on('SIGUSR2', onRestart)
+    bot.lifecycle.resources.defer('restart signal', () => process.off('SIGUSR2', onRestart))
   }
 
-  bot.makeLog('mark', '──────── 启动中 ────────', 'JiuLi')
+  bot.makeLog('mark', '──────── 启动中 ────────', 'MiGao')
   bot.makeLog(
     'mark',
-    `v${realVersion} · 插件可见的框架标识 ${logger.cyan(`${frameworkName} v${cfg.frameworkVersion}`)}（config/config/jiuli.yaml → compat）`,
-    'JiuLi',
+    `v${realVersion}${frameworkName !== 'MiGao' || cfg.frameworkVersion !== realVersion ? ` · 兼容标识 ${frameworkName} v${cfg.frameworkVersion}` : ''}`,
+    'MiGao',
   )
 
   // id 用短名，避免被日志对齐截断
@@ -88,8 +107,8 @@ export async function start() {
     ['uncaughtException', 'Crash'],
     ['unhandledRejection', 'Reject'],
   ]
-  for (const [event, id] of fatalEvents)
-    process.on(event, (e: any) => {
+  for (const [event, id] of fatalEvents) {
+    const onFatal = (e: any) => {
       try {
         /** 未捕获错误同样只给一行原因；堆栈里有插件代码就指出来，完整堆栈留给 debug */
         const frame = util.errorFrame(e)
@@ -99,7 +118,7 @@ export async function start() {
         bot.makeLog('debug', [event, e], id)
       } catch (err) {
         console.error(event, e, err)
-        process.exit()
+        void bot.exit(1)
       }
       /**
        * 热重载里模块求值失败可能被插件自己吞成「部分 apps 载入失败」，
@@ -109,29 +128,26 @@ export async function start() {
        */
       failReload(e)
       recoverFromReloadError(bot, e)
-    })
+    }
+    process.on(event, onFatal)
+    bot.lifecycle.resources.defer(event, () => process.off(event, onFatal))
+  }
 
-  let stack: string | undefined
-  const exit = process.exit.bind(process)
-  process.exit = ((code?: number) => {
-    stack = Error().stack
-    return exit(code as any)
-  }) as any
-  process.on('exit', code => {
-    try {
-      bot.makeLog('mark', logger.magenta(`JiuLi 已停止运行，本次运行时长：${bot.getTimeDiff()} (${code})`), 'exit')
-      bot.makeLog('trace', stack || Error().stack, 'exit')
-    } catch {}
-    /** 放在最后：上面两行也要落盘。process.exit 不等异步写，不补就会丢最后几行 */
-    flushLog()
-  })
+  const onExit = () => flushLog()
+  process.on('exit', onExit)
+  bot.lifecycle.resources.defer('exit log', () => { flushLog(); process.off('exit', onExit) })
 
-  await bot.run()
+  try { await bot.run() }
+  catch (error) {
+    await bot.shutdown()
+    throw error
+  }
+  if (bot.lifecycle.signal.aborted) return bot
   const stopHeapWatch = watchReloadHeap((used, limit) => {
-    const supervised = g.start_type === 'internal' && process.env.JIULI_CHILD === '1'
+    const supervised = g.start_type === 'internal' && (process.env.MIGAO_CHILD || process.env.JIULI_CHILD) === '1'
     const shouldRestart = supervised && cfg.getPerf().reload_restart_on_heap_pressure === true && noteCrash()
     const mib = (bytes: number) => Math.round(bytes / 1024 ** 2)
-    const action = shouldRestart ? '由内置守护重启以释放堆内存。' : '可在方便时重启 JiuLi 释放旧模块。'
+    const action = shouldRestart ? '由内置守护重启以释放堆内存。' : '可在方便时重启 MiGao 释放旧模块。'
     bot.makeLog('warn', `热重载后多次主 GC 仍占用 ${mib(used)}/${mib(limit)} MiB JS 堆。 ${action}`, 'Plugin')
     if (shouldRestart) {
       Promise.resolve().then(() => bot.restart()).catch((err: unknown) => {
@@ -139,10 +155,8 @@ export async function start() {
       })
     }
   })
-  process.once('exit', stopHeapWatch)
-  /** 外部命令（ffmpeg 等）自检，缺失时自动补装；不阻塞启动 */
-  const { ensureDeps } = await import('./deps.js')
-  ensureDeps().catch((err: any) => util.makeLog('error', ['系统命令自检失败', err], 'Deps'))
+  bot.lifecycle.resources.defer('heap watcher', stopHeapWatch)
+  // Dependency installation is an explicit CLI operation.
   return bot
 }
 
@@ -157,20 +171,22 @@ export const RESTART_CODE = 255
  * 两边共用 reload-hooks 的状态与节流，所以不会重复重启。
  */
 function recoverFromReloadError(bot: any, e: any) {
-  if (cfg.bot.reload_restart_on_error === false) return
+  if (bot.lifecycle.signal.aborted || cfg.bot.reload_restart_on_error === false) return
   if (!consumeReloadFailure()) return
   if (!noteCrash()) {
     logger.error(
       `[Restart] 重载后模块初始化失败，两分钟内已自动重启过一次，本次不再重启。\n` +
         '        多为插件「循环 import + 顶层副作用」写法所致；请在插件里把顶层副作用挪进函数，' +
-        '或改完直接重启（config/config/bot.yaml → reload_restart_on_error 可关掉自动重启）',
+        '或改完直接重启（config/plugins.yaml → reload_restart_on_error 可关掉自动重启）',
     )
     return
   }
   logger.mark('[Restart] 重载后模块初始化失败，2 秒后自动重启恢复')
-  setTimeout(() => {
+  const timer = setTimeout(() => {
+    if (bot.lifecycle.signal.aborted) return
     Promise.resolve(bot?.restart?.()).catch(() => process.exit(RESTART_CODE))
   }, 2000)
+  bot.lifecycle.resources.defer('reload recovery timer', () => clearTimeout(timer))
 }
 
 /**
@@ -198,7 +214,7 @@ export function heapCapArgs(): string[] {
 
 export async function supervise() {
   const { spawn } = await import('node:child_process')
-  setLogDir('logs')
+  setLogDir(runtimePaths().logs)
   setLog()
 
   const entry = process.argv[1]
@@ -206,14 +222,16 @@ export async function supervise() {
   let stopping = false
   let child: ReturnType<typeof spawn> | undefined
   /** SIGHUP 也要处理：SSH 断开时终端会发它，否则守护进程退出、子进程变孤儿继续占端口 */
-  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const)
-    process.once(sig, () => {
-      stopping = true
-      child?.kill('SIGTERM')
-    })
+  const onStop = () => {
+    if (stopping) return
+    stopping = true
+    if (child) void stopChild(child, 30000).catch(error => logger.error(error))
+  }
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(sig, onStop)
 
   /** 连续「起来就退」的次数：只有快速失败才累加，稳定运行过一轮（含正常 #重启）就清零 */
   let restarts = 0
+  let exitCode = 0
   while (!stopping) {
     const startedAt = Date.now()
     /**
@@ -223,16 +241,22 @@ export async function supervise() {
      */
     child = spawn(process.execPath, [...heapCapArgs(), entry, ...args], {
       stdio: 'inherit',
-      env: { ...process.env, app_type: 'internal', JIULI_CHILD: '1' },
+      env: { ...process.env, app_type: 'internal', MIGAO_CHILD: '1' },
     })
-    const { code, signal } = await new Promise<{ code: number | null; signal: string | null }>(resolve =>
-      child!.on('exit', (c, s) => resolve({ code: c, signal: s })),
-    )
+    const { code, signal } = await new Promise<{ code: number | null; signal: string | null }>(resolve => {
+      child!.once('exit', (c, s) => resolve({ code: c, signal: s }))
+      child!.once('error', error => {
+        logger.error(error)
+        resolve({ code: 1, signal: null })
+      })
+    })
 
     if (stopping) {
+      exitCode = code ?? (signal === 'SIGKILL' ? 1 : 0)
       logger.mark('[Daemon] 收到退出信号，停止守护进程')
       break
     }
+    exitCode = code ?? 1
     if (code === RESTART_CODE) {
       if (Date.now() - startedAt > FAST_FAIL_MS) restarts = 0
       restarts++
@@ -247,10 +271,12 @@ export async function supervise() {
       await new Promise(r => setTimeout(r, 800))
       continue
     }
+    if (code === 0) break
     logger.mark(
       `[Daemon] 主进程已退出（code=${code ?? signal}），不再重启。如需后台常驻请使用 pnpm start`,
     )
     break
   }
-  process.exit(0)
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.off(sig, onStop)
+  process.exit(exitCode)
 }

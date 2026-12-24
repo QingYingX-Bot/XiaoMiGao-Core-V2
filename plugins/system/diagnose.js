@@ -1,12 +1,12 @@
-import { JiuLiPlugin, cfg } from 'jiuli'
-import { PluginsLoader, MemoryRedis, renderService, metrics, SYSTEM_DEPS, depPath } from 'jiuli/core'
+import { MiGaoPlugin, cfg } from 'migao'
+import { PluginsLoader, MemoryRedis, renderService, metrics, SYSTEM_DEPS, depPath } from 'migao/core'
 import moment from 'moment'
 
 /**
  * #诊断
  * 一条指令排查"机器人为什么没反应"：适配器/在线账号/插件/渲染/最近收发消息
  */
-export default class Diagnose extends JiuLiPlugin {
+export default class Diagnose extends MiGaoPlugin {
   constructor() {
     super({
       name: '诊断',
@@ -28,7 +28,7 @@ export default class Diagnose extends JiuLiPlugin {
     } catch {}
     const compat = cfg.package.name === 'trss-yunzai' ? `（兼容 TRSS-Yunzai v${cfg.package.version}）` : ''
     lines.push(
-      `【运行】JiuLi v${realVersion}${compat}`,
+      `【运行】MiGao v${realVersion}${compat}`,
       `运行时长 ${Bot.getTimeDiff()} · 内存 ${(process.memoryUsage().rss / 1024 / 1024).toFixed(1)}MB · Node ${process.version} ${process.platform}/${process.arch}`,
     )
 
@@ -69,7 +69,7 @@ export default class Diagnose extends JiuLiPlugin {
     lines.push(`【主人】${masters || '未配置（发送 #设置主人 设置）'}`)
 
     /** 消息日志开关 */
-    lines.push(`【日志】等级 ${logger.getLevel()} · 消息内容记录 ${cfg.bot.log_msg === false ? '关闭' : '开启'}（config/config/bot.yaml）`)
+    lines.push(`【日志】等级 ${logger.getLevel()} · 消息内容记录 ${cfg.bot.log_msg === false ? '关闭' : '开启'}（config/logger.yaml）`)
 
     /** 最近收发（只留最近 5 条，太多会把聊天顶掉） */
     const RECENT_MAX = 5
@@ -93,6 +93,6 @@ export default class Diagnose extends JiuLiPlugin {
       lines.push(`【偏慢插件】${slow.map(i => `${i.name} 均 ${(i.total / i.count).toFixed(0)}ms`).join(' · ')}`)
 
     /** 十几行直接发会刷屏，走合并转发；每条一行，方便在转发里逐条看 */
-    return this.reply(Bot.makeForwardArray([`JiuLi 诊断报告 · ${moment().format('YYYY-MM-DD HH:mm:ss')}`, ...lines]))
+    return this.reply(Bot.makeForwardArray([`MiGao 诊断报告 · ${moment().format('YYYY-MM-DD HH:mm:ss')}`, ...lines]))
   }
 }

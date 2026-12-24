@@ -1,3 +1,4 @@
+import { runtimePaths } from '../../../src/bootstrap/paths.js'
 /**
  * 模板渲染器（art-template，兼容云崽）
  * 渲染产物必须落盘 temp/html/：模板内的相对资源路径依赖 html 文件位置。
@@ -5,7 +6,11 @@
 import template from 'art-template'
 import chokidar from 'chokidar'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
+import cfg from '../config/index.js'
+import { closeAll } from '../resource-scope.js'
 import util from '../util.js'
 
 export default class Renderer {
@@ -23,7 +28,7 @@ export default class Renderer {
     this.dealTpl = Renderer.dealTpl.bind(Renderer)
   }
 
-  static dir = './temp/html'
+  static get dir() { return path.join(runtimePaths().temp, 'html') }
   private static readonly MAX_TEMPLATES = 256
   static html: Record<string, string> = Object.create(null)
   static watcher: Record<string, ReturnType<typeof chokidar.watch>> = Object.create(null)
@@ -32,7 +37,7 @@ export default class Renderer {
 
   /** 生成 HTML 的落盘路径；name 带层级时文件名只取最后一段 */
   static getTplPath(name: string, data: any): string {
-    return `./temp/html/${name}/${data.saveId ?? path.basename(String(name))}.html`
+    return `${Renderer.dir}/${name}/${data.saveId ?? path.basename(String(name))}.html`
   }
 
   /**
@@ -83,6 +88,8 @@ export default class Renderer {
         util.makeLog('error', `模板文件不存在或无法读取 · ${tplFile}`, 'Render')
         return false
       }
+      const cached = Object.keys(this.html)
+      if (cached.length > this.MAX_TEMPLATES) this.releaseTemplate(cached[0])
       this.watch(tplFile)
     }
     return this.html[tplFile]
@@ -94,8 +101,13 @@ export default class Renderer {
 
     // 模板内通过 resPath 引用静态资源
     data.resPath = './resources/'
-    const tmpHtml = template.render(html, data)
-    const savePath = this.getTplPath(name, data)
+    let tmpHtml = template.render(html, data)
+    const originalPath = this.getTplPath(name, data)
+    const savePath = data.__renderOutputDir ? path.join(data.__renderOutputDir, randomUUID()+'.html') : originalPath
+    if (data.__renderOutputDir) {
+      const base = `<base href="${pathToFileURL(path.resolve(path.dirname(originalPath))+path.sep).href}">`
+      tmpHtml = /<head\b[^>]*>/i.test(tmpHtml) ? tmpHtml.replace(/<head\b[^>]*>/i, (tag: string) => tag+base) : base+tmpHtml
+    }
     this.createDir(path.dirname(savePath))
     fs.writeFileSync(savePath, tmpHtml)
 
@@ -109,6 +121,7 @@ export default class Renderer {
     const files = Object.keys(this.watcher)
     if (files.length >= this.MAX_TEMPLATES) this.releaseTemplate(files[0])
 
+    if (cfg.bot.file_watch === false) return
     const watcher = chokidar.watch(tplFile)
     this.watcher[tplFile] = watcher
     const release = () => {
@@ -127,12 +140,19 @@ export default class Renderer {
     })
   }
 
+  static async dispose() {
+    const watchers = Object.values(this.watcher)
+    this.watcher = Object.create(null)
+    this.html = Object.create(null)
+    await closeAll(watchers.map(w => () => w.close()), 'template watchers')
+  }
+
   private static releaseTemplate(tplFile: string) {
     const watcher = this.watcher[tplFile]
     delete this.watcher[tplFile]
     delete this.html[tplFile]
     try {
-      void Promise.resolve(watcher.close()).catch(() => {})
+      void Promise.resolve(watcher?.close()).catch(() => {})
     } catch {}
   }
 }

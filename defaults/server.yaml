@@ -1,0 +1,9 @@
+url: http://localhost:1721
+port: 1721
+redirect: https://github.com/QingYingX-Bot/XiaoMiGao-Core-V2
+auth: null
+trust_local_network: true
+public:
+  - /File
+allow_remote: false
+https: null

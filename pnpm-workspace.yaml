@@ -1,5 +1,4 @@
-packages:
-  - 'plugins/**'
+packages: []
 
 strictDepBuilds: false
 # pnpm 10 起默认不跑依赖的 install 脚本，没列在这里的原生模块永远拿不到 .node 绑定文件。

@@ -1,15 +1,15 @@
-import { JiuLiPlugin } from 'jiuli'
-import { PluginsLoader } from 'jiuli/core'
+import { MiGaoPlugin } from 'migao'
+import { PluginsLoader } from 'migao/core'
 
 /**
- * #玖璃帮助 / #插件列表
+ * #米糕帮助 / #插件列表
  * 内置指令说明 + 已加载插件与指令一览（转发消息）
  */
-export default class Help extends JiuLiPlugin {
+export default class Help extends MiGaoPlugin {
   constructor() {
     super({
       name: '帮助',
-      dsc: '#玖璃帮助',
+      dsc: '#米糕帮助',
       event: 'message',
       /**
        * 普通优先级：用户的帮助/菜单插件能抢在它前面接手 #帮助。
@@ -17,7 +17,7 @@ export default class Help extends JiuLiPlugin {
        */
       priority: 4000,
       rule: [
-        { reg: '^#(玖璃|JiuLi|jiuli)(帮助|菜单)$', fnc: 'help' },
+        { reg: '^#(米糕|MiGao|migao|玖璃|JiuLi|jiuli)(帮助|菜单)$', fnc: 'help' },
         { reg: '^#帮助$', fnc: 'help' },
         { reg: '^#(插件列表|功能列表|指令列表)$', fnc: 'pluginList' },
       ],
@@ -26,8 +26,8 @@ export default class Help extends JiuLiPlugin {
 
   async help() {
     const text = [
-      'JiuLi 指令说明',
-      '【#玖璃帮助】本说明（#帮助 可能被你的菜单插件接管）',
+      'MiGao 指令说明',
+      '【#米糕帮助】本说明（#帮助 可能被你的菜单插件接管）',
       '【#插件列表】查看已加载插件与指令',
       '【#状态】运行状态与消息统计',
       '【#诊断】排查"机器人为什么没响应"（适配器/在线账号/最近收发）',
@@ -42,8 +42,8 @@ export default class Help extends JiuLiPlugin {
     const tip = [
       '使用提示',
       '· 终端直接输入指令即可（标准输入适配器），或连接协议端后正常聊天触发',
-      '· 群聊默认需要 at 机器人或使用前缀（config/config/group.yaml → botAlias / onlyReplyAt）',
-      '· 日志会记录「谁说了什么」与「机器人回了什么」，见 config/config/bot.yaml → log_msg',
+      '· 群聊默认需要 at 机器人或使用前缀（config/groups.yaml → botAlias / onlyReplyAt）',
+      '· 日志会记录「谁说了什么」与「机器人回了什么」，见 config/logger.yaml → log_msg',
       '· 插件与适配器放在 plugins/ 目录，支持热重载（平铺 js 文件）',
     ].join('\n')
     return this.reply(Bot.makeForwardArray([text, tip]))

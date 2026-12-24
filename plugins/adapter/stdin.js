@@ -11,11 +11,17 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 
+import { saveAttachment } from '../../src/bootstrap/attachments.js'
+import { runtimePaths } from '../../src/bootstrap/paths.js'
+import { isSensitiveInput } from '../../src/core/privacy.js'
+
+const safeHistory = msg => typeof msg === 'string' && msg.length <= 2048 && !isSensitiveInput(msg)
+
 Bot.adapter.push(
   new (class stdinAdapter {
     id = 'stdin'
     name = '标准输入'
-    path = 'data/stdin/'
+    path = path.join(Bot.host?.paths?.adapters ?? runtimePaths().adapters, 'stdin') + path.sep
     catimg = file =>
       new Promise(resolve =>
         spawn('catimg', ['-l0', file], { stdio: 'inherit' })
@@ -32,8 +38,10 @@ Bot.adapter.push(
         if (i.file) {
           file = await Bot.fileType(i)
           if (Buffer.isBuffer(file.buffer)) {
-            file.path = `${this.path}${file.name}`
-            await fs.writeFile(file.path, file.buffer)
+            const temp = Bot.host?.paths?.temp ?? runtimePaths().temp
+            const write = (this.filesPending ?? Promise.resolve()).then(() => saveAttachment(temp,file.name,file.buffer))
+            this.filesPending = write.catch(() => {})
+            file.path = await write
             file.url = `${file.url}\n路径: ${logger.cyan(file.path)}\n网址: ${logger.green(await Bot.fileToUrl(file))}`
           }
         }
@@ -97,8 +105,20 @@ Bot.adapter.push(
 
     /** 记录输入历史（失败只记 debug，不影响正常使用） */
     appendHistory(msg) {
-      this.ensureDir()
-        .then(() => fs.appendFile(`${this.path}history`, `${Date.now().toString(36)}:${msg}\n`, 'utf8'))
+      if (!safeHistory(msg)) return
+      this.pending = (this.pending ?? Promise.resolve()).then(async () => {
+          await this.ensureDir()
+          const target = path.join(this.path, 'history')
+          const previous = await fs.readFile(target, 'utf8').catch(error => {
+            if (error.code !== 'ENOENT') throw error
+            return ''
+          })
+          const rows = previous.split('\n').filter(line => line && safeHistory(line.replace(/^[0-9a-z]+?:/, '')))
+          rows.push(`${Date.now().toString(36)}:${msg}`)
+          const tmp = target + '.' + process.pid + '.tmp'
+          await fs.writeFile(tmp, rows.slice(-500).join('\n') + '\n', { mode: 0o600, flag: 'wx' })
+          await fs.rename(tmp, target)
+        })
         .catch(err => {
           this.dirReady = false
           Bot.makeLog('debug', ['写入 stdin 历史失败', err.message], this.id)
@@ -107,6 +127,10 @@ Bot.adapter.push(
 
     /** 把一行输入包装成私聊消息事件 */
     message(msg) {
+      if (!safeHistory(msg)) {
+        Bot.makeLog('warn', '已忽略含凭据、多行或过长的终端输入', this.id)
+        return
+      }
       this.appendHistory(msg)
       const data = {
         bot: Bot[this.id],
@@ -119,15 +143,29 @@ Bot.adapter.push(
         raw_message: msg,
       }
       // Symbol 不参与 JSON 序列化，网络侧伪造的 stdin 事件带不上这个标记
-      data[Symbol.for('jiuli.internal.stdin')] = true
-      Bot.makeLog('info', `系统消息: ${data.raw_message}`, this.id)
+      data[Symbol.for('migao.internal.stdin')] = true
+      Bot.makeLog('info', `系统消息: ${safeHistory(msg) ? msg : '[已隐藏]'}`, this.id)
       Bot.em(`${data.post_type}.${data.message_type}`, data)
     }
 
-    async load(force) {
-      if (!(process.stdin.isTTY || process.env.FORCE_TTY || force)) return
+    stop() {
+      this.stopping = true
+      this.signal?.removeEventListener('abort', this.abort)
+      this.sdk?.close()
+      if (Bot[this.id]?.adapter === this) {
+        delete Bot[this.id]
+        const index = Bot.uin?.indexOf(this.id) ?? -1
+        if (index >= 0) Bot.uin.splice(index, 1)
+      }
+      return Promise.all([this.pending,this.filesPending])
+    }
+
+    async load(signalOrForce) {
+      const signal = typeof signalOrForce === 'object' ? signalOrForce : undefined
+      if (signal?.aborted || !(process.stdin.isTTY || process.env.FORCE_TTY === '1' || signalOrForce === true)) return
 
       await Bot.mkdir(this.path)
+      if (signal?.aborted) return
       this.dirReady = true
       const tty = Boolean(process.stdin.isTTY)
       const sdk = readline
@@ -135,11 +173,29 @@ Bot.adapter.push(
           input: process.stdin,
           output: process.stderr,
         })
+        .on('history', rows => {
+          // readline adds the current line before emitting 'line'.
+          for (let i = rows.length - 1; i >= 0; i--)
+            if (!safeHistory(rows[i])) rows.splice(i, 1)
+        })
         .on('line', data => {
           this.message(String(data))
           if (tty) sdk.prompt()
         })
-        .on('close', Bot.exit.bind(Bot, 5))
+        .on('SIGINT', () => {
+          // In raw TTY mode readline consumes Ctrl+C instead of delivering an OS signal.
+          if (!this.stopping) process.emit('SIGINT', 'SIGINT')
+        })
+        .on('close', () => {
+          if (this.stopping || signal?.aborted || Bot.stat?.stage === 'stopping') return
+          Bot.makeLog('mark', '标准输入已断开（EOF）', this.id)
+          this.stop()
+        })
+      this.sdk = sdk
+      this.stopping = false
+      this.abort = () => this.stop()
+      this.signal = signal
+      signal?.addEventListener('abort', this.abort, { once: true })
 
       Bot[this.id] = {
         adapter: this,
@@ -181,11 +237,13 @@ Bot.adapter.push(
           .split('\n')
           .slice(-Bot[this.id].sdk.historySize - 1, -1)
           .map(i => i.replace(/^[0-9a-z]+?:/, ''))
+          .filter(safeHistory)
           .reverse()
       } catch (err) {
         Bot.makeLog('trace', err, this.id)
       }
 
+      if (this.stopping || signal?.aborted) return
       Bot.makeLog('mark', `${this.name}(${this.id}) 已连接，可直接输入指令`, this.id)
       Bot.em(`connect.${this.id}`, { self_id: this.id })
 

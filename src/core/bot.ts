@@ -3,24 +3,36 @@
  * Bot 是 Proxy：属性回落链 Bot.x → util.x → bots[x] → Bot[随机uin].x，
  * 并带 uin / adapter 两个云崽约定的特化数组，内置 HTTP / WebSocket 与文件托管。
  */
+import { Statistics } from '../../src/statistics/service.js'
+import { createStorage } from '../storage/redis/index.js'
 import express from 'express'
 import compression from 'compression'
 import http from 'node:http'
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
 import { EventEmitter } from 'node:events'
 import { WebSocketServer } from 'ws'
 import { ulid } from 'ulid'
 import cfg from './config/index.js'
 import util from './util.js'
 import { logger, isBadgeLogStyle } from './log.js'
-import { currentLoadingKey } from './loading.js'
+import { invalidateLoading, currentLoadingKey } from './loading.js'
 import { ensureGlobalSegment } from './segment.js'
-import type { JiuLiEvent } from './types.js'
+import { RuntimeContext } from './runtime-context.js'
+import { Lifecycle } from './lifecycle.js'
+import { within } from './resource-scope.js'
+import { stopChild } from './process-child.js'
+import type { MiGaoEvent } from './types.js'
 
 type TextMessageWaitOptions = { timeoutMs?: number; signal?: AbortSignal }
 
-export default class JiuLiBot extends EventEmitter {
+export default class MiGaoBot extends EventEmitter {
+  statistics!: Statistics
+  storage!: ReturnType<typeof createStorage>
+  lifecycle = new Lifecycle()
+  context?: RuntimeContext
+  private termination?: Promise<void>
   stat = { start_time: Date.now() / 1000, online: 0, stage: '启动' }
   bot = this
   bots: Record<string, any> = {}
@@ -51,7 +63,21 @@ export default class JiuLiBot extends EventEmitter {
     },
   })
 
+  host: any = undefined
+
   /** 适配器列表（按 path 去重） */
+  async retryAdapter(driver: any) {
+    const { listenerLoader } = await import('./events.js')
+    return listenerLoader.loadAdapter(driver)
+  }
+
+  async unregisterAdapter(driver: any) {
+    const { listenerLoader } = await import('./events.js')
+    await listenerLoader.releaseAdapter(driver)
+    const index = this.adapter.indexOf(driver)
+    if (index >= 0) this.adapter.splice(index, 1)
+  }
+
   adapter: any = Object.defineProperty([], 'push', {
     configurable: true,
     writable: true,
@@ -67,6 +93,7 @@ export default class JiuLiBot extends EventEmitter {
     .use(this.serverSecurity.bind(this))
     .use(this.serverAuth.bind(this))
     .use(compression())
+    .use('/health', async (_req: any, res: any) => res.json(await this.health()))
     .use('/status', this.serverStatus.bind(this))
     .use(express.urlencoded({ extended: false }))
     .use(express.json())
@@ -88,11 +115,13 @@ export default class JiuLiBot extends EventEmitter {
   url = ''
   wss = new WebSocketServer({ noServer: true })
   wsf: Record<string, any[]> = Object.create(null)
+  private readonly expiredFile = Symbol('expired hosted file')
   fs: Record<string, any> = Object.create(null)
   fileTimers = new Map<string, NodeJS.Timeout>()
 
   constructor() {
     super()
+    this.lifecycle.resources.defer('config watchers', () => cfg.close())
     /** 记录插件注册的 express 路由与 WS 路径，卸载/重载时清理（避免重复注册与端口/处理器冲突） */
     this.wrapExpress()
     /** 同理记录插件在加载期挂的事件监听：每热重载一次多留一份会让消息被处理 N 次 */
@@ -298,6 +327,7 @@ export default class JiuLiBot extends EventEmitter {
 
   /** 插件卸载/重载前清理它注册的路由与 WS 路径 */
   cleanupPluginResources(key: string) {
+    invalidateLoading(key)
     const router = this.express?.router || this.express?._router
     let routes = 0
     const layers = this.pluginLayers.get(key)
@@ -361,7 +391,7 @@ export default class JiuLiBot extends EventEmitter {
   private static MAX_CONNECTIONS = 512
   private urlForLog(url: any) {
     const str = String(url || '/')
-    return str.length > JiuLiBot.MAX_LOG_URL ? `${str.slice(0, JiuLiBot.MAX_LOG_URL)}…(${str.length}B)` : str
+    return str.length > MiGaoBot.MAX_LOG_URL ? `${str.slice(0, MiGaoBot.MAX_LOG_URL)}…(${str.length}B)` : str
   }
 
   /** 回环地址（含 IPv4 映射形态） */
@@ -406,7 +436,8 @@ export default class JiuLiBot extends EventEmitter {
    * 每个监听都攥着 req / socket，等于一条无鉴权的内存放大通道。
    */
   private whenOnline(req: any, resume: () => void) {
-    if (this.onlineWaiters >= JiuLiBot.MAX_ONLINE_WAITERS) return this.rejectBusy(req)
+    if (this.lifecycle.signal.aborted) return this.rejectBusy(req)
+    if (this.onlineWaiters >= MiGaoBot.MAX_ONLINE_WAITERS) return this.rejectBusy(req)
     this.onlineWaiters++
     let done = false
     let timer: NodeJS.Timeout
@@ -415,10 +446,13 @@ export default class JiuLiBot extends EventEmitter {
       done = true
       clearTimeout(timer)
       this.off('online', onOnline)
+      this.lifecycle.signal.removeEventListener('abort', onAbort)
       this.onlineWaiters--
       if (ready) resume()
       else this.rejectBusy(req)
     }
+    const onAbort = () => finish(false)
+    this.lifecycle.signal.addEventListener('abort', onAbort, { once: true })
     const onOnline = () => finish(true)
     timer = setTimeout(() => finish(false), 15000)
     timer.unref?.()
@@ -594,6 +628,17 @@ ${stage}`
     return this.denyAuth(req, '未配置 server.auth，公网访问已拒绝（面板类路径可加进 server.yaml 的 server.public）')
   }
 
+  async health() {
+    return { uptimeMs: Math.max(0, Date.now() - this.stat.start_time * 1000),
+      counts: await (await import('./loader.js')).default.countStatus(), statistics: await this.statistics?.health(), state: this.lifecycle.state, stage: this.stat.stage,
+      runtime: this.context?.status() ?? null,
+      extensions: (await import('./loader.js')).default.extensionStatus(),
+      render: (await import('./render/index.js')).default.status(),
+      connections: (await import('./events.js')).listenerLoader.status(),
+      storage: (globalThis as any).redis?.isReady ? ((globalThis as any).redis?.constructor?.name === 'MemoryRedis' ? 'memory' : 'connected') : 'closed',
+      cleanup: this.lifecycle.issues.map(i => ({ owner: i.owner, resource: i.resource })) }
+  }
+
   serverStatus(req: any) {
     const report: any = process.report.getReport()
     /** 环境变量常带 token / 密钥，进程报告本身也不需要交给调用方 */
@@ -647,7 +692,8 @@ ${stage}`
      * 加进来等于把「任何人都能远程让机器人退出」打开。要 IPv4 回环发停止请求请先配 server.auth。
      */
     if (!['::1', '::ffff:127.0.0.1'].includes(String(req.ip))) return
-    this.exit(1)
+    req.res.status(202).json({ accepted: true })
+    setImmediate(() => { void this.exit(0) })
   }
 
   wsConnect(req: any, socket: any, head: any): any {
@@ -709,23 +755,14 @@ ${stage}`
     if (https) return
     util.makeLog(
       'error',
-      `端口 ${port} 已被占用。请先停掉占用的实例（同一个目录重复启动最常见），或改 config/config/server.yaml → server.port 后重启。\n` +
+      `端口 ${port} 已被占用。请先停掉占用的实例（同一个目录重复启动最常见），或改 config/server.yaml → server.port 后重启。\n` +
         `        查占用：Linux  ss -ltnp | grep :${port}    Windows  netstat -ano | findstr :${port}\n` +
-        `        已有实例时用 QQ 里的 #重启，或 node jiuli attach；插件更新后的自动重启会另起后台实例，更新完请用框架的 #重启`,
+        `        已有实例时用 QQ 里的 #重启，或 node migao attach；插件更新后的自动重启会另起后台实例，更新完请用框架的 #重启`,
       'Server',
     )
-    /**
-     * 端口冲突只结束自己：过去会给占用方发 /exit，对端在 pm2 模式下会连带 pm2 delete，生产条目被抹掉。
-     * 也不能走 this.exit(1)：那在 pm2 模式下执行 `pnpm stop`，会把「端口暂时被占」这种瞬时故障
-     * 变成持久化的 `pm2 delete` + `save`，条目跨重启都回不来。
-     * 以 RESTART_CODE 退出：内部守护进程会重拉（重启/更新窗口内的瞬时冲突能自愈），
-     * 其余守护方式按各自的重启策略处理，且都会在多次失败后停下（见 start.ts 的重拉上限）。
-     */
-    const { RESTART_CODE } = await import('./start.js')
-    /** 同步补齐日志：process.exit 不等异步写，不补就会丢掉刚打的死因 */
-    const { flushLog } = await import('./log.js')
-    flushLog()
-    process.exit(RESTART_CODE)
+    // Startup owns rejection, rollback and the exit code. Never stop another instance
+    // or ask PM2 to delete the current application from this asynchronous listener.
+
   }
 
   serverError(err: any, req: any, res: any, _next?: any) {
@@ -735,18 +772,18 @@ ${stage}`
 
   async serverLoad(https?: boolean) {
     const server = https ? 'httpsServer' : 'server'
-    ;(this as any)[server].maxConnections = JiuLiBot.MAX_CONNECTIONS
-    ;(this as any)[server].listen(https ? cfg.server.https.port : cfg.server.port)
-    try {
-      await util.promiseEvent((this as any)[server], 'listening', https ? 'error' : undefined)
-    } catch {
-      return
-    }
+    ;(this as any)[server].maxConnections = MiGaoBot.MAX_CONNECTIONS
+    await new Promise<void>((resolve, reject) => {
+      const instance = (this as any)[server]
+      const onError = (error: Error) => { instance.off('listening', onListening); reject(error) }
+      const onListening = () => { instance.off('error', onError); resolve() }
+      instance.once('error', onError)
+      instance.once('listening', onListening)
+      instance.listen(https ? cfg.server.https.port : cfg.server.port)
+    })
     const { address, port } = (this as any)[server].address()
     util.makeLog('mark', [`启动 HTTP${https ? 'S' : ''} 服务器`, logger.green(`http${https ? 's' : ''}://[${address}]:${port}`)], 'Server')
     this.url = (https && cfg.server.https.url) || cfg.server.url
-    for (const name of [404, 'timeout'])
-      this.fileToUrl(`resources/http/File/${name}.jpg`, { name, time: false, times: false })
   }
 
   async httpsLoad() {
@@ -768,40 +805,49 @@ ${stage}`
       return this.serverLoad(true)
     } catch (err) {
       util.makeLog('error', ['创建 HTTPS 服务器错误', err], 'Server')
+      throw err
     }
   }
 
   /* ==================== 启动 ==================== */
 
-  async run() {
-    if (this.stat.online !== 0) return
+  run() {
+    return this.lifecycle.start(async () => {
+      try { await this.runStages() }
+      catch (error) { this.stat.online = 0; this.stat.stage = 'failed'; throw error }
+    })
+  }
+
+  private async runStages() {
+    cfg.initCfg()
     this.stat.online = 1
-    /** 启动阶段：503 的响应体与日志里带上它，卡住时不用猜卡在哪一步 */
-    const stage = (name: string) => (this.stat.stage = name)
-
     const { default: PluginsLoader } = await import('./loader.js')
-    const { loadEvents } = await import('./events.js')
+    const { loadEvents, listenerLoader } = await import('./events.js')
     const { initRedisOrFallback, ensureDirs } = await import('./start.js')
-
-    stage('准备目录')
-    await ensureDirs()
-    stage('初始化 Redis')
-    await initRedisOrFallback()
-    stage('启动 HTTP 服务')
-    await this.serverLoad()
-    if (cfg.server.https?.key && cfg.server.https?.cert) await this.httpsLoad()
-    /** 加载渲染后端，浏览器仍在首次截图时懒启动 */
     const { default: renderService } = await import('./render/index.js')
-    stage('加载渲染后端')
-    await renderService.load()
-    /** 预热框架模块，使"插件加载耗时"只反映插件自身成本 */
-    stage('预热框架模块')
+    const step = (name: string, start: () => Promise<unknown>, stop: () => unknown | Promise<unknown>) => {
+      this.stat.stage = name
+      return this.lifecycle.step(name, start, stop)
+    }
+    await ensureDirs()
+    this.context = new RuntimeContext({ config: cfg, logger, storage: () => (globalThis as any).redis, renderer: renderService, dispatch: e => this.dispatch(e), ready: () => this.lifecycle.state === 'ready' }, Number(cfg.getPerf().event_max_pending ?? 256))
+    await step('Redis', initRedisOrFallback, () => this.redisExit())
+    this.storage = createStorage((globalThis as any).redis,cfg.redis)
+    this.statistics = new Statistics(undefined,this.storage.statistics)
+    await step('statistics', () => this.statistics.start(), () => this.statistics.close())
+    await step('HTTP/WS', async () => {
+      await this.serverLoad()
+      if (cfg.server.https?.key && cfg.server.https?.cert) await this.httpsLoad()
+    }, () => this.closeServers())
+    await step('renderers', () => renderService.load(), () => renderService.stop())
     await import('./index.js')
     await import('../index.js')
-    stage('加载插件')
-    await PluginsLoader.load()
-    stage('加载事件')
-    await loadEvents()
+    this.lifecycle.resources.defer('runtime accounts', () => this.context!.close())
+    this.lifecycle.resources.defer('adapter connections', () => listenerLoader.stop())
+    await step('plugins', () => PluginsLoader.load(), () => PluginsLoader.stop())
+    await step('listeners', loadEvents, () => listenerLoader.pause())
+    this.lifecycle.resources.defer('runtime drain', () => this.context!.drain())
+    this.lifecycle.signal.throwIfAborted()
 
     this.stat.online = 2
     this.stat.stage = ''
@@ -820,24 +866,33 @@ ${stage}`
     const adapterNames = this.adapter.map((a: any) => `${a.name}(${a.id})`).join(' · ')
     util.makeLog(
       'mark',
-      `JiuLi 就绪 · 用时 ${util.getTimeDiff(this.stat.start_time * 1000)} · 适配器 ${this.adapter.length} 个${
+      `MiGao 就绪 · 用时 ${util.getTimeDiff(this.stat.start_time * 1000)} · 适配器 ${this.adapter.length} 个${
         adapterNames ? `（${adapterNames}）` : ''
       } · 在线账号 ${[...this.uin].length} 个`,
       'Online',
     )
-    this.emit('online', this)
+    // Publish only after Lifecycle has committed ready.
+    queueMicrotask(() => {
+      void this.lifecycle.start(async () => {}).then(() => {
+        if (!this.lifecycle.signal.aborted) this.emit('online', this)
+      }).catch(() => {})
+    })
   }
 
   /* ==================== 文件托管 ==================== */
 
   async fileToUrl(file: any, opts: any = {}) {
+    if (this.lifecycle.signal.aborted) throw new Error('Runtime stopped')
     const { name, time = cfg.bot.file_to_url_time * 60000, times = cfg.bot.file_to_url_times } = opts
 
     file =
       (typeof file === 'object' && !Buffer.isBuffer(file) && { ...file }) ||
       (await util.fileType({ file, name }, { http: true }))
+    if (this.lifecycle.signal.aborted) throw new Error('Runtime stopped')
     if (!Buffer.isBuffer(file.buffer)) return file.buffer
+    if (file.buffer.length > Number(cfg.bot.file_max_bytes ?? 33554432)) throw new Error('Hosted file exceeds size limit')
     file.name = file.name ? encodeURIComponent(file.name) : ulid()
+    if (!Object.hasOwn(this.fs, file.name) && Object.keys(this.fs).length >= Number(cfg.bot.file_max_count ?? 512)) throw new Error('Hosted file capacity exceeded')
 
     if (typeof times === 'number') file.times = times
     /** 只编码一次：URL 与 this.fs 的 key 都存这一份，客户端按 URL 原样请求即命中 */
@@ -869,12 +924,12 @@ ${stage}`
 
   expireFile(name: string, file: any) {
     if (this.fs[name] !== file) return
-    this.fs[name] = (this.fs as any).timeout
+    this.fs[name] = this.expiredFile
 
     const oldTimer = this.fileTimers.get(name)
     if (oldTimer) clearTimeout(oldTimer)
     const timer = setTimeout(() => {
-      if (this.fs[name] === (this.fs as any).timeout) delete this.fs[name]
+      if (this.fs[name] === this.expiredFile) delete this.fs[name]
       if (this.fileTimers.get(name) === timer) this.fileTimers.delete(name)
     }, 60000)
     this.fileTimers.set(name, timer)
@@ -891,7 +946,9 @@ ${stage}`
 
   fileSend(req: any) {
     const url = req.path.replace(/^\//, '')
-    let file = this.fs[url] || this.fs[404]
+    const file = this.fs[url]
+    if (!file) return req.res.status(404).send('File not found')
+    if (file === this.expiredFile) return req.res.status(410).send('File expired')
 
     if (typeof file?.times === 'number') {
       if (file.times > 0) {
@@ -899,7 +956,7 @@ ${stage}`
         if (file.times <= 0) this.expireFile(url, file)
       } else {
         this.expireFile(url, file)
-        file = (this.fs as any).timeout
+        return req.res.status(410).send('File expired')
       }
     }
 
@@ -915,7 +972,17 @@ ${stage}`
 
   /* ==================== 事件分发 ==================== */
 
-  prepareEvent(data: JiuLiEvent) {
+  async dispatch(event: MiGaoEvent): Promise<void> {
+    // Admitted RuntimeContext work may finish during shutdown before listeners close.
+    this.prepareEvent(event)
+    const detail = event.message_type || event.notice_type || event.request_type
+    const leaf = [event.post_type, detail, event.sub_type].filter(Boolean).join('.')
+    const parts = leaf.split('.')
+    const names = parts.map((_, i) => parts.slice(0, parts.length - i).join('.'))
+    for (const name of names) for (const listener of this.rawListeners(name)) await listener.call(this, event)
+  }
+
+  prepareEvent(data: MiGaoEvent) {
     if (!this.bots[data.self_id as string]) return
     if (!data.bot)
       Object.defineProperty(data, 'bot', {
@@ -925,7 +992,7 @@ ${stage}`
     if (data.user_id) {
       if (!data.friend)
         Object.defineProperty(data, 'friend', {
-          value: data.bot.pickFriend(data.user_id),
+          value: data.bot.pickFriend?.(data.user_id),
         })
       data.sender ||= { user_id: data.user_id }
       data.sender.nickname ||= data.friend?.name || data.friend?.nickname
@@ -934,7 +1001,7 @@ ${stage}`
     if (data.group_id) {
       if (!data.group)
         Object.defineProperty(data, 'group', {
-          value: data.bot.pickGroup(data.group_id),
+          value: data.bot.pickGroup?.(data.group_id),
         })
       data.group_name ||= data.group?.name || data.group?.group_name
     }
@@ -942,7 +1009,7 @@ ${stage}`
     if (data.group && data.user_id) {
       if (!data.member)
         Object.defineProperty(data, 'member', {
-          value: data.group.pickMember(data.user_id),
+          value: data.group.pickMember?.(data.user_id),
         })
       data.sender!.nickname ||= data.member?.name || data.member?.nickname
       data.sender!.card ||= data.member?.card
@@ -967,14 +1034,18 @@ ${stage}`
   }
 
   /** 逐级 emit：message.group.normal → message.group → message */
-  em(name = '', data: JiuLiEvent = {} as JiuLiEvent) {
-    this.prepareEvent(data)
-    while (true) {
-      this.emit(name, data)
-      const i = name.lastIndexOf('.')
-      if (i === -1) break
-      name = name.slice(0, i)
+  em(name = '', data: MiGaoEvent = {} as MiGaoEvent) {
+    if (this.lifecycle.signal.aborted) return
+    const dispatch = async () => {
+      this.prepareEvent(data)
+      const parts = name.split('.')
+      while (parts.length) {
+        for (const listener of this.rawListeners(parts.join('.'))) await listener.call(this, data)
+        parts.pop()
+      }
     }
+    if (this.context && /^(message|notice|request)(\.|$)/.test(name)) return this.context.dispatchLegacy(data, dispatch)
+    return dispatch().catch(error => util.makeLog('error', error, 'Event'))
   }
 
   /* ==================== 账号/好友/群 ==================== */
@@ -1203,53 +1274,71 @@ ${stage}`
 
   async redisExit() {
     const redis = (globalThis as any).redis
-    if (!(typeof redis === 'object' && redis.process)) return false
-    const p = redis.process
+    if (!redis) return
+    const child = redis.process
     delete redis.process
-    await util.sleep(
-      5000,
-      redis.save?.().catch(() => {}),
-    )
-    return p.kill()
-  }
-
-  async exit(code = 0) {
-    await this.redisExit()
-    /** pm2 停止同样会 TreeKill 子进程，`pnpm stop` 以 SIGINT 结束属于预期 */
-    if ((globalThis as any).start_type === 'pm2') return util.exec('pnpm stop', { expectSignal: true })
-    process.exit(code)
-  }
-
-  async restart() {
-    const { default: loader } = await import('./loader.js')
-    const { RESTART_CODE } = await import('./start.js')
-    /** 先把计数写回，避免重启丢统计 */
-    await loader.flushCount().catch(() => {})
-    await this.redisExit()
-
-    util.makeLog('mark', '正在重启…', 'Restart')
     try {
-      this.server.close()
-    } catch {}
-    try {
-      this.httpsServer?.close()
-    } catch {}
-    /**
-     * 先关 Chromium 再退出：浏览器是独立进程，父进程一 exit 它就成了孤儿常驻
-     * （`--user-data-dir` 落在 temp/puppeteer 下，实测能挂好几天，每次重启攒一个）。
-     * 限时 1.5 秒，关闭失败或卡住都不能拖住重启。
-     */
-    try {
-      const { default: renderService } = await import('./render/index.js')
-      await Promise.race([renderService.stop().catch(() => {}), util.sleep(1500)])
-    } catch {}
-
-    /** pm2 模式交给 pm2；其余模式以 255 退出，由守护进程/外部管理器在同一终端拉起 */
-    if ((globalThis as any).start_type === 'pm2') {
-      /** pm2 重启会先 TreeKill 掉整棵子进程树，`pnpm run restart` 收 SIGINT 是预期，不是失败 */
-      await util.exec('pnpm run restart', { expectSignal: true })
-      process.exit()
+      if (child) await within(() => redis.save?.(), 1000, 'redis save')
+    } finally {
+      try { await within(() => redis.quit?.(), 500, 'redis quit') }
+      finally {
+        try { if (redis.isOpen) await redis.disconnect?.() }
+        finally { if (child) await stopChild(child) }
+      }
     }
-    process.exit(RESTART_CODE)
   }
+
+  async closeServers() {
+    for (const timer of this.fileTimers.values()) clearTimeout(timer)
+    this.fileTimers.clear()
+    this.fs = Object.create(null)
+    for (const client of this.wss.clients) client.terminate()
+    this.wss.close()
+    try { await Promise.all([this.server, this.httpsServer].filter(Boolean).map(server => new Promise<void>((resolve, reject) => {
+      const idle = setInterval(() => server.closeIdleConnections?.(), 25)
+      idle.unref()
+      const deadline = setTimeout(() => { clearInterval(idle); server.closeAllConnections?.(); reject(new Error('HTTP drain deadline exceeded')) }, 1000)
+      deadline.unref()
+      server.close(() => { clearTimeout(deadline); clearInterval(idle); resolve() })
+    })))
+    } finally { this.removeAllListeners() }
+  }
+
+  async shutdown() {
+    this.stat.online = 0
+    this.stat.stage = 'stopping'
+    this.context?.pause()
+    const issues = await this.lifecycle.stop()
+    this.stat.stage = 'stopped'
+    for (const issue of issues) util.makeLog('error', [issue.resource, issue.error], 'Shutdown')
+    return issues
+  }
+
+  private terminate(restart: boolean, code: number) {
+    if (this.termination) return this.termination
+    this.termination = Promise.resolve().then(async () => {
+      const issues = await this.shutdown()
+      if (!restart && (globalThis as any).start_type === 'pm2')
+        await util.exec([process.execPath, fileURLToPath(new URL('../../migao.mjs', import.meta.url)), 'stop'], { expectSignal: true, env: { ...process.env, MIGAO_STOPPING_PID:String(process.pid) } })
+      const { flushLog } = await import('./log.js')
+      flushLog()
+      process.exit(restart ? code : issues.length ? 1 : code)
+    })
+    return this.termination
+  }
+
+  exit(code = 0) { return this.terminate(false, code) }
+  private restartPending = false
+  async requestRestart(prepare: () => Promise<unknown>) {
+    const mode = (globalThis as any).start_type
+    if (!(mode === 'pm2' && process.env.pm_id != null || mode === 'internal' && process.env.MIGAO_CHILD === '1'))
+      return '当前实例没有重启管理器，已取消重启'
+    if (this.restartPending || this.termination) return '正在重启'
+    this.restartPending = true
+    try { await prepare() } catch (err) { this.restartPending = false; throw err }
+    // Let the triggering event leave both admission sets before shutdown drains them.
+    setImmediate(() => { void this.restart().catch(err=>{this.restartPending=false;util.makeLog('error',err,'Restart')}) })
+    return ''
+  }
+  restart() { return this.terminate(true, 255) }
 }

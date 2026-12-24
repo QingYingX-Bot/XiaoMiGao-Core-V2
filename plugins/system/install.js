@@ -1,4 +1,6 @@
-import { JiuLiPlugin } from 'jiuli'
+import path from 'node:path'
+import { pluginRoot } from '../../src/bootstrap/plugin-paths.js'
+import { MiGaoPlugin } from 'migao'
 import { Restart } from './restart.js'
 
 /** 同一时间只允许一个安装流程 */
@@ -25,7 +27,6 @@ const list = {
   'Telegram-Plugin': 'https://git.trss.me/Yunzai-Telegram-Plugin',
   'Discord-Plugin': 'https://git.trss.me/Yunzai-Discord-Plugin',
   'WeChat-Plugin': 'https://git.trss.me/Yunzai-WeChat-Plugin',
-  'QQBot-Plugin': 'https://git.trss.me/Yunzai-QQBot-Plugin',
   'Route-Plugin': 'https://git.trss.me/Yunzai-Route-Plugin',
   'ICQQ-Plugin': 'https://git.trss.me/Yunzai-ICQQ-Plugin',
   'KOOK-Plugin': 'https://git.trss.me/Yunzai-KOOK-Plugin',
@@ -40,9 +41,9 @@ for (const i in list) short[i.replace(/-[Pp]lugin$/, '')] = i
  * #安装插件 [名字|git 地址]
  *
  * 名单见上面的 list；给 git 地址则直接克隆，目录名取仓库名。
- * 装完自动 pnpm install（工作区包含 plugins/**）并重启。
+ * 在目标插件目录安装依赖，成功后重启。
  */
-export default class Install extends JiuLiPlugin {
+export default class Install extends MiGaoPlugin {
   constructor(e) {
     super({
       name: '安装插件',
@@ -56,7 +57,7 @@ export default class Install extends JiuLiPlugin {
 
   /** 在插件目录（或仓库根）执行命令 */
   exec(cmd, plugin = '', opts = {}) {
-    return Bot.exec(cmd, { quiet: true, cwd: plugin ? `plugins/${plugin}` : process.cwd(), ...opts })
+    return Bot.exec(cmd, { quiet: true, cwd: plugin ? path.join(pluginRoot(),plugin) : process.cwd(), ...opts })
   }
 
   /** git 地址 → 目录名 */
@@ -72,7 +73,7 @@ export default class Install extends JiuLiPlugin {
 
   async list() {
     const msg = []
-    for (const i in list) if (!(await Bot.fsStat(`plugins/${i}`))) msg.push(i)
+    for (const i in list) if (!(await Bot.fsStat(path.join(pluginRoot(),i)))) msg.push(i)
     if (!msg.length) return this.reply('名单里的插件都已安装\n也可以 #安装插件 <git 地址>')
     return this.reply(`可安装插件：\n${msg.join('\n')}\n\n发送 #安装+插件名，或 #安装插件 <git 地址>`)
   }
@@ -94,7 +95,8 @@ export default class Install extends JiuLiPlugin {
       return this.reply(`没有「${key}」这个插件\n发送 #安装插件 看可安装列表，或 #安装插件 <git 地址>`)
 
     const name = fromUrl ? this.dirName(url) : short[key] || key
-    const dir = `plugins/${name}`
+    if (!name || name.startsWith('.') || name !== path.basename(name)) return this.reply('插件目录名无效')
+    const dir = path.join(pluginRoot(), name)
     if (await Bot.fsStat(dir)) return this.reply(`「${name}」已存在，发送 #更新${name} 可更新`)
 
     installing = true
@@ -102,7 +104,7 @@ export default class Install extends JiuLiPlugin {
       await this.reply(`开始安装「${name}」\n${url}`)
       Bot.makeLog('mark', `开始安装 ${name} · ${url}`, 'Install')
 
-      const ret = await this.exec(`git clone --depth 1 --single-branch "${url}" "${dir}"`)
+      const ret = await this.exec(['git','clone','--depth','1','--single-branch','--',url,dir])
       if (ret.error) {
         Bot.makeLog('mark', `${name} 安装失败`, 'Install')
         return this.gitErr(name, ret.error.message, ret.stdout)
@@ -110,7 +112,7 @@ export default class Install extends JiuLiPlugin {
 
       if (await Bot.fsStat(`${dir}/package.json`)) {
         await this.reply('正在安装依赖')
-        const pkg = await this.exec('pnpm install')
+        const pkg = await this.exec('pnpm install', name)
         if (pkg.error)
           return this.reply(`依赖安装失败，请手动执行 pnpm install\n${Bot.String(pkg.stderr || pkg.error)}`)
       }

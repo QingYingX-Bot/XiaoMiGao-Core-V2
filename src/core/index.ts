@@ -1,4 +1,4 @@
-/** JiuLi 内核导出 */
+/** MiGao 内核导出（保留旧导出别名） */
 export { default as JiuLiBot } from './bot.js'
 export { default as BasePlugin } from './plugin.js'
 export { default as cfg } from './config/index.js'
@@ -16,3 +16,8 @@ export { injectGlobals, injectRedis } from './globals.js'
 export { start, ensureDirs } from './start.js'
 export { ensureDeps, missingDeps, canAutoInstall, depPath, SYSTEM_DEPS } from './deps.js'
 export * from './types.js'
+
+export { RuntimeContext, accountKey, conversationKey } from './runtime-context.js'
+export type { AccountRef, AccountDriver, EventEnvelope, SendRequest, SendResult, DispatchResult } from './runtime-context.js'
+
+export { default as MiGaoBot } from './bot.js'

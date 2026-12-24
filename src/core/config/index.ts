@@ -1,12 +1,14 @@
+import { ensurePm2Config } from '../../../src/bootstrap/instance-config.js'
+import { validateConfig } from './validate.js'
 /**
  * 配置中心（兼容云崽 config 形态）
  * cfg 是 Proxy：未定义的属性回落为 getAllCfg(prop)，即 default_config 与用户配置的合并结果。
  */
-import YAML from 'yaml'
 import fs from 'node:fs'
 import path from 'node:path'
 import chokidar from 'chokidar'
-import EventEmitter from 'node:events'
+import { assertMigrated, defaultRoot, configRoot, sections, readObject, logical, mergeConfig, sources, writeObject } from '../../../src/bootstrap/config-layout.js'
+import { closeAll } from '../resource-scope.js'
 import { logger } from '../log.js'
 
 /** id 对齐到 log_align 宽度（此处自带实现：util 依赖 config，反向 import 会成环） */
@@ -28,44 +30,7 @@ function safeLog(msg: any) {
   }
 }
 
-/**
- * 递归复制目录（等价 fs.cpSync(src, dst, { recursive: true })）
- *
- * 为什么不用 fs.cpSync：Node 25（Windows）上递归拷贝「源路径含非 ASCII 字符」的目录
- * 会直接崩掉进程——退出码 0xC0000409(STATUS_STACK_BUFFER_OVERRUN)、没有任何 JS 报错、
- * 连 catch 都进不去。于是把 JiuLi 装在中文路径（如 D:\yunzaibot\测试\测试jiuli\jiuli）的用户
- * 首次启动会在 initCfg() 里静默死掉，看起来就像「node . 什么都不做就退出了」。
- * 手写递归用 readdirSync + copyFileSync，对非 ASCII 路径正常。
- */
-function copyDir(src: string, dst: string) {
-  fs.mkdirSync(dst, { recursive: true })
-  for (const ent of fs.readdirSync(src, { withFileTypes: true })) {
-    const from = path.join(src, ent.name)
-    const to = path.join(dst, ent.name)
-    if (ent.isDirectory()) copyDir(from, to)
-    else fs.copyFileSync(from, to)
-  }
-}
-
-/** file_watch=false 时使用的空 watcher */
-class NullWatcher extends EventEmitter {
-  on() {
-    return this
-  }
-  addListener() {
-    return this
-  }
-  start() {}
-  close() {}
-  ref() {
-    return this
-  }
-  unref() {
-    return this
-  }
-}
-
-class Cfg {
+export class Cfg {
   private static readonly MAX_GROUP_CACHE = 2048
   config: Record<string, any> = {}
   watcher: Record<string, any> = {}
@@ -75,13 +40,16 @@ class Cfg {
   /** 群配置 4 层合并结果缓存，(bot_id,group_id) → 配置 */
   groupCache = new Map<string, any>()
 
-  /** 用户配置目录，可用 JIULI_CONFIG_DIR 覆盖（测试/多实例隔离） */
+  /** 用户配置目录，可用 MIGAO_CONFIG_DIR 覆盖（测试/多实例隔离） */
   get userDir(): string {
-    return process.env.JIULI_CONFIG_DIR || 'config/config/'
+    return configRoot()
   }
 
+  initialized = false
+  private watching = false
+  readonly defaultDir = defaultRoot
+
   constructor() {
-    this.initCfg()
     return new Proxy(this, {
       get: (target: any, prop: string | symbol) => {
         if (typeof prop === 'symbol' || prop === 'then' || prop === 'toJSON' || prop === 'inspect') {
@@ -94,53 +62,68 @@ class Cfg {
     })
   }
 
-  /** 初始化配置目录：default_config → 用户配置目录 */
-  initCfg() {
-    const dir = this.userDir
-    const defDir = 'config/default_config/'
-    try {
-      const filesDef = fs.readdirSync(defDir).filter(f => f !== 'pm2.yaml')
-      if (fs.existsSync(dir)) {
-        const files = fs.readdirSync(dir)
-        for (const i of filesDef)
-          if (!files.includes(i)) fs.copyFileSync(`${defDir}${i}`, `${dir}${i}`)
-      } else copyDir(defDir, dir)
-      /** pm2 配置放在 config/ 下，供 pnpm start 使用 */
-      const pm2File = 'config/pm2.yaml'
-      if (!fs.existsSync(pm2File) && fs.existsSync(`${defDir}pm2.yaml`))
-        fs.copyFileSync(`${defDir}pm2.yaml`, pm2File)
-      /** 清理被误复制进用户配置目录的 pm2.yaml
-       *  用 unlinkSync 而不是 rmSync：Node 25（Windows）在非 ASCII 路径下 rmSync 会静默失效 */
-      const stray = `${dir}pm2.yaml`
-      if (fs.existsSync(stray)) {
-        try {
-          fs.unlinkSync(stray)
-        } catch {
-          /* ignore */
-        }
-      }
-    } catch (err) {
-      safeLog(`[Config] 初始化配置目录失败：${err}`)
-    }
+  file(name: string) { return path.join(this.userDir, name + '.yaml') }
 
-    if (this.getAllCfg('bot').file_watch === false) {
-      const watcher = new NullWatcher() as any
-      fs.watch = (() => watcher) as any
-      chokidar.watch = (() => watcher) as any
-      ;(chokidar as any).FSWatcher = NullWatcher
-      for (const i in this.watcher) {
-        this.watcher[i]?.close?.()
-        delete this.watcher[i]
-      }
-      this.watch = () => {}
-      safeLog('[Config] file_watch=false，已关闭文件监听')
+  updatePermissions(change: (settings: any) => void) {
+    const file = this.file('permissions')
+    const current = fs.existsSync(file) ? this.parse(file,'permissions') : {}
+    const next = mergeConfig(this.getdefSet('permissions'), current)
+    change(next)
+    validateConfig('permissions',next,file)
+    writeObject(file,next)
+    this.reload(file,'permissions')
+  }
+
+  initCfg() {
+    assertMigrated()
+    if (this.initialized) return
+    const dir = this.userDir
+    ensurePm2Config(path.resolve(defaultRoot, '..'))
+    this.config = {}
+    this.mergedCache.clear()
+    this.groupCache.clear()
+    // Validate before registering any watchers.
+    for (const name of sections) this.getYaml('config', name)
+    this.watching = this.getAllCfg('bot').file_watch !== false
+    this.initialized = true
+    for (const key of Object.keys(this.config)) {
+      const [type, name] = key.split('.')
+      this.watch(path.join(type === 'config' ? dir : this.defaultDir, name + '.yaml'), name, type)
     }
+  }
+
+  async close() {
+    this.watching = false
+    const watchers = Object.values(this.watcher)
+    this.watcher = {}
+    await closeAll(watchers.map(w => () => { w.cancelPending?.(); return w.close?.() }), 'config watchers')
+  }
+
+  private parse(file: string, name: string) {
+    const value = readObject(file)
+    mergeConfig(value)
+    validateConfig(name, value, file)
+    return value
+  }
+
+  reload(file: string, name: string, type = 'config') {
+    const value = fs.existsSync(file) ? this.parse(file, name) : {}
+    const otherKey = (type === 'config' ? 'default_config.' : 'config.') + name
+    const other = this.config[otherKey]
+    const previous = this.config[`${type}.${name}`]
+    if (name === 'plugins' && ['builtin_adapters','disabled_system'].some(k =>
+      JSON.stringify(previous?.[k]) !== JSON.stringify(value[k]))) {
+      logger.warn('内置模块名单已修改，请重启实例以完整应用，当前已加载的模块仍在运行')
+    }
+    this.invalidate(name)
+    if (other !== undefined) this.config[otherKey] = other
+    this.config[`${type}.${name}`] = value
+    if (['core','jiuli', 'migao'].includes(name)) this._package = undefined
   }
 
   /** 主人账号 [bot_id, user_id][] */
   get master(): Record<string, string[]> {
     const other = this.getAllCfg('other')
-    if (other.masters) return other.masters
     let master = other.master || []
     if (!Array.isArray(master)) master = [master]
 
@@ -152,15 +135,14 @@ class Cfg {
       if (Array.isArray(masters[bot_id])) masters[bot_id].push(user_id)
       else masters[bot_id] = [user_id]
     }
-    return (this.config['config.other'].masters = masters)
+    return masters
   }
 
   get masterQQ(): Array<number | string> {
     const other = this.getAllCfg('other')
-    if (other.masterQQs) return other.masterQQs
     let masterQQ = other.masterQQ || []
     if (!Array.isArray(masterQQ)) masterQQ = [masterQQ]
-    return (this.config['config.other'].masterQQs = masterQQ.map((i: any) => Number(i) || i))
+    return masterQQ.map((i: any) => Number(i) || i)
   }
 
   /** 机器人账号 */
@@ -176,7 +158,7 @@ class Cfg {
     if (this._package) return this._package
     let pkg: Record<string, any> = {}
     try {
-      pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
+      pkg = JSON.parse(fs.readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'))
     } catch (err) {
       safeLog(`[Config] 读取 package.json 失败：${err}`)
     }
@@ -190,21 +172,22 @@ class Cfg {
 
   /** 对外暴露的框架名，仅 compat.spoof_yunzai 时显示为 trss-yunzai */
   get frameworkName(): string {
-    return this.getCompat().spoof_yunzai === true ? 'trss-yunzai' : 'JiuLi'
+    return this.getCompat().spoof_yunzai === true ? 'trss-yunzai' : 'MiGao'
   }
 
-  /** 对外版本号；默认 3.1.3，避免老插件判定"版本过低" */
+  /** 自用默认使用真实版本；只有显式伪装时才使用兼容版本 */
   get frameworkVersion(): string {
     const compat = this.getCompat()
-    return String(compat.framework_version ?? compat.version ?? '3.1.3')
+    if (compat.spoof_yunzai === true) return String(compat.framework_version ?? compat.version ?? '3.1.3')
+    return JSON.parse(fs.readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')).version
   }
 
   getCompat() {
-    return this.getAllCfg('jiuli').compat || {}
+    return this.getAllCfg('migao').compat || {}
   }
 
   getPerf() {
-    return this.getAllCfg('jiuli').perf || {}
+    return this.getAllCfg('migao').perf || {}
   }
 
   /** 群配置 4 层合并：default → bot:default → group → bot:group */
@@ -248,10 +231,8 @@ class Cfg {
   getAllCfg(name: string): Record<string, any> {
     const cached = this.mergedCache.get(name)
     if (cached) return cached
-    const merged = {
-      ...this.getdefSet(name),
-      ...this.getConfig(name),
-    }
+    const resolve = (section: string) => mergeConfig(this.getdefSet(section), this.getConfig(section))
+    const merged = logical(name, resolve)
     this.mergedCache.set(name, merged)
     return merged
   }
@@ -259,6 +240,8 @@ class Cfg {
   /** 使某配置及其群配置缓存失效（含 getYaml 自己的解析缓存，否则写完配置再读还是旧值） */
   invalidate(name: string) {
     this.mergedCache.delete(name)
+    for (const [alias, keys] of Object.entries(sources)) if (keys.includes(name)) this.mergedCache.delete(alias)
+    if (['migao', 'jiuli'].includes(name)) { this.mergedCache.delete('migao'); this.mergedCache.delete('jiuli') }
     this.groupCache.clear()
     delete this.config[`config.${name}`]
     delete this.config[`default_config.${name}`]
@@ -267,53 +250,46 @@ class Cfg {
   getYaml(type: string, name: string): any {
     const key = `${type}.${name}`
     if (key in this.config) return this.config[key]
-    const base = type === 'config' ? this.userDir : `config/${type}/`
+    const base = type === 'config' ? this.userDir : this.defaultDir
     const file = path.join(base, `${name}.yaml`)
-    /** 用户配置缺失时从默认配置重建，运行期误删可自愈 */
-    if (type === 'config' && !fs.existsSync(file)) {
-      try {
-        fs.mkdirSync(base, { recursive: true })
-        const defFile = `config/default_config/${name}.yaml`
-        if (fs.existsSync(defFile)) {
-          fs.copyFileSync(defFile, file)
-          safeLog(`[Config] 用户配置 ${file} 缺失，已从默认配置重建`)
-        }
-      } catch (err) {
-        safeLog(`[Config] 重建 ${file} 失败：${err}`)
-      }
-    }
     try {
-      this.config[key] = YAML.parse(fs.readFileSync(file, 'utf8'))
+      this.config[key] = this.parse(file, name)
     } catch (err: any) {
-      if (err?.code !== 'ENOENT') safeLog(`[Config] 读取配置文件 ${file} 错误：${err}`)
-      return (this.config[key] = undefined)
+      if (err?.code === 'ENOENT') { this.watch(file, name, type); return (this.config[key] = {}) }
+      throw err
     }
     this.watch(file, name, type)
     return this.config[key]
   }
 
   watch(file: string, name: string, type = 'default_config') {
+    if (!this.initialized || !this.watching) return
     const key = `${type}.${name}`
     if (this.watcher[key]) return
-    const watcher = chokidar.watch(file)
+    // 已在 getYaml/initCfg 读取初始快照；首次扫描的 add 不是配置变更。
+    // 仍接收 ready 后真实新增/重建文件的 add，以及 change、unlink。
+    const watcher = chokidar.watch(file, { ignoreInitial: true })
     let timer: NodeJS.Timeout | undefined
-    watcher.on('change', () => {
+    watcher.on('all', (event: string) => {
+      if (!['change', 'add', 'unlink'].includes(event)) return
       clearTimeout(timer)
       timer = setTimeout(() => {
-        delete this.config[key]
-        this.invalidate(name)
+        try { this.reload(file, name, type) }
+        catch (error) { safeLog(`[Config] 保留有效配置：${error}`); return }
         // package.json 相关内容可能随配置变化
-        if (name === 'jiuli') this._package = undefined
+        if (['core','jiuli', 'migao'].includes(name)) this._package = undefined
         if (typeof (globalThis as any).Bot !== 'object') return
-        logger.mark(logger.blue(`[${makeId('Config')}]`), `修改配置文件 [${type}] [${name}]`)
+        const action = event === 'add' ? '新增' : event === 'unlink' ? '删除' : '修改'
+        logger.mark(logger.blue(`[${makeId('Config')}]`), `${action}配置文件 [${type}] [${name}]`)
         const hook = `change_${name}`
-        if (hook in this) (this as any)[hook]()
+        if (hook in this) void Promise.resolve((this as any)[hook]()).catch(safeLog)
       }, 5000)
     })
+    ;(watcher as any).cancelPending = () => clearTimeout(timer)
     this.watcher[key] = watcher
   }
 
-  async change_bot() {
+  async change_logger() {
     const { setLog } = await import('../log.js')
     setLog(this.getAllCfg('bot').log_level)
   }

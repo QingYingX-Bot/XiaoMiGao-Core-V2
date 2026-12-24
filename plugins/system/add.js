@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import lodash from 'lodash'
-import { JiuLiPlugin, cfg } from 'jiuli'
+import { MiGaoPlugin, cfg } from 'migao'
 
 /** 群词条缓存（module 级，供同一插件实例共享） */
 export const messageMap = {}
@@ -16,7 +16,7 @@ export const messageMap = {}
  *
  * 触发：群内直接发送关键词即回复（回复方式受群配置 addReply/addAt/addRecall 控制）
  */
-export default class Add extends JiuLiPlugin {
+export default class Add extends MiGaoPlugin {
   constructor() {
     super({
       name: '添加消息',
@@ -31,7 +31,7 @@ export default class Add extends JiuLiPlugin {
       ],
     })
 
-    this.path = 'data/messageJson/'
+    this.path = path.join(Bot.host.paths.plugins, 'keywords') + path.sep
   }
 
   async init() {
@@ -40,7 +40,7 @@ export default class Add extends JiuLiPlugin {
 
   /** 群号 key */
   get grpKey() {
-    return `Yz:group_id:${this.e.user_id}`
+    return ['context',this.e.self_id,this.e.user_id]
   }
 
   /** #添加 */
@@ -75,11 +75,11 @@ export default class Add extends JiuLiPlugin {
 
     if (this.e.isGroup) {
       this.group_id = this.e.group_id
-      redis.setEx(this.grpKey, 2592000, String(this.group_id))
+      await Bot.storage.plugin('keywords').set(this.grpKey,String(this.group_id),{ttl:Bot.storage.ttl.keyword_context_ttl})
       return this.group_id
     }
 
-    return (this.group_id = await redis.get(this.grpKey))
+    return (this.group_id = await Bot.storage.plugin('keywords').get(this.grpKey))
   }
 
   checkAuth() {

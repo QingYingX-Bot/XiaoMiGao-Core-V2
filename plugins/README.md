@@ -10,26 +10,27 @@
 | `example/` | **你的** | 自己写的插件，一个 `.js` 一个功能，增删改即时热重载 | 随意 |
 | `system/` | 框架 | 内置功能：状态 / 帮助 / 设置主人（新增·删除主人）/ 词条 / 诊断 / 重载 / 重启 / 更新 / 日志 / 版本 / 云崽 ck 文件兼容（`data/MysCookie`） … | 不要整删 |
 | `adapter/` | 框架 | `stdin.js` 终端交互、`mock.js` 调试 | 不要删 |
-| `demo/` | 框架 | 三种写法的示例 + 渲染自检（`#渲染测试`） | 可删 |
 | `<第三方>/` | 别人 | clone 来的插件，**不入 git**，依赖由 `pnpm install` 装 | 随意 |
 
-第三方插件必须放在 `plugins/` **里面**：放在项目根目录既扫不到，pnpm 也不会装它的依赖。
-推荐用 `pnpm jiuli add <git地址>` 安装（克隆 + 自动装依赖），装好后约 2 秒自动加载。
+自带演示已移除，CLI 从 `src/cli/templates/` 创建用户插件。`system/add.js`、`system/mys-ck-compat.js` 默认关闭。仅扫描 `builtin_adapters` 选中的内置适配器，mock 另需 `MIGAO_MOCK=1`。详见[配置指南](../docs/configuration.md)。
 
-自己的代码只放 `example/`，升级时不会被覆盖，也不会和框架文件混在一起。
+默认插件目录为实例的 `plugins/`。`MIGAO_PLUGINS_DIR` 可指定其他目录，相对路径以实例运行目录为基准；CLI 创建、安装、列举、依赖扫描和运行时加载使用相同目录。
+推荐用 `pnpm migao add <git地址>` 安装（克隆 + 自动装依赖），依赖安装成功且实例开启文件监听时自动加载，否则手动重载。
+
+个人代码建议放在所选插件目录的 `example/`；修改前自行备份，避免更新时发生冲突。
 
 ## 加载规则
 
 1. 目录里有 `index.js` → **只加载它**（适合把功能拆到 `apps/`、`model/`）
 2. 没有 `index.js` → 加载该目录下所有 `.js`（`example/`、`system/`、`adapter/` 都是这种）
-3. 热重载（`bot.yaml → file_watch: true`）：新增 / 修改 / 删除 js（含 `index.js` 与深层 `apps/`）自动生效；
+3. 热重载（`config/plugins.yaml → file_watch: true`）：新增 / 修改 / 删除 js（含 `index.js` 与深层 `apps/`）自动生效；
    模板与图片改动由渲染层自动失效缓存，无需重载
 4. 手动重载：`#重载`（补漏）或 `#重载 关键词`（强制刷新）
 
 哪些改动会触发重载：
 
 - 入口、`apps/`、`lib/`、`model/` 等**代码目录**里的 `.js` → 改完立即重载 ✓
-- `config/`、`data/`、`resources/`、`temp/` 里的 `.js` → **只有它自己像插件模块**（plugin 类、
+- `config/`、`data/`、`resources/`、`runtime/temp/` 里的 `.js` → **只有它自己像插件模块**（plugin 类、
   `rule` / `apps` / `task` / `accept` / `handler` / `fnc` / `reg` 这些结构）才重载；
   纯 `export const a = false` 这类私有配置 / 数据**不重载** —— 插件加载时常常自己改写这些文件，
   一重载又写一遍就变成自激循环（实测 30 秒能把内存打爆，见下）
@@ -48,7 +49,7 @@
 修好根因后发 `#重载 <插件名>` 强制刷新即恢复监听（无参数的 `#重载` 只补漏，不解除熔断），
 内存已经涨上去就直接 `#重启`。
 **人工改文件不计入熔断** —— 开发时连着存十几次代码不会被暂停。
-阈值可调：`config/config/jiuli.yaml → perf.reload_limit / perf.reload_window`
+阈值可调：`config/plugins.yaml → perf.reload_limit / perf.reload_window`
 （`reload_limit: 0` 关闭熔断）；另有 `perf.reload_global_limit`：一分钟内任何来源的重载超过它
 （默认 12）就打一条 ERROR 提醒（只告警不暂停，避免批量格式化误伤）。
 已知边界：插件**异步**延迟写回自己的文件（加载完过几秒再写）不在"求值窗口"内，
@@ -57,17 +58,17 @@
 ## 写自己的插件
 
 ```bash
-pnpm jiuli create my-plugin          # plugins/example/my-plugin.js（类形态）
-pnpm jiuli create my-plugin --dsl    # 函数式 DSL
-pnpm jiuli create my-plugin --dir    # 独立目录（含 resources/ 与 package.json）
+pnpm migao create my-plugin          # plugins/example/my-plugin.js（类形态）
+pnpm migao create my-plugin --dsl    # 函数式 DSL
+pnpm migao create my-plugin --dir    # 独立目录（含 resources/ 与 package.json）
 ```
 
 最小可用插件：
 
 ```js
-import { JiuLiPlugin } from 'jiuli'
+import { MiGaoPlugin } from 'migao'
 
-export default class MyPlugin extends JiuLiPlugin {
+export default class MyPlugin extends MiGaoPlugin {
   constructor() {
     super({
       name: '我的插件',                    // #插件列表、群配置 enable/disable 用这个名字
@@ -103,3 +104,7 @@ export default class MyPlugin extends JiuLiPlugin {
 - 排查：`#诊断`，日志里的 `[  Plugin ]` 与 `[   Msg   ]` 行
 
 完整说明见 [docs/plugin-guide.md](../docs/plugin-guide.md)。
+
+生成器保留模板中的 `{{ClassName}}` 占位符，生成时规范化为合法类名（包括数字开头的名称）。生成器会为插件建立指向当前本机 MiGao 的依赖链接并检查解析；不会覆盖已有链接。依赖未就绪时明确提示修复步骤，不承诺自动加载。其他依赖在插件目录执行 `pnpm install`。
+
+外部插件目录的依赖扫描读取该目录内声明的版本及 link/file 路径；安装在对应插件目录执行。无清单时仅在真正安装时建立私有 package.json，--dry 不写入。安装失败返回非零状态，应修复依赖后再加载插件。资源模板和图片路径同样遵循 MIGAO_PLUGINS_DIR。

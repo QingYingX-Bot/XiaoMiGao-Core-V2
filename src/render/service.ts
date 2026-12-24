@@ -1,0 +1,298 @@
+import { validateConfig } from '../core/config/validate.js'
+import type { RenderBackend, RendererOptions } from './contracts.js'
+/**
+ * 渲染后端加载器：扫描 renderers/<name>/index.js（默认导出 (config) => renderer）
+ * 后端契约 { id, type, render(name, data) }，渲染时依序尝试并返回首个成功结果。
+ */
+import fs from 'node:fs'
+import { ResourceScope, within } from '../core/resource-scope.js'
+import path from 'node:path'
+import { pathToFileURL, fileURLToPath } from 'node:url'
+import { defaultRoot, mergeConfig, readObject } from '../../src/bootstrap/config-layout.js'
+import { logger } from '../core/log.js'
+import cfg from '../core/config/index.js'
+import util from '../core/util.js'
+
+/** 优先用兼容层注入的全局 segment，否则回退到 oicq 包 */
+async function getSegment() {
+  const g = globalThis as any
+  if (g.segment) return g.segment
+  try {
+    const spec = 'oicq'
+    const mod: any = await import(spec)
+    return mod.segment
+  } catch {
+    return undefined
+  }
+}
+
+export class RendererLoader {
+  renderers = new Map<string, RenderBackend>()
+  dir = process.env.MIGAO_RENDERERS_DIR || (fs.existsSync('renderers') ? 'renderers' : fileURLToPath(new URL('../../renderers/', import.meta.url)))
+  script_renderers: any[] = []
+  noscript_renderers: any[] = []
+  loaded = false
+
+  private loading?: Promise<this>
+  private readonly loadAbort = new AbortController()
+  private active = 0
+  private waiting: Array<() => void> = []
+  private failures = new Map<string, number>()
+  constructor(readonly options: RendererOptions = {}) {}
+  status() { return { active: this.active, pending: this.inFlight.size, stopping: this.isStopping,
+    backends: [...this.renderers.values()].map(b => ({ id: b.id, type: b.type, runtime: b.status?.(), capabilities: b.capabilities ?? ['image'], failures: this.failures.get(b.id) ?? 0 })) } }
+  load(): Promise<this> { return this.loading ??= this.loadBackends() }
+  private async loadBackends() {
+    if (this.stopping) throw new Error('Renderer service stopped')
+    if (this.loaded) return this
+    if (!fs.existsSync(this.dir)) {
+      this.loaded = true
+      util.makeLog('warn', '未找到 renderers 目录，渲染功能不可用', 'Render')
+      return this
+    }
+
+    const subFolders = fs.readdirSync(this.dir, { withFileTypes: true }).filter(d => d.isDirectory())
+    for (const subFolder of subFolders) {
+      if (this.loadAbort.signal.aborted) return this
+      const name = subFolder.name
+      try {
+        /** 动态 import 的相对说明符以本文件为基准，故必须传绝对路径 URL */
+        const rendererUrl = pathToFileURL(path.resolve(this.dir, name, 'index.js')).href
+        const renderer = await this.acquire(name, async signal => {
+          const rendererFn = (await import(rendererUrl)).default
+          signal.throwIfAborted()
+          const defaults = path.join(defaultRoot,'renderers',name+'.yaml')
+          const fallback = path.join(this.dir,name,'config_default.yaml')
+          const rendererCfg = mergeConfig(readObject(fs.existsSync(defaults) ? defaults : fallback), readObject(cfg.file('renderers/'+name)))
+          if (fs.existsSync(defaults)) validateConfig('renderers/'+name,rendererCfg,cfg.file('renderers/'+name))
+          return rendererFn(rendererCfg, { signal })
+        })
+        if (this.stopping) { await this.cleanupBackend(renderer, name); return this }
+        if (!renderer?.id || !renderer?.type || typeof renderer.render !== 'function') {
+          util.makeLog('warn', `渲染后端 ${renderer?.id || name} 不可用`, 'Render')
+          await this.cleanupBackend(renderer, name)
+          continue
+        }
+        if (this.renderers.has(renderer.id)) {
+          await this.cleanupBackend(renderer, name)
+          throw new Error(`Duplicate renderer id: ${renderer.id}`)
+        }
+        if (this.released.has(renderer)) throw new Error('Renderer already released')
+        this.renderers.set(renderer.id, renderer)
+        util.makeLog(
+          'info',
+          `渲染后端 ${logger.green(renderer.id)} 已就绪 · 类型 ${renderer.type} · 支持 script ${renderer.support_script ? '是' : '否'}${
+            typeof renderer.info === 'string' ? ` · ${renderer.info}` : ''
+          }`,
+          'Render',
+        )
+      } catch (err) {
+        util.makeLog('error', `渲染后端 ${name} 加载失败 · ${(err as any)?.message || err}`, 'Render')
+      }
+    }
+
+    const renderers = [...this.renderers.values()]
+    this.script_renderers = [
+      ...renderers.filter(i => i.support_script),
+      ...renderers.filter(i => !i.support_script),
+    ]
+    this.noscript_renderers = [
+      ...renderers.filter(i => !i.support_script),
+      ...renderers.filter(i => i.support_script),
+    ]
+    this.loaded = true
+    return this
+  }
+
+  /** Use the same backend contract for shutdown, rejection and late acquisition. */
+  private readonly released = new WeakSet<object>()
+  private cleanupBackend(backend: any, name: string): Promise<unknown> {
+    return within(() => {
+      if (!backend || (typeof backend !== 'object' && typeof backend !== 'function')) return
+      if (this.released.has(backend) || [...this.renderers.values()].includes(backend)) return
+      this.released.add(backend)
+      if (typeof backend.dispose === 'function') return backend.dispose()
+      if (typeof backend.stop !== 'function') return
+      if (backend.browser) return backend.stop(backend.browser)
+      return backend.stop()
+    }, 2000, `renderer ${name} cleanup`)
+  }
+
+  /** Import and factory share one budget. Late objects remain owned by this loader. */
+  private async acquire(name: string, factory: (signal: AbortSignal) => Promise<any>) {
+    const controller = new AbortController()
+    const signal = AbortSignal.any([controller.signal, this.loadAbort.signal])
+    const ms = this.options.initTimeoutMs ?? cfg.renderer?.init_timeout_ms ?? 10000
+    if (!Number.isFinite(ms) || ms <= 0) throw new Error('Invalid renderer initialization timeout')
+    const timer = setTimeout(() => controller.abort(new Error(`Renderer initialization deadline exceeded: ${name}`)), ms)
+    let abort: (() => void) | undefined
+    const work = Promise.resolve().then(() => { signal.throwIfAborted(); return factory(signal) }).then(async renderer => {
+      if (signal.aborted) {
+        try { await this.cleanupBackend(renderer, `${name} late`) }
+        catch (error) { util.makeLog('error', `渲染后端 ${name} 迟到清理失败 · ${(error as Error).message}`, 'Render') }
+        signal.throwIfAborted()
+      }
+      return renderer
+    })
+    try {
+      return await Promise.race([work, new Promise<never>((_, reject) => {
+        abort = () => reject(signal.reason)
+        signal.addEventListener('abort', abort, { once: true })
+        if (signal.aborted) abort()
+      })])
+    } finally {
+      clearTimeout(timer)
+      if (abort) signal.removeEventListener('abort', abort)
+    }
+  }
+
+  get isStopping() { return Boolean(this.stopping) }
+
+  getRenderer(name: string | undefined = cfg.renderer?.name) {
+    if (!name || !this.renderers.has(name)) return this
+    const backend = this.renderers.get(name)!
+    return new Proxy(backend as any, { get: (target, prop) => {
+      if (prop === 'render') return (title: string, data: any) => this.render(title, { ...data, renderer: name })
+      const value = Reflect.get(target, prop, target)
+      if (typeof value !== 'function') return value
+      return (...args: any[]) => {
+        if (this.isStopping) throw new Error('Renderer service stopped')
+        const result = value.apply(target, args)
+        if (result && typeof result.then === 'function') {
+          const work = Promise.resolve(result)
+          this.inFlight.add(work)
+          void work.finally(() => this.inFlight.delete(work)).catch(() => {})
+          return work
+        }
+        return result
+      }
+    } })
+  }
+
+  private inFlight = new Set<Promise<any>>()
+  render(name: string, data: any): Promise<any> {
+    if (this.stopping) return Promise.reject(new Error('Renderer is stopping'))
+    if (this.inFlight.size >= (this.options.maxPending ?? cfg.renderer?.max_pending ?? 64)) return Promise.reject(new Error('Renderer overloaded'))
+    const work = this.schedule(name, data)
+    this.inFlight.add(work)
+    void work.finally(() => this.inFlight.delete(work)).catch(() => {})
+    return work
+  }
+
+  private async schedule(name: string, data: any) {
+    if (this.active >= (this.options.concurrency ?? cfg.renderer?.concurrency ?? 2)) await new Promise<void>(resolve => this.waiting.push(resolve))
+    else this.active++
+    try { return await this.renderRequest(name, { ...data }) }
+    finally { const next = this.waiting.shift(); if (next) next(); else this.active-- }
+  }
+
+  private async renderRequest(name: string, data: any): Promise<any> {
+    if (this.stopping) throw new Error('Renderer is stopping')
+    if (!this.loaded) await this.load()
+    const { default: Renderer } = await import('../core/render/Renderer.js')
+    if (this.stopping) throw new Error('Renderer is stopping')
+    const html = Renderer.readTpl(data.tplFile)
+    if (!html) return false
+    const preferred = data.renderer ?? cfg.renderer?.name
+    const list = String(html).includes('</script>') ? this.script_renderers : this.noscript_renderers
+    const candidates = preferred && this.renderers.has(preferred) ? [this.renderers.get(preferred)!, ...list.filter(i => i.id !== preferred)] : list
+    for (const i of candidates)
+      try {
+        if (/<script\b/i.test(String(html)) && i.support_script === false) continue
+        const res = await i.render(name, data)
+        if (res) return res
+      } catch (err) {
+        this.failures.set(i.id, (this.failures.get(i.id) ?? 0) + 1)
+        util.makeLog('error', `渲染后端 ${i.id} 渲染出错 · ${(err as any)?.message || err}`, 'Render')
+      }
+    return false
+  }
+
+  /** 渲染并包成 segment.image（兼容云崽 puppeteer.screenshot） */
+  async screenshot(name: string, data: any) {
+    const img = await this.render(name, data)
+    if (!img) return img
+    const segment = await getSegment()
+    return segment ? segment.image(img) : img
+  }
+
+  /** 分片截图（兼容云崽 puppeteer.screenshots） */
+  async screenshots(name: string, data: any) {
+    const imgs = (await this.render(name, { ...data, multiPage: true })) || []
+    const segment = await getSegment()
+    const ret = []
+    for (const img of Array.isArray(imgs) ? imgs : [imgs]) ret.push(img ? (segment ? segment.image(img) : img) : img)
+    return ret.length > 0 ? ret : false
+  }
+
+  /** 当前真正干活的渲染后端（浏览器相关接口都转发给它） */
+  get backend(): any {
+    return this.renderers.get(cfg.renderer?.name as string) || [...this.renderers.values()][0]
+  }
+
+  /**
+   * 兼容云崽 puppeteer.browserInit()：返回已启动的浏览器实例。
+   * 插件拿它自己 newPage 截图（如「谁艾特我」「水群统计」这类自带 HTML 的插件）。
+   */
+  async browserInit() {
+    if (this.stopping) throw new Error('Renderer service stopped')
+    if (!this.loaded) await this.load()
+    if (this.stopping) throw new Error('Renderer service stopped')
+    const backend = this.backend
+    if (!backend) return false
+    if (backend.browser) return backend.browser
+    if (!backend.browserInit) return false
+    const work = Promise.resolve().then(() => backend.browserInit()).then(async browser => {
+      if (this.stopping) {
+        await backend.stop?.(browser)
+        throw new Error('Renderer service stopped')
+      }
+      return browser
+    })
+    this.inFlight.add(work)
+    try { return await work } finally { this.inFlight.delete(work) }
+  }
+
+  get browser() {
+    return this.backend?.browser
+  }
+
+  get browserIsOpen() {
+    return Boolean(this.backend?.browser)
+  }
+
+  /** 重启浏览器（下次截图时重新拉起） */
+  async restart(force = true) {
+    if (this.stopping) throw new Error('Renderer service stopped')
+    return this.backend?.restart?.(force)
+  }
+
+  private stopping?: Promise<void>
+  stop(): Promise<void> {
+    if (this.stopping) return this.stopping
+    this.loadAbort.abort(new Error('Renderer service stopped'))
+    this.stopping = (async () => {
+      const drainErrors: unknown[] = []
+      try { await within(() => Promise.allSettled([...this.inFlight]), 2000, 'render drain') }
+      catch (error) { drainErrors.push(error) }
+      const scope = new ResourceScope('renderers', 2000)
+      const backends = [...this.renderers.values()]
+      this.renderers.clear()
+      this.script_renderers = []
+      this.noscript_renderers = []
+      for (const backend of backends) {
+        scope.defer(backend.id, () => this.cleanupBackend(backend, backend.id))
+      }
+      const issues = await scope.close()
+      const { default: Renderer } = await import('../core/render/Renderer.js')
+      try { await Renderer.dispose() } catch (error) { drainErrors.push(error) }
+      drainErrors.push(...issues.map(i => i.error))
+      if (drainErrors.length) throw new AggregateError(drainErrors, 'Renderer cleanup failed')
+    })()
+    return this.stopping
+  }
+
+}
+
+export default new RendererLoader()
+export { path }

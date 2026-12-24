@@ -1,18 +1,13 @@
-import fs from 'node:fs/promises'
 import { ulid } from 'ulid'
-import YAML from 'yaml'
-import { JiuLiPlugin, cfg } from 'jiuli'
+import { MiGaoPlugin, cfg } from 'migao'
 
-const code = {}
-/** 用户配置目录（支持 JIULI_CONFIG_DIR 覆盖） */
-const configFile = () => `${cfg.userDir}other.yaml`.replace(/\\/g, '/').replace(/\/+/g, '/')
-
+const code = new Map()
 /**
  * #设置主人 / #新增主人        同一条规则：不带目标时走验证码流程（任何人都能发起）
  *                              带 @用户 或 QQ 号时由主人直接写入配置
  * #删除主人 [@用户|QQ号]       主人直接移除，至少保留一个主人
  */
-export default class Master extends JiuLiPlugin {
+export default class Master extends MiGaoPlugin {
   constructor() {
     super({
       name: '设置主人',
@@ -28,42 +23,29 @@ export default class Master extends JiuLiPlugin {
   }
 
   code() {
-    let msg = ''
-    for (const i in code) msg += `[${i}] ${code[i]}\n`
-    return this.reply(msg.trim() || '暂无验证码', true)
+    return this.reply('验证码仅在本机交互终端显示，无法通过聊天获取。')
   }
 
   /** 写入用户配置；文件/目录被误删时自愈重建；remove 为真时从列表移除 */
-  async edit(key, value, remove = false) {
-    const yamlFile = configFile()
-    await Bot.mkdir(yamlFile.replace(/[/\\][^/\\]+$/, ''))
-
-    let text = ''
-    try {
-      text = await fs.readFile(yamlFile, 'utf8')
-    } catch (err) {
-      if (err.code !== 'ENOENT') throw err
-      /** 文件缺失：从默认配置重建一份，保证后续解析有完整结构 */
-      try {
-        text = await fs.readFile(`config/default_config/${yamlFile.split(/[/\\]/).pop()}`, 'utf8')
-        Bot.makeLog('mark', `配置文件 ${yamlFile} 缺失，已从默认配置重建`, 'JiuLi')
-      } catch {
-        text = ''
+  async edit(user, remove = false) {
+    const id = String(user)
+    const entry = this.e.self_id + ':' + id
+    cfg.updatePermissions(settings => {
+      const list = key => settings[key] == null ? [] : [].concat(settings[key])
+      const master = list('master'), global = list('masterQQ')
+      if (remove) {
+        if (!master.some(v => [entry,id].includes(String(v)))) throw Error('该用户不在主人列表里')
+        const remaining = master.filter(v => ![entry,id].includes(String(v)))
+        if (!remaining.length) throw Error('至少要保留一个主人')
+        settings.master = remaining
+        settings.masterQQ = global.filter(v => String(v) !== id)
+      } else {
+        if (!master.map(String).includes(entry)) master.push(entry)
+        if (!global.map(String).includes(id)) global.push(user)
+        settings.master = master
+        settings.masterQQ = global
       }
-    }
-
-    const doc = YAML.parseDocument(text)
-    const values = doc.get(key)
-    if (remove) {
-      if (values) values.items = values.items.filter(i => String(i.value) !== String(value))
-    } else if (values) {
-      if (values.items.some(i => String(i.value) === String(value))) return
-      values.add(value)
-    } else doc.set(key, [value])
-
-    await fs.writeFile(yamlFile, doc.toString(), 'utf8')
-    /** 让运行中的实例立刻读到新的主人列表 */
-    cfg.invalidate('other')
+    })
   }
 
   /** @用户 或消息里直接写 QQ 号 */
@@ -74,8 +56,7 @@ export default class Master extends JiuLiPlugin {
   }
 
   addMaster(qq) {
-    return this.edit('masterQQ', qq)
-      .then(() => this.edit('master', `${this.e.self_id}:${qq}`))
+    return this.edit(qq)
       .then(() => this.reply(`[${qq}] 已被设置为主人`, true))
       .catch(err => this.reply(`写入配置失败：${err.message || err}`, true))
   }
@@ -84,17 +65,8 @@ export default class Master extends JiuLiPlugin {
     const qq = this.getTargetQQ()
     if (!qq) return this.reply('请 @用户 或带上 QQ 号', true)
 
-    const list = (cfg.getOther()?.master || []).map(String)
-    if (!list.includes(`${this.e.self_id}:${qq}`) && !list.includes(String(qq)))
-      return this.reply(`[${qq}] 不在主人列表里`, true)
-
-    /** 至少留一个主人，避免把自己锁在门外 */
-    const rest = list.filter(i => i !== `${this.e.self_id}:${qq}` && i !== String(qq))
-    if (!rest.length) return this.reply('至少要保留一个主人', true)
-
     try {
-      await this.edit('masterQQ', qq, true)
-      await this.edit('master', `${this.e.self_id}:${qq}`, true)
+      await this.edit(qq, true)
     } catch (err) {
       return this.reply(`写入配置失败：${err.message || err}`, true)
     }
@@ -110,26 +82,27 @@ export default class Master extends JiuLiPlugin {
     }
     if (this.e.isMaster) return this.reply(`[${this.e.user_id}] 已经为主人`, true)
 
-    code[`${this.e.self_id}:${this.e.user_id}`] = ulid()
-    Bot.makeLog(
-      'mark',
-      `${logger.cyan(`[${this.e.user_id}]`)} 设置主人验证码 ${logger.green(code[`${this.e.self_id}:${this.e.user_id}`])}`,
-      'JiuLi',
-    )
+    if (!process.stderr.isTTY) return this.reply('请由已有主人添加，或使用本机账号管理工具。')
+    const key = JSON.stringify([this.e.self_id, this.e.user_id])
+    const value = 'MIGAO-VERIFY-' + ulid()
+    const entry = { value, expires: Date.now() + 120000 }
+    code.set(key, entry)
+    setTimeout(() => { if (code.get(key) === entry) code.delete(key) }, 120000).unref()
+    // No logger, chat reply or persistent command history may carry the challenge.
+    process.stderr.write('\n[MiGao] ' + key.replace(/[\x00-\x1f\x7f]/g,'') + ' 设置主人验证码（两分钟有效） ' + value + '\n')
     this.setContext('verify')
     return this.reply(`[${this.e.user_id}] 请输入验证码`, true)
   }
 
   async verify() {
-    const key = `${this.e.self_id}:${this.e.user_id}`
-    const verifyCode = code[key]
-    const verified = Boolean(verifyCode) && this.e.msg?.trim().toUpperCase() === verifyCode
-    delete code[key]
+    const key = JSON.stringify([this.e.self_id, this.e.user_id])
+    const entry = code.get(key)
+    const verified = entry && Date.now() < entry.expires && this.e.msg?.trim().toUpperCase() === entry.value
+    code.delete(key)
     this.finish('verify')
     if (verified) {
       try {
-        await this.edit('masterQQ', this.e.user_id)
-        await this.edit('master', `${this.e.self_id}:${this.e.user_id}`)
+        await this.edit(this.e.user_id)
       } catch (err) {
         Bot.makeLog('error', ['写入主人配置失败', err], 'Master')
         return this.reply(`写入配置失败：${err.message || err}`, true)

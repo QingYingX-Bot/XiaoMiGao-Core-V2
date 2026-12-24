@@ -21,5 +21,6 @@
     "useDefineForClassFields": false,
     "types": ["node"]
   },
+  "exclude": ["src/compat"],
   "include": ["src/**/*.ts"]
 }

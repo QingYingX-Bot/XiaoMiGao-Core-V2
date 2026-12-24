@@ -1,10 +1,10 @@
-import { JiuLiPlugin, cfg } from 'jiuli'
-import { PluginsLoader } from 'jiuli/core'
+import { MiGaoPlugin, cfg } from 'migao'
+import { PluginsLoader } from 'migao/core'
 
 const temp = {}
 
 /** 关机状态下的"开机"插件（被 Restart 动态挂载） */
-class Start extends JiuLiPlugin {
+class Start extends MiGaoPlugin {
   constructor(e) {
     super({
       name: '开机',
@@ -33,7 +33,7 @@ class Start extends JiuLiPlugin {
  * 原先的 #停机 是直接退出进程（Bot.exit），在 pm2 托管下会被立刻重新拉起，
  * 看起来就是「停机=重启」，所以这个功能已经删掉，停机改成与关机同义。
  */
-export default class Restart extends JiuLiPlugin {
+export default class Restart extends MiGaoPlugin {
   constructor(e) {
     super({
       name: '进程管理',
@@ -47,7 +47,7 @@ export default class Restart extends JiuLiPlugin {
     })
     if (e) this.e = e
   }
-  key = 'Yz:restart'
+  key = ['lifecycle','restart-notice']
 
   init() {
     if (this.initialized || this.unloaded) return
@@ -86,12 +86,11 @@ export default class Restart extends JiuLiPlugin {
   }
 
   async restartMsg() {
-    const raw = await redis.get(this.key)
-    if (!raw) return
-    /** 原子认领：多个监听器同时在（重复实例化、热重载残留）时只有删掉键的那个发通知 */
-    if (!(await redis.del(this.key))) return
-    const restart = JSON.parse(raw)
-    if (restart.isStop) return this.stop(restart.time)
+    const cache = Bot.storage.framework()
+    const stopped = await cache.take(['lifecycle','state'])
+    if (stopped?.isStop && Number.isFinite(stopped.time)) return this.stop(stopped.time)
+    const restart = await cache.take(this.key)
+    if (!Number.isFinite(restart?.time)) return
 
     const time = Bot.getTimeDiff(restart.time)
     /** isExit 只可能来自旧版本 #停机 留下的键，现已没有这个指令 */
@@ -104,25 +103,21 @@ export default class Restart extends JiuLiPlugin {
 
   /** 重启前记录上下文；重启上线后由 restartMsg 通知到原会话 */
   async set() {
-    if (temp.priority)
-      return redis.set(this.key, JSON.stringify({ isStop: true, time: temp.stop_time }))
+    const cache = Bot.storage.framework()
+    if (temp.priority) {
+      await cache.delete(this.key)
+      return cache.set(['lifecycle','state'],{isStop:true,time:temp.stop_time},{ttl:Bot.storage.ttl.lifecycle_state_ttl})
+    }
     await this.reply(`开始重启，本次运行时长${Bot.getTimeDiff()}`)
-    return redis.set(
-      this.key,
-      JSON.stringify({
-        isExit: false,
-        group_id: this.e.group_id,
-        user_id: this.e.user_id,
-        bot_id: this.e.self_id,
-        time: Date.now(),
-      }),
-    )
+    return cache.set(this.key,{
+      group_id:this.e.group_id, user_id:this.e.user_id, bot_id:this.e.self_id, time:Date.now()
+    },{ttl:Bot.storage.ttl.restart_notice_ttl})
   }
 
   async restart() {
-    await this.set()
-    const ret = await Bot.restart()
-    await this.reply(`重启错误\n${Bot.String(ret)}`)
+    const reason = await Bot.requestRestart(() => this.set())
+    if (reason && this.e?.reply) await this.reply(reason)
+    return true
   }
 
   async stop(time) {

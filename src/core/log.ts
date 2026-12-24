@@ -1,3 +1,4 @@
+import { runtimePaths } from '../../src/bootstrap/paths.js'
 /**
  * 日志系统，兼容云崽 logger 形态
  * logger.logger.{defaultLogger,commandLogger,errorLogger} 各只放行自己的等级，并统一提供 isLevelEnabled。
@@ -5,6 +6,9 @@
 import { Chalk } from 'chalk'
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const installationLogs = fileURLToPath(new URL('../../runtime/logs', import.meta.url))
 
 export const chalk = new Chalk({ level: 3 })
 
@@ -34,14 +38,18 @@ export interface LoggerChannel {
   fatal(...args: any[]): void
 }
 
-/** 日志风格：default 原版的箭头格式，badge 徽章/彩色标签格式（bot.yaml → log_style） */
+/** 日志风格：default 原版的箭头格式，badge 徽章/彩色标签格式（logger.yaml → log_style） */
 export function isBadgeLogStyle() {
   return (globalThis as any).cfg?.bot?.log_style === 'badge'
 }
 
 let logLevel: LogLevel = 'info'
-let logDir = 'logs'
+let logDir = runtimePaths().logs
 let writeFile = true
+
+export function runtimeLogPath(day: string, kind: 'main' | 'error' = 'main') {
+  return kind === 'error' ? path.join(logDir, 'error', `error.${day}.log`) : path.join(logDir, `migao.${day}.log`)
+}
 
 /** 流式追加写日志，按天分文件 */
 class FileWriter {
@@ -59,7 +67,7 @@ class FileWriter {
 
   rotate(dir: string, day: string) {
     if (!writeFile) return
-    const main = path.join(dir, `jiuli.${day}.log`)
+    const main = path.join(dir, `migao.${day}.log`)
     if (this.activeFiles.has(main)) return
     this.activeFiles = new Set([
       main,
@@ -230,7 +238,17 @@ function renderArgs(args: any[]): string {
       }
     }
   }
-  return parts.join(' ')
+  return redactLog(parts.join(' '))
+}
+
+/** Redact credential-shaped fields and configured HTTP credentials before any sink. */
+export function redactLog(text: string) {
+  let safe = text.replace(/((?:access_token|authorization|password|passwd|secret|token)[\"']?\s*[:=]\s*[\"']?)([^\s&\"',}]+)/gi, '$1[REDACTED]')
+  try {
+    for (const value of Object.values((globalThis as any).cfg?.server?.auth ?? {}))
+      if (typeof value === 'string' && value.length >= 4) safe = safe.split(value).join('[REDACTED]')
+  } catch {}
+  return safe
 }
 
 /**
@@ -255,7 +273,7 @@ const LEVEL_STYLE: Record<string, (str: string) => string> = {
 const LEVEL_LABEL: Record<string, string> = { command: 'CMD' }
 
 /** 没有携带 id 的日志（插件直接调 logger.xxx、第三方库）统一挂框架名 */
-const DEFAULT_ID = 'JiuLi'
+const DEFAULT_ID = 'MiGao'
 
 /** 终端显示宽度：中文字符占两列 */
 function displayWidth(str: string) {
@@ -338,7 +356,7 @@ function output(level: string, args: any[], id?: string | false, raw = false) {
 
   /** 终端 + 文件；文件里始终是完整日志（含被折叠的每一条），print=false 时只写文件 */
   const emit = (text: string, lvl: string, sourceId: any, print = true) => {
-    let msg = format(text, lvl, sourceId)
+    let msg = redactLog(format(text, lvl, sourceId))
     if (msg.length > MAX_LOG_LINE)
       msg = `${msg.slice(0, MAX_LOG_LINE)}…[单行超限，已截断 ${msg.length - MAX_LOG_LINE} 字符]`
     if (print) {
@@ -346,15 +364,18 @@ function output(level: string, args: any[], id?: string | false, raw = false) {
       else console.log(msg)
     }
 
+    // Test fixtures may deliberately use a fake clock or exercise failures.
+    if (process.env.NODE_TEST_CONTEXT && (path.resolve(logDir) === installationLogs ||
+        (process.env.MIGAO_LOG_DIR && logDir === path.resolve(process.env.MIGAO_LOG_DIR)))) return
     const line = `${stripColor(msg)}\n`
     const day = dateStr()
     fileWriter.rotate(logDir, day)
-    fileWriter.write(path.join(logDir, `jiuli.${day}.log`), line)
+    fileWriter.write(runtimeLogPath(day), line)
     /** 云崽的日志文件名，插件会直接读这两个文件（如按指令/错误列日志） */
     if (sizeOf(lvl) === 'command') fileWriter.write(path.join(logDir, `command.${day}.log`), line)
     if (sizeOf(lvl) === 'error') {
       fileWriter.write(path.join(logDir, 'error.log'), line)
-      fileWriter.write(path.join(logDir, 'error', `error.${day}.log`), line)
+      fileWriter.write(runtimeLogPath(day, 'error'), line)
     }
   }
 
@@ -362,7 +383,7 @@ function output(level: string, args: any[], id?: string | false, raw = false) {
   /** 同一内容刷屏时，终端只留第一条 + 折叠计数；写文件不受影响 */
   if (folded)
     emit(
-      `↑ 相同内容 ${Math.max(1, Math.round((folded.at - folded.startedAt) / 1000))} 秒内重复 ${folded.count} 次，已折叠（完整日志见 logs/）`,
+      `↑ 相同内容 ${Math.max(1, Math.round((folded.at - folded.startedAt) / 1000))} 秒内重复 ${folded.count} 次，已折叠（完整日志见 ${logDir}）`,
       folded.level,
       folded.id,
     )
@@ -445,7 +466,7 @@ logger.setWriteFile = (enable: boolean) => {
   if (!enable) fileWriter.close()
 }
 export function setLogDir(dir: string) {
-  logDir = dir
+  logDir = path.resolve(dir)
 }
 
 /** 退出前同步补齐日志（process.exit 不等异步写，见 FileWriter.flushSync） */

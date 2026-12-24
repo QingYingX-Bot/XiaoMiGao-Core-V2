@@ -1,11 +1,11 @@
 import fs from 'node:fs'
-import { JiuLiPlugin, cfg } from 'jiuli'
+import { MiGaoPlugin, cfg } from 'migao'
 
 /**
  * #版本
  * 显示框架版本、兼容目标、运行环境与 git 提交
  */
-export default class Version extends JiuLiPlugin {
+export default class Version extends MiGaoPlugin {
   constructor() {
     super({
       name: '版本',
@@ -71,8 +71,8 @@ export default class Version extends JiuLiPlugin {
     const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
     const commit = await this.gitCommit()
     const msg = [
-      `JiuLi v${Version.realVersion()}`,
-      `插件可见的框架标识：${cfg.frameworkName} v${cfg.frameworkVersion}（config/jiuli.yaml → compat）`,
+      `MiGao v${Version.realVersion()}`,
+      `插件可见的框架标识：${cfg.frameworkName} v${cfg.frameworkVersion}（config/core.yaml → compat）`,
       `Node：${process.version}  ${process.platform} ${process.arch}`,
       commit ? `提交：${commit}` : '',
       `许可：GPL-3.0（基于 TRSS-Yunzai 重构）`,

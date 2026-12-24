@@ -1,4 +1,4 @@
-/** common 工具（兼容云崽 lib/common/common.js） */
+/** common 工具（兼容云崽 src/compat/common/common.js） */
 import fs from 'node:fs'
 
 /** 发送私聊消息 */

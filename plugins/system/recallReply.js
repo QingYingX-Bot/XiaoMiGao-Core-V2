@@ -1,10 +1,10 @@
-import { JiuLiPlugin } from 'jiuli'
+import { MiGaoPlugin } from 'migao'
 
 /**
  * #撤回
  * 撤回触发消息与机器人回复（仅主人）
  */
-export default class RecallReply extends JiuLiPlugin {
+export default class RecallReply extends MiGaoPlugin {
   constructor() {
     super({
       name: '回复撤回',

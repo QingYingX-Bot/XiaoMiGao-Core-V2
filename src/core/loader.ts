@@ -1,3 +1,10 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { MutationQueue } from '../runtime/mutations.js'
+import { CountStore } from './count-store.js'
+import { conversationKey } from './runtime-context.js'
+import { pathToFileURL, fileURLToPath } from 'node:url'
+import { pluginRoot, frameworkDependencyHint } from '../../src/bootstrap/plugin-paths.js'
+import { ResourceScope, within, closeAll } from './resource-scope.js'
 /**
  * 插件加载 + 消息分发
  * 相对 TRSS 的差异：事件按 post_type 分桶索引、accept 与 rule 复用同一插件实例、消息计数内存聚合后批量写回。
@@ -7,7 +14,7 @@ import path from 'node:path'
 import { loadConcurrency, type LoadTiming } from './plugin-load.js'
 import schedule from 'node-schedule'
 import chokidar from 'chokidar'
-import moment from 'moment'
+import { countDeltas } from '../storage/statistics.js'
 import cfg from './config/index.js'
 import plugin from './plugin.js'
 import Runtime from './runtime.js'
@@ -18,22 +25,17 @@ import metrics from './metrics.js'
 import { ensureGlobalSegment } from './segment.js'
 import { runAsLoading } from './loading.js'
 import { beginReload, bumpModuleGeneration, enableModuleReload, endReload, failReload, consumeReloadFailure, noteCrash, registerPluginRoot } from './reload-hooks.js'
-import type { JiuLiEvent, PluginEntry } from './types.js'
+import type { MiGaoEvent, PluginEntry } from './types.js'
 
 /** 兼容旧插件直接使用全局 plugin */
 ;(globalThis as any).plugin = plugin
 
 /** stdin 适配器打的内部事件标记，Symbol 不参与 JSON 序列化，网络侧伪造不出来 */
-const STDIN_EVENT = Symbol.for('jiuli.internal.stdin')
+const STDIN_EVENT = Symbol.for('migao.internal.stdin')
 
 /** 已告警过的「上下文名没有对应方法」，同一条上下文每轮都会命中，只提醒一次 */
 const ctxWarned = new Set<string>()
 
-/** 简易 truncate，避免核心依赖 lodash */
-function truncate(str: string, length: number) {
-  if (!str) return ''
-  return str.length > length ? `${str.slice(0, length)}...` : str
-}
 
 /**
  * 插件加载前预载 miao 的组件模块（`#miao`）
@@ -101,6 +103,95 @@ function isEmptyObject(obj: any) {
 const RELOAD_RESTART_CODE = 255
 
 class PluginsLoader {
+  private initPending = new WeakMap<object, Promise<any>>()
+  private disposeRequested = new WeakSet<object>()
+  private disposed = new WeakMap<object, Promise<void>>()
+  private scopes = new Map<string, ResourceScope>()
+  private async disposeInstance(instance: any, key: string) {
+    this.disposeRequested.add(instance)
+    const pending = this.initPending.get(instance)
+    if (pending) await within(() => pending.catch(() => {}), 2000, key + ' init drain')
+    let work = this.disposed.get(instance)
+    if (!work) {
+      work = Promise.resolve().then(async () => {
+        const errors: unknown[] = []
+        try { await instance.onUnload?.() } catch (error) { errors.push(error) }
+        if (instance.resources) errors.push(...(await instance.resources.close()).map((i: any) => i.error))
+        if (errors.length) throw new AggregateError(errors, key + ' instance cleanup')
+      })
+      this.disposed.set(instance, work)
+    }
+    return within(() => work!, 2000, key + ' onUnload')
+  }
+  private mutationQueue = new MutationQueue()
+  readonly extensionStates = new Map<string, string>()
+  extensionStatus() { return [...this.extensionStates].map(([key, state]) => ({ key, state })) }
+  private retiring = new Set<string>()
+  private ownerWork = new Map<string, Set<Promise<unknown>>>()
+  private executing = new AsyncLocalStorage<{ key: string; active: boolean }>()
+  private runOwned<T>(key: string, work: () => T | Promise<T>): Promise<T | undefined> {
+    if (this.retiring.has(key)) return Promise.resolve(undefined)
+    const token = { key, active: true }
+    const task = Promise.resolve().then(() => runAsLoading(key, () => this.executing.run(token, work))).finally(() => { token.active = false })
+    this.trackOwner(key, task)
+    return task
+  }
+  private assertExternalMutation(key: string) {
+    const current = this.executing.getStore()
+    if (current?.active && current.key === key) throw new Error('Cannot mutate an extension from its active handler; request it from an external controller')
+  }
+
+  private trackOwner(key: string, task: Promise<unknown>) {
+    const work = this.ownerWork.get(key) ?? new Set<Promise<unknown>>()
+    work.add(task); this.ownerWork.set(key, work)
+    void task.finally(() => { work.delete(task); if (!work.size && this.ownerWork.get(key) === work) this.ownerWork.delete(key) }).catch(() => {})
+  }
+  private inFlight = new Set<Promise<unknown>>()
+  private timers = new Set<ReturnType<typeof setTimeout>>()
+  private later(fn: () => void, ms: number) {
+    if (this.stopping) return
+    const timer = setTimeout(() => {
+      this.timers.delete(timer)
+      if (!this.stopping) fn()
+    }, ms)
+    this.timers.add(timer)
+    return timer
+  }
+  private cleanupErrors: unknown[] = []
+  private stopping = false
+  private stopPromise?: Promise<void>
+  stop(): Promise<void> {
+    if (this.stopPromise) return this.stopPromise
+    this.stopping = true
+    this.stopPromise = (async () => {
+      for (const timer of this.timers) clearTimeout(timer)
+      this.timers.clear()
+      const { clearContexts } = await import('./plugin.js')
+      clearContexts()
+      clearTimeout(this.countTimer)
+      clearInterval(this.muteSweep)
+      for (const task of this.task) { try { task.job?.cancel?.() } catch (error) { this.cleanupErrors.push(error) } finally { task.job = undefined } }
+      try { await within(() => Promise.allSettled([...this.inFlight]), 2000, 'event drain') }
+      catch (error) { this.cleanupErrors.push(error); util.makeLog('error', error, 'Shutdown') }
+      const scope = new ResourceScope('loader', 5000)
+
+      const { closePluginConfigs } = await import('./plugin-config.js')
+      scope.defer('plugin configs', closePluginConfigs)
+      const keys = new Set([...this.scopes.keys(), ...this.priority.map(i => i.key), ...this.initInstances.keys(), ...this.taskMap.keys()])
+      for (const key of keys) scope.defer(key, () => this.unloadPlugin(key, true))
+      for (const watcher of Object.values(this.watcher)) {
+        watcher.changeHandler?.cancel?.()
+        watcher.unlinkHandler?.cancel?.()
+        scope.defer('watcher', () => watcher.close?.())
+      }
+      this.watcher = {}
+      const issues = await scope.close()
+      this.cleanupErrors.push(...issues.map(i => i.error))
+      if (this.cleanupErrors.length) throw new AggregateError(this.cleanupErrors, 'Loader cleanup failed')
+    })()
+    return this.stopPromise
+  }
+
   /** 赋值时重建事件索引，兼容插件直接替换 priority 的用法 */
   private _priority: PluginEntry[] = []
   get priority(): PluginEntry[] {
@@ -113,8 +204,8 @@ class PluginsLoader {
 
   handler: Record<string, any> = {}
   task: any[] = []
-  /** JIULI_PLUGINS_DIR 可指定，用于测试/多实例隔离 */
-  dir = process.env.JIULI_PLUGINS_DIR || 'plugins'
+  /** MIGAO_PLUGINS_DIR 可指定，用于测试/多实例隔离 */
+  dir = pluginRoot()
 
   /** 事件索引：post_type → 插件条目 */
   eventIndex = new Map<string, PluginEntry[]>()
@@ -179,30 +270,44 @@ class PluginsLoader {
   private countBuffer = new Map<string, number>()
   private countTimer?: NodeJS.Timeout
 
-  /** 只做兼容别名、不作为插件源的目录（云崽的 plugins/other/ 转发到 system/） */
+  /** 保留旧别名目录排除规则，避免重复扫描 system 入口 */
   aliasDirs = new Set(['other'])
+
+  private entryEnabled(key: string) {
+    const [dir, file] = key.split('/')
+    if (this.aliasDirs.has(dir)) return false
+    if (dir !== 'adapter' && dir !== 'system') return true
+    const settings = cfg.getAllCfg('plugins')
+    const name = file?.replace(/\.js$/, '')
+    return dir === 'adapter'
+      ? (settings.builtin_adapters ?? ['stdin', 'mock']).includes(name)
+      : !(settings.disabled_system ?? ['add', 'mys-ck-compat']).includes(name)
+  }
 
   async getPlugins() {
     const files = await fs.readdir(this.dir, { withFileTypes: true }).catch(() => [] as any[])
-    const dirs = files.filter(val => val.isDirectory() && !this.aliasDirs.has(val.name))
+    const dirs = files.filter(val => !this.aliasDirs.has(val.name) && (val.isDirectory() || val.isSymbolicLink()))
     // 分组并发探测，按 readdir 原顺序合并，避免改变串行插件的依赖顺序。
     const ret: Array<{ name: string; path: string }> = []
     for (let i = 0; i < dirs.length; i += 8) {
       const groups = await Promise.all(dirs.slice(i, i + 8).map(async ({ name }) => {
         const root = this.dir + '/' + name
+        if (!(await fs.stat(root).catch(() => undefined))?.isDirectory()) return []
         const base = '../../' + root
         if (await util.fsStat(root + '/index.js')) return [{ name, path: base + '/index.js' }]
         const apps = await fs.readdir(root, { withFileTypes: true })
         return apps.filter(app => app.isFile() && app.name.endsWith('.js'))
           .map(app => ({ name: name + '/' + app.name, path: base + '/' + app.name }))
       }))
-      for (const group of groups) for (const entry of group) ret.push(entry)
+      for (const group of groups) for (const entry of group) if (this.entryEnabled(entry.name)) ret.push(entry)
     }
     return ret
   }
 
   /** isRefresh 时先卸载再加载 */
   async load(isRefresh = false) {
+    if (this.stopping) return
+
     if (isRefresh) {
       const keys = new Set([...this.priority.map(i => i.key), ...this.taskMap.keys(), ...this.pluginCountMap.keys(), ...this.initInstances.keys()])
       for (const key of keys) await this.unloadPlugin(key)
@@ -243,7 +348,7 @@ class PluginsLoader {
      * 之后插件 import 它全是缓存命中，那个 TDZ 不可能再发生。没装 miao / 它自己坏了都只记 debug。
      */
     const beforePreload = Date.now()
-    await preloadMiao()
+    if (cfg.getCompat().ecosystem_preload === true) await preloadMiao()
     const beforeScan = Date.now()
 
     const files = await this.getPlugins()
@@ -276,7 +381,7 @@ class PluginsLoader {
      * 不能一次全放出去：Node 的 ESM 加载器在「多个模块同时求值、其中又有顶层 await」时
      * 会出现锁竞争，实测在 96 个插件的机器上会整体卡死（每个都开始导入、一个都不完成，
      * 事件循环却空闲、没有任何句柄 —— 承诺型死锁）；串行导入同样的插件只要 10 秒。
-     * 并发数可用 config/config/jiuli.yaml → perf.load_concurrency 调整（1 即完全串行）。
+     * 并发数可用 config/plugins.yaml → perf.load_concurrency 调整（1 即完全串行）。
      */
     const perf = cfg.getPerf()
     const concurrency = loadConcurrency(perf.load_concurrency, files.length)
@@ -447,7 +552,7 @@ class PluginsLoader {
    * 所以推迟不会漏报，只会去掉误报。
    */
   private reportNeverImported(files: Array<{ name: string; path: string }>, stalledBy: string) {
-    setTimeout(() => {
+    this.later(() => {
       /**
        * 必须判「键是否存在」而不是取值真假：导入耗时可能正好是 0ms（命中模块缓存、同一毫秒内完成），
        * 此时 `!0` 为真，会把已注册的插件误报成未加载（线上表现是插件数不变、文件名每次换几个）。
@@ -468,12 +573,12 @@ class PluginsLoader {
           `        ${hint}`,
         'Plugin',
       )
-    }, 5000).unref?.()
+    }, 5000)?.unref?.()
   }
 
   /** 迟到的插件（超过 plugin_load_timeout 才就绪）：补进索引与定时任务，避免"下次重载才生效" */
   private lateAttach(file: { name: string }) {
-    if (!this.loaded || !this.pluginCountMap.get(file.name)) return
+    if (this.stopping || !this.loaded || !this.pluginCountMap.get(file.name)) return
     const mine = this.priority.filter(i => i.key === file.name)
     if (!mine.length) return
     /** 批量补拉期间不逐条重建：buildEventIndex/createTask 都是全量操作，n 条就是 n 次全量重建 */
@@ -545,7 +650,7 @@ class PluginsLoader {
   }
 
   /** 候选插件：事件索引命中桶 + 通配桶 */
-  private candidates(e: JiuLiEvent) {
+  private candidates(e: MiGaoEvent) {
     if (cfg.getPerf().event_index === false) return this.priority
     const index = this.eventIndex
     const list = index.get(e.post_type)
@@ -589,12 +694,16 @@ class PluginsLoader {
     if (pkgMatch) {
       const [, name] = pkgMatch
       const dir = rel(pkgMatch[2] || '').split('/').slice(0, 2).join('/')
+      if (name === 'migao' || name === 'jiuli') {
+        const directory = path.resolve(this.dir, file.name.split('/')[0])
+        return { text: head + `缺少本机框架依赖 ${name}\n        ` + frameworkDependencyHint(directory, fileURLToPath(new URL('../../', import.meta.url))) + (name === 'jiuli' ? ' 旧插件可改为从 migao 导入，或另外声明同路径的 jiuli 别名。' : ''), pkg: true }
+      }
       return {
         text:
           head +
           `缺少依赖包 ${logger.red(name)}${pkgMatch[2] ? `（${logger.gray(rel(pkgMatch[2]))} 引入）` : ''}\n` +
           `        安装：${dir ? `cd ${dir} && ` : ''}pnpm add ${name}　或　项目根目录 pnpm i` +
-          `　或一键装齐插件依赖：node jiuli deps`,
+          `　或一键装齐插件依赖：node migao deps`,
         pkg: true,
       }
     }
@@ -619,6 +728,7 @@ class PluginsLoader {
   }
 
   async importPlugin(file: { name: string; path: string }, packageErr?: any[], timing?: LoadTiming) {
+    if (!this.entryEnabled(file.name)) return false
     const start_time = Date.now()
     let success = true
     /** 先登记模块归属，插件图里的相对导入才能归到自己的重载代数下 */
@@ -633,7 +743,8 @@ class PluginsLoader {
      */
     try {
       await runAsLoading(file.name, async () => {
-        const module: any = await import(file.path)
+        const specifier = file.path.startsWith('../../') ? pathToFileURL(path.resolve(file.path.slice(6).split('?')[0])).href + (file.path.includes('?') ? '?' + file.path.split('?').slice(1).join('?') : '') : file.path
+        const module: any = await import(specifier)
         if (timing) timing.importMs = Date.now() - start_time
         const app = module.apps ? { ...module.apps } : module
         /**
@@ -667,7 +778,7 @@ class PluginsLoader {
        * 导入失败时**不要**标记：它的模块图可能停在 errored / 半求值状态，
        * 框架再去 import 会复用坏模块（TDZ，甚至 V8 Fatal 把进程杀掉）。
        */
-      if (success && String(file.name).split('/')[0].toLowerCase() === 'genshin')
+      if (cfg.getCompat().ecosystem_preload === true && success && String(file.name).split('/')[0].toLowerCase() === 'genshin')
         await Runtime.markEcosystemReady()
     } catch (error: any) {
       success = false
@@ -677,13 +788,6 @@ class PluginsLoader {
       /** 堆栈只在 debug 级别出现，避免刷屏把后面的启动日志顶掉 */
       util.makeLog('debug', [`${file.name} 加载失败详情`, error], 'Plugin')
       if (packageErr && info.pkg) packageErr.push({ error, file })
-      /** 插件目录自带 package.json 会断掉对 'jiuli' 的解析，给出修法 */
-      if (String(error?.message).includes("Cannot find package 'jiuli'"))
-        util.makeLog(
-          'error',
-          `        提示：${file.name} 所在目录有自己的 package.json，需在其中加 "jiuli": "link:../.."，再执行 pnpm install`,
-          'Plugin',
-        )
     } finally {
       /**
        * 加载成功但没有任何插件类（适配器 / 纯胶水文件）：#重载 时不必再导入。
@@ -708,27 +812,46 @@ class PluginsLoader {
     return success
   }
 
-  async loadPlugin(file: { name: string; path: string }, p: any, timing?: LoadTiming) {
-    if (!p?.prototype) return
-    this.pluginCount++
-    this.pluginCountMap.set(file.name, (this.pluginCountMap.get(file.name) ?? 0) + 1)
-
-    const constructStart = timing ? Date.now() : 0
+  loadPlugin(file: { name: string; path: string }, p: any, timing?: LoadTiming) {
+    this.assertExternalMutation(file.name)
+    if (this.retiring.has(file.name)) return Promise.reject(new Error("Extension isolated after failed unload; restart required"))
+    return this.mutationQueue.run(file.name, () => this.loadPluginNow(file, p, timing))
+  }
+  private async loadPluginNow(file: { name: string; path: string }, p: any, timing?: LoadTiming) {
+    if (this.stopping || !p?.prototype) return
+    if ([...(this.initInstances.get(file.name) ?? [])].some(instance => instance.constructor === p && !this.disposeRequested.has(instance))) return
+    const constructStart = Date.now()
     const init = new p()
     if (timing) timing.constructMs += Date.now() - constructStart
+    let scope = this.scopes.get(file.name)
+    if (!scope || scope.signal.aborted) { scope = new ResourceScope(file.name); this.scopes.set(file.name, scope) }
+    init.resources = new ResourceScope(file.name + ':' + (init.name || p.name))
+    scope.defer('instance resources', async () => {
+      const issues = await init.resources.close()
+      if (issues.length) throw new AggregateError(issues.map((i: any) => i.error), 'Instance resources')
+    })
     const instances = this.initInstances.get(file.name) ?? new Set<any>()
     this.initInstances.set(file.name, instances)
     instances.add(init)
     /** 插件目录名，渲染/数据目录定位用 */
+    init.__owner = file.name
     init.__key = String(file.name).split('/')[0]
     util.makeLog('debug', `加载插件 [${file.name}][${init.name}]`, 'Plugin')
-    /** init() 返回 "return" 表示跳过加载 */
-    if (init.init) {
-      const initStart = timing ? Date.now() : 0
-      const result = await init.init()
-      if (timing) timing.initMs = Math.max(timing.initMs, Date.now() - initStart)
-      if (result === 'return') return
+    const initStart = Date.now()
+    const initializing = Promise.resolve().then(() => init.init?.())
+    this.initPending.set(init, initializing)
+    let result: any
+    try { result = await initializing }
+    catch (error) { await this.disposeInstance(init, file.name); throw error }
+    finally { this.initPending.delete(init); if (timing) timing.initMs = Math.max(timing.initMs, Date.now() - initStart) }
+    if (this.stopping || scope.signal.aborted || this.scopes.get(file.name) !== scope || this.disposeRequested.has(init) || result === 'return') {
+      await this.disposeInstance(init, file.name)
+      instances.delete(init)
+      return
     }
+    this.extensionStates.set(file.name, 'ready')
+    this.pluginCount++
+    this.pluginCountMap.set(file.name, (this.pluginCountMap.get(file.name) ?? 0) + 1)
     this.collectTask(init.task, init.name, file.name, init)
     const instance = init
     if (instance.rule)
@@ -738,7 +861,7 @@ class PluginsLoader {
         if (i.event) this.filtEvent(null, i)
       }
 
-    const namespace = instance.namespace || file.name
+    const namespace = `${file.name}::${instance.namespace || file.name}`
     /** 首次加载时分配顺序号；重载复用同一个号，保证同优先级下的先后顺序不变 */
     let order = this.pluginOrder.get(file.name)
     if (order === undefined) {
@@ -805,20 +928,40 @@ class PluginsLoader {
     if (list.length > 5) list.shift()
   }
 
-  async deal(e: JiuLiEvent) {
-    this.pushCount(e, 'receive', e.message)
-    if (!this.checkBlack(e)) return
+  deal(e: MiGaoEvent): Promise<void> {
+    if (this.stopping) return Promise.resolve()
+    const started = Date.now()
+    const task = this.dispatchEvent(e).finally(async () => {
+      if (e.__statId) await (globalThis as any).Bot?.statistics?.process({
+        id:e.__statId, result:e.__dispatchFailed?'failed':e.__handled?'handled':'ignored',
+        reason:e.__statReason,plugin:e.__statPlugin,command:e.__statCommand,master:!!e.isMaster,ms:Date.now()-started
+      })
+    })
+    this.inFlight.add(task)
+    void task.finally(() => this.inFlight.delete(task)).catch(() => {})
+    return task
+  }
+
+  private async dispatchEvent(e: MiGaoEvent) {
+
+    if (!this.checkBlack(e)) { e.__statReason='blacklist';return }
     const groupCfg = cfg.getGroup(e.self_id, e.group_id)
-    if (!this.checkLimit(e, groupCfg)) return
+    const allowed = this.checkLimit(e, groupCfg)
+    if (/MIGAO-VERIFY-/i.test(String(e.raw_message ?? '') + (Array.isArray(e.message) ? e.message.map((x:any)=>x?.text||'').join('') : ''))) e.__privateLog = true
     this.dealEvent(e, groupCfg)
     /** 被「只响应主人」静默跳过：不包 reply、不挂 runtime、不打收发日志 */
-    if (e.__skipDeal) return
-    if (e.only_reply_at) this.setLimit(e, groupCfg)
+    if (e.__skipDeal) { e.__statReason='scope';return }
+    if (allowed && e.only_reply_at) this.setLimit(e, groupCfg)
+    if (e.__statId) {
+      const stats = (globalThis as any).Bot?.statistics
+      const preview = await stats?.admit?.(e.__statId)
+      if (preview && !e.__privateLog && e.__replyLog === '[回复消息]') e.__replyLog = '[回复「' + preview + '」]'
+    }
     this.reply(e)
     /**
      * 注册运行时（e.runtime）。
      *
-     * JiuLi 默认不做云崽那种「分发前 await Runtime.init(e)」：那是每条消息一次用户信息初始化，
+     * MiGao 默认不做云崽那种「分发前 await Runtime.init(e)」：那是每条消息一次用户信息初始化，
      * 而且会让框架主动 import genshin 生态模块（与 miao 互相纠缠、带顶层 await 的模块图，
      * 插件加载异常时框架再 import 会 TDZ / V8 Fatal）。插件需要用户信息时自己调 e.runtime 的接口。
      */
@@ -834,7 +977,7 @@ class PluginsLoader {
     const commandOnly = logger.getLevel() === 'command'
     const logMsg =
       cfg.bot.log_msg !== false &&
-      e.msg !== undefined &&
+      (e.msg !== undefined || e.__mediaLog || e.__replyLog || e.__privateLog || util.hasReply(e)) &&
       (commandOnly ? util.isLogLevelEnabled('command') : util.isLogLevelEnabled('info'))
     const badge = isBadgeLogStyle()
     let msgText: string
@@ -865,6 +1008,22 @@ class PluginsLoader {
     } else {
       msgText = e.msg ? util.truncate(e.msg, msgLength) : util.describeMsg(e.message)
     }
+    if(e.__privateLog) msgText=msgDisplay=e.isGroup ? '[敏感指令]' : '[私聊消息]'
+    else if (e.__mediaLog || e.__replyLog) {
+      const body = String(e.msg || (e.__mediaLog ? '' : e.raw_message) || '').replace(/[\x00-\x1f\x7f]/g, ' ')
+      const clip = (x: string,n: number) => Array.from(x).length <= n ? x : Array.from(x).slice(0,Math.max(0,n-1)).join('')+'…'
+      const limit = msgLength > 0 ? msgLength : 2048
+      const third = Math.max(1,Math.floor(limit/3))
+      const quote = e.__replyLog?.startsWith('[回复「')
+        ? '[回复「' + clip(e.__replyLog.slice(4,-2),third) + '」]'
+        : e.__replyLog
+      const media = e.__mediaLog && clip(e.__mediaLog, body || quote ? third : limit)
+      const room = Math.max(1,limit-(quote?.length||0)-(media?.length||0)-2)
+      msgText = clip([quote, clip(body,room), media].filter(Boolean).join(' '),limit)
+      msgDisplay = msgText
+    } else if (!badge && util.hasReply(e) && e.msg) {
+      msgText = '[回复消息] ' + msgText
+    }
     let receiveLogged = false
     const logReceive = () => {
       if (!logMsg || receiveLogged) return
@@ -886,17 +1045,18 @@ class PluginsLoader {
       matched: '',
     }
     this.pushRecent(this.recent.receive, recentItem)
+    if (!allowed) { e.__statReason='limit'; return }
 
     const priority: PluginEntry[] = []
     for (const i of this.candidates(e)) {
-      if (this.checkDisable({ plugin: i.plugin, e }, groupCfg) && this.filtEvent(e, i.plugin)) priority.push(i)
+      if (!this.retiring.has(i.key) && this.checkDisable({ plugin: i.plugin, e }, groupCfg) && this.filtEvent(e, i.plugin)) priority.push(i)
     }
 
     /** 单实例分发时的实例缓存 */
     const onceInstance = cfg.getPerf().once_instance !== false
     const instanceCache = new Map<PluginEntry, any>()
     const createInstance = (entry: PluginEntry) =>
-      Object.assign(new entry.class(e), { e, __key: String(entry.key).split('/')[0] })
+      Object.assign(new entry.class(e), { e, __key: String(entry.key).split('/')[0], __owner: entry.key, resources: entry.plugin.resources })
     const getInstance = (entry: PluginEntry) => {
       if (!onceInstance) return createInstance(entry)
       let instance = instanceCache.get(entry)
@@ -908,10 +1068,12 @@ class PluginsLoader {
     }
 
     for (const i of priority) {
+      if (this.retiring.has(i.key) || !this.priority.includes(i)) continue
       if (!i.plugin.getContext) continue
       /** 探针对象，仅为取 conKey（插件名 + 事件），避免为每个插件实例化 */
       const probe = Object.create(i.class.prototype)
       probe.name = i.plugin.name
+      probe.__owner = i.key
       probe.e = e
       let context: Record<string, any>
       try {
@@ -945,16 +1107,18 @@ class PluginsLoader {
         }
         handled++
         util.makeLog('debug', `上下文命中 ${i.name} <${i.key}> · ${fnc}`, 'Plugin')
-        ret ||= await handler.call(instance, context[fnc])
+        ret ||= await this.runOwned(i.key, () => handler.call(instance, context[fnc]))
       }
       /** 一条上下文都没跑起来 = 这份上下文是残留，不占这条消息，交给后面的插件 */
       if (!handled) continue
       if (ret === 'continue') continue
+      e.__handled = true
       return
     }
 
     if (!e.only_reply_at) return
 
+    if (cfg.getCompat().game_aliases === true) {
     Object.defineProperty(e, 'isSr', {
       get: () => e.game === 'sr',
       set: (v: boolean) => (e.game = v ? 'sr' : 'gs'),
@@ -973,13 +1137,16 @@ class PluginsLoader {
       e.msg = String(e.msg).replace(this.zzzReg, '#绝区零')
     }
 
+    }
+
     /** 原生插件钩子：分发前，任一 beforeMessage 返回 false 即拦截本次分发 */
     if (!(await this.runHooks(e, priority, 'beforeMessage'))) return
     try {
       for (const i of priority)
-        if (i.plugin.accept) {
-          const res = await getInstance(i).accept(e)
+        if (!this.retiring.has(i.key) && this.priority.includes(i) && i.plugin.accept) {
+          const res = await this.runOwned(i.key, () => getInstance(i).accept(e))
           if (res === 'return') {
+            e.__handled = true
             util.makeLog('info', `${i.name} <${i.key}> · accept 终止分发`, 'Plugin')
             return
           }
@@ -994,6 +1161,7 @@ class PluginsLoader {
       /** 记录"命中指令规则但无插件响应"的情况，用于最后给出提示 */
       const commandMatched: string[] = []
       for (const i of priority) {
+      if (this.retiring.has(i.key) || !this.priority.includes(i)) continue
         if (!i.plugin.rule) continue
         for (const v of i.plugin.rule) {
           if (v.event && !this.filtEvent(e, v)) continue
@@ -1004,7 +1172,7 @@ class PluginsLoader {
            */
           /**
            * 规则源码可能极长（meme 类插件把几百条词条塞进一个正则，几十 KB），
-           * 原样打进日志会刷屏、并让日志文件暴涨 —— 上限见 bot.yaml 的 log_rule_length（0 = 不截断）。
+           * 原样打进日志会刷屏、并让日志文件暴涨 —— 上限见 logger.yaml 的 log_rule_length（0 = 不截断）。
            */
           const regMax = Number(cfg.bot.log_rule_length ?? 80)
           const regStr = regMax > 0 ? util.truncate(String(v.reg), regMax) : String(v.reg)
@@ -1036,7 +1204,7 @@ class PluginsLoader {
               'Plugin',
             )
 
-          if (!this.filtPermission(e, v))
+          if (!(await this.filtPermission(e, v)))
             util.makeLog('info', `${i.name} · 权限不足（需要 ${v.permission}）`, 'Plugin')
           else
             try {
@@ -1049,7 +1217,9 @@ class PluginsLoader {
                * 无条件传会把 `fnc(e, isYesterday = false)` 这类插件的布尔开关顶成真值。
                */
               const args: any[] = fn?.length >= 2 ? [e, (v.reg as RegExp).exec(String(e.msg)) || undefined] : [e]
-              const res = fn && (await fn(...args))
+              e.__statPlugin=i.name
+              e.__statCommand=typeof v.fnc==='string'?v.fnc:'rule'
+              const res = fn && (await this.runOwned(i.key, () => fn(...args)))
               const cost = Date.now() - startTime
               const slowThreshold = metrics.record(i, cost, util.describeScene(e))
 
@@ -1063,6 +1233,7 @@ class PluginsLoader {
                 )
                 continue
               }
+              e.__handled = true
               if (badge) {
                 if (slowThreshold)
                   util.makeLog(
@@ -1093,6 +1264,7 @@ class PluginsLoader {
                 ),
                 'Plugin',
               )
+              e.__dispatchFailed = true
               util.makeLog('debug', [`${i.name} 出错堆栈`, err], 'Plugin')
             }
           return
@@ -1100,12 +1272,12 @@ class PluginsLoader {
       }
 
       if (util.isLogLevelEnabled('debug'))
-        util.makeLog('debug', `未命中插件 · ${scene} · ${util.truncate(e.msg || util.describeMsg(e.message))}`, 'Msg')
+        util.makeLog('debug', `未命中插件 · ${scene}`, 'Msg')
 
       /**
        * 命中指令型规则却无插件响应时提示一次，避免静默无响应被误认为框架故障。
        *
-       * **只对指令前缀开头的消息提示**（默认 `#`，见 bot.yaml → no_handler_tip_prefix）：
+       * **只对指令前缀开头的消息提示**（默认 `#`，见 core.yaml → no_handler_tip_prefix）：
        * 普通聊天经常被插件的宽泛规则（`^.+$` 之类）匹配到，插件本来就不该回话，
        * 提示它只会变成"聊一句机器人就回一句没响应"，比不提示更烦人。
        */
@@ -1131,9 +1303,9 @@ class PluginsLoader {
               ? `这条指令没有被执行（参数或触发条件不符）· 可发 #插件列表 查看可用指令`
               : `这条指令没有响应 · 如果它是主人专属指令，请先发 #设置主人 绑定主人账号；也可能是参数不符`)
           delete e.__pluginHint
-          util.makeLog('info', `提示无响应 · ${util.truncate(e.msg, 20)} · 命中 ${commandMatched.join('/')}`, 'Msg')
+          util.makeLog('info', `提示无响应 · ${util.truncate(msgText, 20)} · 命中 ${commandMatched.join('/')}`, 'Msg')
           /** 提示由框架发出，避免日志错误归属到最后一个匹配到的插件 */
-          e.logPlugin = 'JiuLi'
+          e.logPlugin = 'MiGao'
           await e.reply?.(tip)
         }
       }
@@ -1151,12 +1323,13 @@ class PluginsLoader {
    * 执行原生插件钩子（beforeMessage / afterMessage）
    * 类形态定义同名方法即可；DSL 形态的 beforeMessage(fn) / afterMessage(fn) 会绑定为同名方法
    */
-  private async runHooks(e: JiuLiEvent, entries: PluginEntry[], name: 'beforeMessage' | 'afterMessage') {
+  private async runHooks(e: MiGaoEvent, entries: PluginEntry[], name: 'beforeMessage' | 'afterMessage') {
     for (const entry of entries) {
+      if (this.retiring.has(entry.key) || !this.priority.includes(entry)) continue
       const fn = entry.plugin?.[name]
       if (typeof fn !== 'function') continue
       try {
-        const ret = await fn.call(Object.assign(Object.create(entry.class.prototype), entry.plugin), e)
+        const ret = await this.runOwned(entry.key, () => fn.call(Object.assign(Object.create(entry.class.prototype), entry.plugin), e))
         if (name === 'beforeMessage' && ret === false) {
           util.makeLog('debug', `${entry.name} <${entry.key}> · beforeMessage 拦截`, 'Plugin')
           return false
@@ -1182,7 +1355,7 @@ class PluginsLoader {
    *
    * `no_handler_tip` 只在这种消息上提示：普通聊天会被插件的宽泛规则匹配到，
    * 插件本来就不回话，再补一句"没有响应"反而像机器人坏了。前缀可在
-   * `bot.yaml → no_handler_tip_prefix` 里改（逗号分隔多个，写 `*` 表示不限制前缀）。
+   * `core.yaml → no_handler_tip_prefix` 里改（逗号分隔多个，写 `*` 表示不限制前缀）。
    */
   private looksLikeCommand(msg: unknown): boolean {
     const raw = String(msg ?? '')
@@ -1197,7 +1370,7 @@ class PluginsLoader {
   }
 
   /** 事件表达式与实际事件逐段比对，支持 * 通配 */
-  filtEvent(e: JiuLiEvent | null, v: any) {
+  filtEvent(e: MiGaoEvent | null, v: any) {
     if (!v.event) return false
     let cache = this.eventCache.get(v)
     if (!cache || cache.source !== v.event) {
@@ -1213,21 +1386,23 @@ class PluginsLoader {
   }
 
   /** 权限检查；master/owner/admin 校验失败时直接回复用户 */
-  filtPermission(e: JiuLiEvent, v: any) {
-    if (!v.permission || e.isMaster) return true
+  async filtPermission(e: MiGaoEvent, v: any) {
+    if (v.permission === undefined || v.permission === 'all' || e.isMaster) return true
+    if (!['master', 'owner', 'admin'].includes(v.permission)) return false
 
     if (v.permission === 'master') {
-      e.reply?.('没有权限哦，只有主人才可以使用！')
+      await e.reply?.('没有权限哦，只有主人才可以使用！')
       return false
     }
 
+    if (!e.isGroup && ['owner', 'admin'].includes(v.permission)) return false
     if (e.isGroup) {
       if (v.permission === 'owner' && !e.member?.is_owner) {
-        e.reply?.('没有权限哦，只有群主才可以使用！')
+        await e.reply?.('没有权限哦，只有群主才可以使用！')
         return false
       }
       if (v.permission === 'admin' && !e.member?.is_owner && !e.member?.is_admin) {
-        e.reply?.('没有权限哦，只有群管理员才可以使用！')
+        await e.reply?.('没有权限哦，只有群管理员才可以使用！')
         return false
       }
     }
@@ -1244,7 +1419,7 @@ class PluginsLoader {
   }
 
   /** 解析消息，补齐 e.msg / e.img / e.isGroup / e.isMaster 等派生字段 */
-  dealEvent(e: JiuLiEvent, groupCfg?: any) {
+  dealEvent(e: MiGaoEvent, groupCfg?: any) {
     groupCfg ||= cfg.getGroup(e.self_id, e.group_id)
     if (e.message)
       for (const i of e.message) {
@@ -1257,11 +1432,12 @@ class PluginsLoader {
             else e.img = [i.url as string]
             break
           case 'at':
-            if (i.qq == e.self_id) e.atBot = true
+            if (String(i.qq) === String(e.account?.id ?? e.self_id)) e.atBot = true
             else e.at = i.qq as any
             break
           case 'reply':
             e.reply_id = i.id as any
+            if (typeof e.getReply === 'function') break
             if (e.group?.getMsg) e.getReply = () => e.group.getMsg(e.reply_id)
             else if (e.friend?.getMsg) e.getReply = () => e.friend.getMsg(e.reply_id)
             break
@@ -1277,21 +1453,23 @@ class PluginsLoader {
 
     e.logText = ''
     if (e.sender) e.sender.card ||= e.sender.nickname
+    const logUserId = util.shortId(e.user_id, e.self_id)
+    const logGroupId = util.shortId(e.group_id, e.self_id)
     if (e.message_type === 'private' || e.notice_type === 'friend') {
       e.isPrivate = true
-      e.logText = `[${e.sender?.nickname ? `${e.sender.nickname}(${e.user_id})` : e.user_id}]`
+      e.logText = `[${e.sender?.nickname ? `${e.sender.nickname}(${logUserId})` : logUserId}]`
 
       if (!e.recall && e.message_id && e.friend?.recallMsg) e.recall = e.friend.recallMsg.bind(e.friend, e.message_id)
     } else if (e.message_type === 'group' || e.notice_type === 'group') {
       e.isGroup = true
-      e.logText = `[${e.group_name ? `${e.group_name}(${e.group_id})` : e.group_id}, ${
-        e.sender?.card ? `${e.sender.card}(${e.user_id})` : e.user_id
+      e.logText = `[${e.group_name ? `${e.group_name}(${logGroupId})` : logGroupId}, ${
+        e.sender?.card ? `${e.sender.card}(${logUserId})` : logUserId
       }]`
 
       if (!e.recall && e.message_id && e.group?.recallMsg) e.recall = e.group.recallMsg.bind(e.group, e.message_id)
     }
 
-    e.logText = `${logger.cyan(e.logText)}${logger.red(`[${truncate(String(e.msg || e.raw_message || util.String(e)), 100)}]`)}`
+    e.logText = `${logger.cyan(e.logText)}${logger.red(`[${e.__privateLog?'[私聊消息]':util.truncate(String(e.msg || e.raw_message || util.String(e)),Number(cfg.bot.log_msg_length ?? 60))}]`)}`
 
     /**
      * 主人判定只信「事件自报的身份」，所以 stdin 这个默认主人必须额外验来源：
@@ -1337,7 +1515,7 @@ class PluginsLoader {
    *
    * 必须在派生字段齐了之后调用（e.isMaster 是 dealEvent 里算的），否则会把主人一起拦掉。
    */
-  checkMasterOnly(e: JiuLiEvent, groupCfg?: any) {
+  checkMasterOnly(e: MiGaoEvent, groupCfg?: any) {
     groupCfg ||= cfg.getGroup(e.self_id, e.group_id)
     if (groupCfg.onlyReplyMaster !== 1) return true
     if (e.isMaster) return true
@@ -1346,7 +1524,7 @@ class PluginsLoader {
   }
 
   /** 包装 e.reply：拼装 at/引用、记录发送日志，并在失败时捕获异常 */
-  reply(e: JiuLiEvent) {
+  reply(e: MiGaoEvent) {
     if (!e.reply?.bind) return
     const reply = e.reply.bind(e)
 
@@ -1359,6 +1537,7 @@ class PluginsLoader {
         return false
       }
 
+      if (Array.isArray(msg)) msg = msg.map(p => p && typeof p === 'object' ? { ...p } : p)
       let { recallMsg = 0, at = '' } = data
       const segment = ensureGlobalSegment()
 
@@ -1391,23 +1570,23 @@ class PluginsLoader {
       else if (failed) util.makeLog('error', ['发送消息错误', msg, res?.error?.[0] ?? res], e.self_id)
 
       const badge = isBadgeLogStyle()
+      const sceneGroupId = util.shortId(e.group_id, e.self_id)
+      const sceneUserId = util.shortId(e.user_id, e.self_id)
       /** 日志用带色目标，最近消息记录用无色的 targetPlain */
-      const targetPlain = badge
-        ? e.isGroup || e.group_id
-          ? `群 ${e.group_name || ''}(${util.shortId(e.group_id)})`
-          : `私 ${util.shortId(e.user_id)}`
-        : e.isGroup || e.group_id
-          ? `群 ${e.group_name || ''}(${e.group_id})`
-          : `好友 ${e.user_id}`
+      const targetPlain = e.isGroup || e.group_id
+        ? `群 ${e.group_name || ''}(${sceneGroupId})`
+        : badge
+          ? `私 ${sceneUserId}`
+          : `好友 ${sceneUserId}`
       const who = e.sender?.card || e.sender?.nickname || ''
       const target = !badge
         ? e.isGroup || e.group_id
-          ? `群 ${logger.cyan(e.group_name || '')}(${logger.cyan(e.group_id)})`
-          : `好友 ${logger.magenta(e.user_id)}`
+          ? `群 ${logger.cyan(e.group_name || '')}(${logger.cyan(sceneGroupId)})`
+          : `好友 ${logger.magenta(sceneUserId)}`
         : e.isGroup || e.group_id
-          ? `${logger.gray('群')}${e.group_name ? ` ${logger.cyan(e.group_name)}` : ''}${logger.gray(`(${util.shortId(e.group_id)})`)}`
-          : `${logger.gray('私')}${who ? ` ${logger.magentaBright(who)}` : ''}${logger.gray(`(${util.shortId(e.user_id)})`)}`
-      const content = badge ? util.describeMsg(msg, e) : util.describeMsg(msg)
+          ? `${logger.gray('群')}${e.group_name ? ` ${logger.cyan(e.group_name)}` : ''}${logger.gray(`(${sceneGroupId})`)}`
+          : `${logger.gray('私')}${who ? ` ${logger.magentaBright(who)}` : ''}${logger.gray(`(${sceneUserId})`)}`
+      const content = e.__privateLog ? '[私聊消息]' : badge ? util.describeMsg(msg, e) : util.describeMsg(msg)
       const byPlugin = badge
         ? e.logPlugin
           ? ` ${logger.gray('·')} ${logger.greenBright.bold(e.logPlugin)}`
@@ -1437,70 +1616,53 @@ class PluginsLoader {
 
       if (recallMsg > 0 && res?.message_id) {
         if (e.group?.recallMsg)
-          setTimeout(() => {
+          this.later(() => {
             e.group.recallMsg(res.message_id)
             if (e.message_id) e.group.recallMsg(e.message_id)
           }, recallMsg * 1000)
         else if (e.friend?.recallMsg)
-          setTimeout(() => {
+          this.later(() => {
             e.friend.recallMsg(res.message_id)
             if (e.message_id) e.friend.recallMsg(e.message_id)
           }, recallMsg * 1000)
       }
 
-      this.pushCount(e, 'send', msg)
+      // Standalone legacy hosts only. In MiGao the adapter owns delivery recording.
+      if (!(globalThis as any).Bot?.statistics && Array.isArray(res?.results))
+        for (const item of res.results) if (item?.status === 'sent') await this.pushCount(e,'send',msg)
       return res
     }
   }
 
   /* ==================== 计数（批量写回） ==================== */
 
-  private pushCount(e: JiuLiEvent, type: string, msg?: any) {
+  private pushCount(e: MiGaoEvent, type: string, msg?: any) {
+    if ((globalThis as any).Bot?.statistics) return
     const buf = this.countBuffer
     const add = (key: string, value = 1) => buf.set(key, (buf.get(key) || 0) + value)
 
-    const items: Array<[string, number]> = [[`${type}:msg`, 1]]
-    if (cfg.bot.msg_type_count)
-      for (const i of Array.isArray(msg) ? msg : [msg]) items.push([`${type}:${i?.type || 'text'}`, 1])
-
-    const now = moment()
-    const stamps = [now.format('YYYY:MM:DD'), now.format('YYYY:MM'), now.format('YYYY'), 'total']
-    for (const [kind, value] of items)
-      for (const stamp of stamps) {
-        add(`Yz:count:${kind}:total:${stamp}`, value)
-        if (e.self_id) add(`Yz:count:${kind}:bot:${e.self_id}:${stamp}`, value)
-        if (e.user_id) add(`Yz:count:${kind}:user:${e.user_id}:${stamp}`, value)
-        if (e.group_id) add(`Yz:count:${kind}:group:${e.group_id}:${stamp}`, value)
-      }
+    for (const [key, value] of countDeltas(e, type, msg, cfg.bot.msg_type_count)) add(key, value)
 
     const flushMs = Number(cfg.getPerf().count_flush_ms ?? 1000)
     if (!flushMs) return this.flushCount()
     if (!this.countTimer) {
       this.countTimer = setTimeout(() => {
         this.countTimer = undefined
-        this.flushCount().catch(() => {})
+        this.flushCount().catch(error => util.makeLog('error', ['计数待确认批次保留', error], 'Count'))
       }, flushMs)
       this.countTimer.unref?.()
     }
   }
 
+  private countStore = new CountStore()
+  async countStatus() { return { bufferedKeys: this.countBuffer.size, pendingBatches: await this.countStore.pending() } }
   async flushCount() {
-    if (!this.countBuffer.size) return
-    const redis = (globalThis as any).redis
-    if (!redis) return
-    const buffer = this.countBuffer
-    this.countBuffer = new Map()
-    try {
-      const multi = redis.multi()
-      for (const [key, value] of buffer) multi.incrBy(key, value)
-      await multi.exec()
-    } catch (err) {
-      util.makeLog('error', ['写入消息计数错误', err], 'Count')
-    }
+    if ((globalThis as any).Bot?.statistics) return
+    return this.countStore.flush(this.countBuffer, (globalThis as any).redis)
   }
 
-  async saveCount(e: JiuLiEvent, type: string) {
-    this.pushCount(e, type)
+  async saveCount(e: MiGaoEvent, type: string) {
+    await this.pushCount(e, type)
     return true
   }
 
@@ -1514,6 +1676,7 @@ class PluginsLoader {
     }
     for (const i of Array.isArray(task) ? task : [task])
       if (i?.cron && i?.fnc) {
+        i.__owner = key
         i.name ??= name
         /** 方法按名字声明时（task: [{ fnc: 'daily' }]）要挂上插件实例，startTask 才取得到方法 */
         if (self && !i.self) i.self = self
@@ -1522,7 +1685,16 @@ class PluginsLoader {
       }
   }
 
-  async startTask(name: string, i: any) {
+  startTask(name: string, i: any): Promise<void> {
+    if (this.stopping) return Promise.resolve()
+    if (this.retiring.has(i.__owner)) return Promise.resolve()
+    const task = this.runOwned(i.__owner, () => this.runTask(name, i)) as Promise<void>
+    this.inFlight.add(task)
+    void task.finally(() => this.inFlight.delete(task)).catch(() => {})
+    return task
+  }
+
+  private async runTask(name: string, i: any) {
     const badge = isBadgeLogStyle()
     const taskLabel = badge ? `${logger.cyanBright(i.name)} ${logger.gray(`(${i.cron})`)}` : ''
     /** skip：上次还没跑完就跳过这一轮，避免长任务堆积 */
@@ -1536,7 +1708,7 @@ class PluginsLoader {
       const start_time = Date.now()
       if (badge) util.makeLog(i.log === false ? 'debug' : 'mark', `${logger.yellowBright(' 开始 ')} ${taskLabel}`, 'Task')
       else util.makeLog(i.log === false ? 'debug' : 'mark', `${name}${logger.yellow('[开始处理]')}`, false)
-      const fn = typeof i.fnc === 'function' ? i.fnc.bind(i.self ?? i) : i.self?.[i.fnc] ?? i.fnc
+      const fn = typeof i.fnc === 'function' ? i.fnc.bind(i.self ?? i) : i.self?.[i.fnc]?.bind(i.self) ?? i.fnc
       if (typeof fn !== 'function') throw new Error(`找不到定时任务执行方法 ${String(i.fnc)}`)
       await fn()
       if (badge)
@@ -1556,15 +1728,17 @@ class PluginsLoader {
   }
 
   createTask() {
+    if (this.stopping) return
     const created = new Set()
     for (const i of this.task) {
-      if (i.job?.cancel) i.job.cancel()
+      if (i.job) continue
       const name = `${logger.blue(`[${i.name}(${i.cron})]`)}`
-      if (created.has(name)) {
+      const identity = JSON.stringify([i.__owner, i.name, i.cron, this.task.indexOf(i)])
+      if (created.has(identity)) {
         util.makeLog('warn', `重复定时任务 ${name} 已跳过`, 'Task')
         continue
       }
-      created.add(name)
+      created.add(identity)
       util.makeLog('debug', `加载定时任务 ${name}`, 'Task')
       i.job = schedule.scheduleJob(String(i.cron).split(/\s+/).slice(0, 6).join(' '), this.startTask.bind(this, name, i))
     }
@@ -1598,7 +1772,7 @@ class PluginsLoader {
    * 窗口取 60 秒是为了给恢复延迟一个上界：解禁通知可能也错过了，
    * 到期自动放行，最坏情况就是解禁后多安静一分钟。
    */
-  private markMuted(e: JiuLiEvent, seconds = 60) {
+  private markMuted(e: MiGaoEvent, seconds = 60) {
     if (!e.group_id) return
     const key = `${e.self_id}:${e.group_id}`
     const first = !this.isMuted(e)
@@ -1628,7 +1802,7 @@ class PluginsLoader {
    *
    * 只认时间、不认"解禁通知"：那类 notice 在进程不在时会丢，收到了也不代表没漏过。
    */
-  private isMuted(e: JiuLiEvent): boolean {
+  private isMuted(e: MiGaoEvent): boolean {
     if (!e.group_id) return false
     const key = `${e.self_id}:${e.group_id}`
     const until = this.muted.get(key)
@@ -1638,7 +1812,8 @@ class PluginsLoader {
     return false
   }
 
-  checkLimit(e: JiuLiEvent, config?: any) {
+  checkLimit(e: MiGaoEvent, config?: any) {
+    if (e.post_type && e.post_type !== 'message') return true
     if (e.group && (e.group.mute_left > 0 || (e.group.all_muted && !e.group.is_admin && !e.group.is_owner)))
       return false
     /**
@@ -1653,35 +1828,36 @@ class PluginsLoader {
 
     config ||= cfg.getGroup(e.self_id, e.group_id)
 
-    if (config.groupCD && this.groupCD[e.group_id as any]) return false
-    if (config.singleCD && this.singleCD[`${e.group_id}.${e.user_id}`]) return false
+    if (config.groupCD && this.groupCD[conversationKey(e)]) return false
+    if (config.singleCD && this.singleCD[JSON.stringify([conversationKey(e), e.user_id])]) return false
 
     /** 同一用户同一消息 1s 内只处理一次 */
-    const msgId = `${e.self_id}:${e.user_id}:${e.raw_message}`
+    if (e.account) return true // RuntimeContext owns native event deduplication.
+    const msgId = JSON.stringify([conversationKey(e), e.user_id, e.message_id ?? e.raw_message])
     if (this.msgThrottle[msgId]) return false
 
     this.msgThrottle[msgId] = true
-    setTimeout(() => delete this.msgThrottle[msgId], 1000).unref?.()
+    this.later(() => delete this.msgThrottle[msgId], 1000)?.unref?.()
 
     return true
   }
 
-  setLimit(e: JiuLiEvent, config?: any) {
+  setLimit(e: MiGaoEvent, config?: any) {
     if (e.isPrivate) return
     config ||= cfg.getGroup(e.self_id, e.group_id)
 
     if (config.groupCD) {
-      this.groupCD[e.group_id as any] = true
-      setTimeout(() => delete this.groupCD[e.group_id as any], config.groupCD).unref?.()
+      this.groupCD[conversationKey(e)] = true
+      this.later(() => delete this.groupCD[conversationKey(e)], config.groupCD)?.unref?.()
     }
     if (config.singleCD) {
-      const key = `${e.group_id}.${e.user_id}`
+      const key = JSON.stringify([conversationKey(e), e.user_id])
       this.singleCD[key] = true
-      setTimeout(() => delete this.singleCD[key], config.singleCD).unref?.()
+      this.later(() => delete this.singleCD[key], config.singleCD)?.unref?.()
     }
   }
 
-  onlyReplyAt(e: JiuLiEvent, groupCfg?: any) {
+  onlyReplyAt(e: MiGaoEvent, groupCfg?: any) {
     if (!e.message || e.isPrivate) return true
 
     groupCfg ||= cfg.getGroup(e.self_id, e.group_id)
@@ -1699,10 +1875,10 @@ class PluginsLoader {
   }
 
   /** 命中 other 中的黑名单即拦截；白名单存在时未命中即拦截 */
-  checkBlack(e: JiuLiEvent) {
+  checkBlack(e: MiGaoEvent) {
     const other = cfg.getOther()
 
-    if (other.blackUser?.length && other.blackUser.includes(Number(e.user_id) || String(e.user_id))) return false
+    if (other.blackUser?.length && other.blackUser.some((id: any) => String(id) === String(e.user_id))) return false
     if (other.whiteUser?.length) {
       // 本地控制台无需加入用户白名单，不能仅凭字符串 ID 放行。
       const localStdin = e.self_id === 'stdin' && e.user_id === 'stdin' && (e as any)[STDIN_EVENT] === true
@@ -1710,7 +1886,7 @@ class PluginsLoader {
     }
 
     if (e.group_id) {
-      if (other.blackGroup?.length && other.blackGroup.includes(Number(e.group_id) || String(e.group_id))) return false
+      if (other.blackGroup?.length && other.blackGroup.some((id: any) => String(id) === String(e.group_id))) return false
       if (other.whiteGroup?.length && !other.whiteGroup.includes(Number(e.group_id) || String(e.group_id))) return false
     }
 
@@ -1718,7 +1894,7 @@ class PluginsLoader {
   }
 
   /** groupCfg 的 disable 列表命中即禁用；enable 列表存在时不在其中即禁用 */
-  checkDisable(p: { plugin: any; e: JiuLiEvent }, groupCfg?: any) {
+  checkDisable(p: { plugin: any; e: MiGaoEvent }, groupCfg?: any) {
     groupCfg ||= cfg.getGroup(p.e.self_id, p.e.group_id)
     if (groupCfg.disable?.length && groupCfg.disable.includes(p.plugin.name)) return false
     if (groupCfg.enable?.length && !groupCfg.enable.includes(p.plugin.name)) return false
@@ -1727,18 +1903,45 @@ class PluginsLoader {
 
   /* ==================== 卸载/热重载 ==================== */
 
-  async unloadPlugin(key: string, closeWatcher = false) {
+  unloadPlugin(key: string, closeWatcher = false) {
+    this.assertExternalMutation(key)
+    return this.mutationQueue.run(key, async () => {
+      this.retiring.add(key)
+      const errors: unknown[] = []
+      try { await within(() => Promise.allSettled([...(this.ownerWork.get(key) ?? [])]), 2000, 'extension owner drain') }
+      catch (error) { errors.push(error) }
+      try { await this.unloadPluginNow(key, closeWatcher) } catch (error) { errors.push(error) }
+      if (errors.length) {
+        this.extensionStates.set(key, 'failed')
+        throw new AggregateError(errors, 'Extension unload failed; owner remains isolated')
+      }
+      this.retiring.delete(key)
+    })
+  }
+  private async unloadPluginNow(key: string, closeWatcher = false) {
+    const errors: unknown[] = []
+    this.extensionStates.set(key, 'unloading')
     /** 插件的清理回调（定时器、连接等） */
     const instances = this.initInstances.get(key)
     this.initInstances.delete(key)
     for (const instance of instances ?? []) {
       try {
-        if (typeof instance.onUnload === 'function') await instance.onUnload()
+        await this.disposeInstance(instance, key)
       } catch (err) {
-        util.makeLog('error', util.describeError(err, `onUnload 出错 ${logger.green.bold(key)}`, '清理资源的代码有问题；热重载仍会继续'), 'Plugin')
+        errors.push(err)
+        util.makeLog('error', util.describeError(err, `onUnload 出错 ${logger.green.bold(key)}`, '清理资源失败；扩展保持隔离，请检查错误后重启'), 'Plugin')
         util.makeLog('debug', [`${key} onUnload 堆栈`, err], 'Plugin')
       }
     }
+
+    const scope = this.scopes.get(key)
+    this.scopes.delete(key)
+    if (scope) {
+      const issues = await scope.close()
+      errors.push(...issues.map(i => i.error))
+    }
+    const { clearContexts } = await import('./plugin.js')
+    clearContexts(key)
 
     /** 清理插件注册的 express 路由与 WS 路径（热重载不重复注册） */
     ;(globalThis as any).Bot?.cleanupPluginResources?.(key)
@@ -1749,7 +1952,7 @@ class PluginsLoader {
 
     const tasks = this.taskMap.get(key)
     if (tasks) {
-      for (const i of tasks) i.job?.cancel?.()
+      for (const i of tasks) { try { i.job?.cancel?.() } catch (error) { errors.push(error) } }
       this.task = this.task.filter(i => !tasks.has(i))
       this.taskMap.delete(key)
     }
@@ -1761,6 +1964,7 @@ class PluginsLoader {
     delete this.load_time[key]
     this.buildEventIndex()
     metrics.remove(key)
+    this.extensionStates.set(key, 'unloaded')
 
     if (closeWatcher) {
       const watcherKey = key.replace('/', '.')
@@ -1768,13 +1972,20 @@ class PluginsLoader {
       if (watcher) {
         ;(watcher as any).changeHandler?.cancel?.()
         ;(watcher as any).unlinkHandler?.cancel?.()
-        await Promise.resolve(watcher.close?.()).catch(() => {})
+        await Promise.resolve(watcher.close?.()).catch(error => { errors.push(error) })
         delete this.watcher[watcherKey]
       }
     }
+    if (errors.length) throw new AggregateError(errors, 'Extension resource cleanup failed')
   }
 
-  async changePlugin(key: string) {
+  changePlugin(key: string): Promise<any> {
+    if (!this.entryEnabled(key)) return Promise.resolve(false)
+    this.assertExternalMutation(key)
+    return this.mutationQueue.run(key, () => this.changePluginNow(key))
+  }
+  private async changePluginNow(key: string) {
+    if (this.stopping) return
     const oldClasses = [...(this.initInstances.get(key) ?? [])].map(instance => instance.constructor)
     const oldLoadTime = this.load_time[key]
     try {
@@ -1792,7 +2003,7 @@ class PluginsLoader {
       try {
         success = await this.importPlugin({
           name: key,
-          path: `../../${this.dir}/${target}?jiuli_entry=${generation}`,
+          path: `../../${this.dir}/${target}?migao_entry=${generation}`,
         })
       } catch (err) {
         failReload(err)
@@ -1822,7 +2033,7 @@ class PluginsLoader {
       this.sortPriority()
       this.buildEventIndex()
       this.createTask()
-      if (!success) this.recoverReload(key)
+      if (!success) { this.extensionStates.set(key, this.isLoaded(key) ? 'restored' : 'failed'); this.recoverReload(key) }
       return success
     } catch (err) {
       util.makeLog('error', this.describeLoadError(err, { name: key }).text, 'Plugin')
@@ -1850,7 +2061,7 @@ class PluginsLoader {
         'error',
         `${key} 重载后模块初始化失败，两分钟内已自动重启过一次，本次不再重启。\n` +
           '        多为插件「循环 import + 顶层副作用」写法所致（热重载会改变求值顺序）；' +
-          '请在插件里把顶层副作用挪进函数，或改完直接重启（config/config/bot.yaml → reload_restart_on_error 可关掉自动重启）',
+          '请在插件里把顶层副作用挪进函数，或改完直接重启（config/plugins.yaml → reload_restart_on_error 可关掉自动重启）',
         'Plugin',
       )
       return
@@ -1860,7 +2071,7 @@ class PluginsLoader {
       `${key} 重载后模块初始化失败（循环依赖 / 顶层副作用在新求值顺序下撞了 TDZ），2 秒后自动重启恢复；本次不重启的话该插件会处于半残状态`,
       'Restart',
     )
-    setTimeout(() => {
+    this.later(() => {
       const bot = (globalThis as any).Bot
       if (typeof bot?.restart === 'function') {
         /** 走 #重启 同一条路径：先落盘计数与 redis，再由守护进程/pm2 拉起 */
@@ -1927,11 +2138,16 @@ class PluginsLoader {
 
   /** 按 key 加载；已加载则重载 */
   async reloadKey(key: string) {
+    if (this.stopping) return false
+    if (!this.entryEnabled(key)) return false
     if (this.isLoaded(key)) return this.changePlugin(key)
     return this.loadKey(key)
   }
 
-  private async loadKey(key: string) {
+  private loadKey(key: string): Promise<any> {
+    return this.mutationQueue.run(key, () => this.loadKeyNow(key))
+  }
+  private async loadKeyNow(key: string) {
     /** 新增/补漏加载只换自己的代数：与磁盘上已改过的文件保持一致 */
     const generation = bumpModuleGeneration(key)
     const target = key.endsWith('.js') ? key : `${key}/index.js`
@@ -1939,7 +2155,7 @@ class PluginsLoader {
     beginReload()
     let success: boolean
     try {
-      success = await this.importPlugin({ name: key, path: `../../${this.dir}/${target}?jiuli_entry=${generation}` })
+      success = await this.importPlugin({ name: key, path: `../../${this.dir}/${target}?migao_entry=${generation}` })
     } catch (err) {
       failReload(err)
       util.makeLog('error', this.describeLoadError(err, { name: key }).text, 'Plugin')
@@ -1972,7 +2188,7 @@ class PluginsLoader {
    * - `unlink` 不判定（文件已经没了，读不到内容；删除本来就少见，保守处理）。
    */
   private isPluginModule(content: string): boolean {
-    return /extends\s+(plugin|JiuLiPlugin|BasePlugin|JiuLiBase)\b|definePlugin\s*\(|module\.exports|export\s+default\s+class|export\s+(const|let|var)\s+(rule|apps|task|accept|handler|hooks|socket)\b|export\s*\{[^}]*\b(rule|apps|task|accept|handler)\b|\b(fnc|reg|priority|permission)\s*:/.test(
+    return /extends\s+(plugin|MiGaoPlugin|JiuLiPlugin|BasePlugin|JiuLiBase)\b|definePlugin\s*\(|module\.exports|export\s+default\s+class|export\s+(const|let|var)\s+(rule|apps|task|accept|handler|hooks|socket)\b|export\s*\{[^}]*\b(rule|apps|task|accept|handler)\b|\b(fnc|reg|priority|permission)\s*:/.test(
       content,
     )
   }
@@ -2026,7 +2242,7 @@ class PluginsLoader {
             '  常见原因：插件在模块顶层把配置 / 数据写回自己目录下的 .js（例如 miao 的 config/cfg.js），形成"改文件 → 重载 → 又改文件"的循环；\n' +
             '  每轮重载都会永久占用一张模块图（ESM 缓存不释放），顶着循环跑几十秒就能把内存打爆。\n' +
             '  处理：修好根因后发 #重载 <插件名> 强制刷新（会自动恢复监听）；内存已经涨上去的话直接 #重启。\n' +
-            '  阈值可调：config/config/jiuli.yaml → perf.reload_limit / perf.reload_window（0 关闭熔断）。',
+            '  阈值可调：config/plugins.yaml → perf.reload_limit / perf.reload_window（0 关闭熔断）。',
           'Plugin',
         )
         return
@@ -2047,7 +2263,7 @@ class PluginsLoader {
         'error',
         `一分钟内热重载 ${this.globalReloadMarks.length} 次，远超人工改文件的频率${busiest.length ? ` · 反复重载：${busiest.join(' · ')}` : ''}\n` +
           '  如果内存持续上涨、或某个插件的内容被反复改写：查它是不是在加载时写自己的文件（改好即自愈）；\n' +
-          '  也可以临时 config/config/bot.yaml → file_watch: false 关掉热重载，或调小 perf.reload_limit。',
+          '  也可以临时 config/plugins.yaml → file_watch: false 关掉热重载，或调小 perf.reload_limit。',
         'Plugin',
       )
     }
@@ -2073,9 +2289,10 @@ class PluginsLoader {
     } catch {
       return null
     }
-    for (const [owner, w] of this.loadWindows)
-      if (mtime >= w.start - 50 && mtime <= w.end + 50) return owner
-    return null
+    // Never extend the evaluation window: ordinary saves immediately after load
+    // must not be discarded as self-writes. Overlapping owners are ambiguous.
+    const candidates = [...this.loadWindows].filter(([, w]) => mtime >= w.start && mtime <= w.end)
+    return candidates.length === 1 ? candidates[0][0] : null
   }
 
 
@@ -2108,8 +2325,9 @@ class PluginsLoader {
    * 非 js 资源变化不触发重载（渲染层自带缓存失效）
    */
   watchPlugins() {
+    if (cfg.bot.file_watch === false || this.stopping) return
     if (this.watcher['#root']) return
-    const root = `./${this.dir}`
+    const root = path.resolve(this.dir)
     /**
      * 忽略 node_modules/.git：clone 第三方插件时避免扫描上万文件导致重载风暴。
      *
@@ -2150,6 +2368,7 @@ class PluginsLoader {
     let flushTimer: NodeJS.Timeout | undefined
 
     const processEvent = async (file: string, action: 'add' | 'change' | 'unlink') => {
+      if (this.stopping) return
       const rel = relOf(file)
       if (!rel || rel.startsWith('..')) return
       if (!rel.endsWith('.js')) {
@@ -2160,6 +2379,7 @@ class PluginsLoader {
       if (!key) return
       /** 真正归属的插件（keyOf 对「扁平目录里再套目录」会给成父目录，这里兜一下） */
       const owner = this.ownerKeyOf(rel, key)
+      if (!this.entryEnabled(owner)) return
 
       if (action === 'unlink') {
         /**
@@ -2168,7 +2388,7 @@ class PluginsLoader {
          * 只有当入口（目录插件的 index.js / 文件型插件自己的 .js）没了才算删除。
          */
         const entry = owner.endsWith('.js') ? owner : `${owner}/index.js`
-        const entryExists = await this.fileExists(`./${this.dir}/${entry}`)
+        const entryExists = await this.fileExists(path.resolve(this.dir, entry))
         /** 既不是入口、又对不上任何插件入口：这种少见布局（扁平目录里再套目录）不下手，别误删别人的插件 */
         if (rel !== entry && !entryExists) {
           util.makeLog('debug', `插件文件已删除（找不到对应插件入口，忽略）· ${rel}`, 'Plugin')
@@ -2198,7 +2418,7 @@ class PluginsLoader {
        */
       if (owner !== rel && !this.isLoaded(owner)) {
         const ownerEntry = owner.endsWith('.js') ? owner : `${owner}/index.js`
-        if (!(await this.fileExists(`./${this.dir}/${ownerEntry}`))) {
+        if (!(await this.fileExists(path.resolve(this.dir, ownerEntry)))) {
           util.makeLog('debug', `插件文件变化（归属不到已存在的插件，忽略）· ${rel}`, 'Plugin')
           return
         }
@@ -2265,6 +2485,7 @@ class PluginsLoader {
     }
 
     const handle = (action: 'add' | 'change' | 'unlink') => (file: string) => {
+      if (this.stopping) return
       pendingEvents.set(file, action)
       if (flushTimer) clearTimeout(flushTimer)
       flushTimer = setTimeout(() => void flushEvents(), 2000)
@@ -2301,6 +2522,7 @@ class PluginsLoader {
       if (scanReady) announce()
       else watcher.once('ready', announce)
     })
+    ;(watcher as any).changeHandler = { cancel: () => { clearTimeout(flushTimer); pendingEvents.clear() } }
     this.watcher['#root'] = watcher
   }
 
@@ -2309,12 +2531,15 @@ class PluginsLoader {
     this.watchPlugins()
   }
 
-  /** closeWatchers：file_watch=false 时改由 config 用 NullWatcher 接管 */
-  closeWatchers() {
-    for (const i in this.watcher) {
-      this.watcher[i]?.close?.()
-      delete this.watcher[i]
-    }
+  /** Explicit watcher teardown; never changes third-party watch implementations. */
+  async closeWatchers() {
+    const watchers = Object.values(this.watcher)
+    this.watcher = {}
+    await closeAll(watchers.map(watcher => () => {
+      watcher.changeHandler?.cancel?.()
+      watcher.unlinkHandler?.cancel?.()
+      return watcher.close?.()
+    }), 'loader watchers')
   }
 }
 

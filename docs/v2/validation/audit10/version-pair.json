@@ -1,0 +1,8 @@
+{
+  "coreBase": "fb599baf1f2adabf5ed268f9b2593880a8877bd6",
+  "coreRevision": "commit containing this manifest",
+  "coreManifestSha256": "bf93c833c31ca6e724a9cf4ee98de33d9122096cde9b61a0e68130596a2f9613",
+  "pluginCommit": "ebed7fc6aa902d4f9f90762e28abc39e85f4885e",
+  "pluginSourceFiles": 66,
+  "sdk": "0.6.4"
+}

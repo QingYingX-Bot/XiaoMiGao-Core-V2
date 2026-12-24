@@ -1,0 +1,58 @@
+TAP version 13
+# Subtest: real config watchers ignore initial scans but preserve reload, recovery and shutdown
+ok 1 - real config watchers ignore initial scans but preserve reload, recovery and shutdown
+  ---
+  duration_ms: 36948.754515
+  type: 'test'
+  ...
+# Subtest: configuration import and reads are side effect free; initialization preserves user values
+ok 2 - configuration import and reads are side effect free; initialization preserves user values
+  ---
+  duration_ms: 52.110222
+  type: 'test'
+  ...
+# Subtest: invalid hot configuration preserves last valid snapshot
+ok 3 - invalid hot configuration preserves last valid snapshot
+  ---
+  duration_ms: 7.201901
+  type: 'test'
+  ...
+# Subtest: pending configuration save is flushed on close
+ok 4 - pending configuration save is flushed on close
+  ---
+  duration_ms: 113.073847
+  type: 'test'
+  ...
+# Subtest: Level maps reuse handles and flush before close and reopen
+ok 5 - Level maps reuse handles and flush before close and reopen
+  ---
+  duration_ms: 68.676185
+  type: 'test'
+  ...
+# Subtest: shared extension configuration closes after its final owner and preserves pending save
+ok 6 - shared extension configuration closes after its final owner and preserves pending save
+  ---
+  duration_ms: 11.609509
+  type: 'test'
+  ...
+# Subtest: Level write errors are visible and do not commit in-memory state
+ok 7 - Level write errors are visible and do not commit in-memory state
+  ---
+  duration_ms: 12.253819
+  type: 'test'
+  ...
+# Subtest: core config false zero empty arrays and deletion retain documented precedence
+ok 8 - core config false zero empty arrays and deletion retain documented precedence
+  ---
+  duration_ms: 10.532781
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 37157.405072

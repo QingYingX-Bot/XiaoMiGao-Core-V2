@@ -1,4 +1,7 @@
+import { runtimePaths } from '../../src/bootstrap/paths.js'
 /** 全局变量注入；云崽插件顶层代码直接依赖这些全局，必须在任何插件 import 之前完成 */
+import { fileURLToPath } from 'node:url'
+import { pluginRoot } from '../../src/bootstrap/plugin-paths.js'
 import { logger } from './log.js'
 import plugin from './plugin.js'
 import segment, { extendSegment } from './segment.js'
@@ -6,6 +9,9 @@ import Renderer from './render/Renderer.js'
 
 export async function injectGlobals(bot: any) {
   const g = globalThis as any
+  if (g.Bot && g.Bot !== bot && ['starting', 'ready', 'stopping'].includes(g.Bot.lifecycle?.state))
+    throw new Error('An active framework runtime is already installed')
+  bot.host = Object.freeze({ name: 'migao', installRoot: fileURLToPath(new URL('../../', import.meta.url)), runtimeRoot: process.cwd(), pluginRoot: pluginRoot(), paths: runtimePaths() })
   g.Bot = bot
   g.logger = logger
   g.plugin = plugin

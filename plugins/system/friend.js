@@ -1,9 +1,9 @@
-import { JiuLiPlugin, cfg } from 'jiuli'
+import { MiGaoPlugin, cfg } from 'migao'
 
 /**
- * 自动同意好友请求（config/config/other.yaml → autoFriend: 1）
+ * 自动同意好友请求（config/permissions.yaml → autoFriend: 1）
  */
-export default class AutoFriend extends JiuLiPlugin {
+export default class AutoFriend extends MiGaoPlugin {
   constructor() {
     super({
       name: 'autoFriend',

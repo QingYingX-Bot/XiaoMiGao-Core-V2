@@ -1,4 +1,4 @@
-import cfg from "../../lib/config/config.js"
+import cfg from "../../src/compat/config/config.js"
 import fetch from "node-fetch"
 import { WebSocket } from "ws"
 import { fileTypeFromBuffer } from "file-type"

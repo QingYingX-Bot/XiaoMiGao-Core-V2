@@ -1,11 +1,11 @@
-import { JiuLiPlugin, cfg } from 'jiuli'
+import { MiGaoPlugin, cfg } from 'migao'
 
 /**
  * 私聊禁用
- * config/config/other.yaml → disablePrivate: true 时，
+ * config/permissions.yaml → disablePrivate: true 时，
  * 私聊仅放行 cookie / 抽卡链接 / 日志文件等（主人不受限）
  */
-export class disPri extends JiuLiPlugin {
+export class disPri extends MiGaoPlugin {
   constructor() {
     super({
       name: '禁止私聊',
@@ -21,7 +21,7 @@ export class disPri extends JiuLiPlugin {
     /** 发送日志文件，xlsx，json */
     if (this.e.file) {
       if (!/(.*)\.txt|xlsx|json/gi.test(this.e.file?.name)) {
-        this.sendTips()
+        await this.sendTips()
         return 'return'
       }
       return false
@@ -40,7 +40,7 @@ export class disPri extends JiuLiPlugin {
         !new RegExp(wordReg).test(this.e.raw_message) &&
         (disableAdopt.length === 0 || !new RegExp(disableReg).test(this.e.raw_message))
       ) {
-        this.sendTips()
+        await this.sendTips()
         return 'return'
       }
     }
@@ -49,16 +49,14 @@ export class disPri extends JiuLiPlugin {
   async sendTips() {
     if (this.e.user_id == this.e.self_id) return
 
-    const key = `Yz:disablePrivate:${this.e.user_id}`
-    if (await redis.get(key)) return
-
-    this.e.reply(cfg.other.disableMsg)
-    redis.setEx(key, 10, '1')
+    const cache = Bot.storage.plugin('disable-private')
+    if (await cache.acquire(['cooldown',this.e.self_id,this.e.user_id],Bot.storage.ttl.private_cooldown_ttl))
+      await this.e.reply(cfg.other.disableMsg)
   }
 }
 
 /** 私聊戳一戳同样提示 */
-export class disFriPoke extends JiuLiPlugin {
+export class disFriPoke extends MiGaoPlugin {
   constructor() {
     super({
       name: '禁止私聊',

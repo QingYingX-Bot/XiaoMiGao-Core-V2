@@ -1,0 +1,54 @@
+npm warn Unknown project config "sqlite3_binary_host". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown project config "sharp_binary_host". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown project config "sharp_libvips_binary_host". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown project config "strict-peer-dependencies". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn Unknown project config "auto-install-peers". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+Scope: all 2 workspace projects
+Lockfile is up to date, resolution step is skipped
+Progress: resolved 1, reused 0, downloaded 0, added 0
+Packages: +307
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+Progress: resolved 307, reused 283, downloaded 0, added 0
+Progress: resolved 307, reused 307, downloaded 0, added 162
+Progress: resolved 307, reused 307, downloaded 0, added 264
+Progress: resolved 307, reused 307, downloaded 0, added 307, done
+
+dependencies:
++ @zxing/library 0.23.0
++ art-template 4.13.2
++ chalk 5.6.2
++ chokidar 4.0.3
++ compression 1.8.2
++ es-toolkit 1.52.0
++ express 5.2.1
++ file-type 22.1.0
++ fluent-ffmpeg 2.1.3
++ https-proxy-agent 7.0.6
++ image-size 2.0.2
++ jiuli 4.5.0 <- lib/modules/jiuli
++ jsqr 1.4.0
++ level 10.0.0
++ lodash 4.18.1
++ log4js 6.9.1
++ md5 0.0.0-jiuli-compat <- lib/modules/md5
++ moment 2.30.1
++ node-fetch 0.0.0-jiuli-compat <- lib/modules/node-fetch
++ node-schedule 2.1.1
++ oicq 0.0.0-jiuli-compat <- lib/modules/oicq
++ pm2 7.0.4
++ puppeteer 25.11.0
++ redis 4.7.1
++ sequelize 6.37.8
++ sharp 0.33.5
++ sqlite3 <- @karinjs/sqlite3 0.4.3
++ strip-ansi 7.2.0
++ ulid 3.0.2
++ ws 8.21.3
++ yaml 2.9.1
+
+optionalDependencies:
++ @pixel.js/shotium 0.15.0
+
+devDependencies: skipped
+
+Done in 5s using pnpm v9.15.9

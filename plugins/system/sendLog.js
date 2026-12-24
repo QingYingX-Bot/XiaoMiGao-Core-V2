@@ -1,13 +1,14 @@
 import fs from 'node:fs/promises'
 import lodash from 'lodash'
 import moment from 'moment'
-import { JiuLiPlugin } from 'jiuli'
+import { MiGaoPlugin } from 'migao'
+import { runtimeLogPath } from '../../lib/core/log.js'
 
 /**
  * #日志 [条数] [关键词] / #错误日志
  * 发送最近的运行日志（转发消息）
  */
-export default class SendLog extends JiuLiPlugin {
+export default class SendLog extends MiGaoPlugin {
   constructor() {
     super({
       name: '发送日志',
@@ -22,10 +23,10 @@ export default class SendLog extends JiuLiPlugin {
   }
 
   get logFile() {
-    return `logs/jiuli.${moment().format('YYYY-MM-DD')}.log`
+    return runtimeLogPath(moment().format('YYYY-MM-DD'))
   }
   get errFile() {
-    return `logs/error/error.${moment().format('YYYY-MM-DD')}.log`
+    return runtimeLogPath(moment().format('YYYY-MM-DD'), 'error')
   }
 
   async sendLog() {

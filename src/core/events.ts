@@ -1,4 +1,5 @@
-/** 事件监听器基类与加载器（兼容云崽 lib/listener/listener.js） */
+/** 事件监听器基类与加载器（兼容云崽 src/compat/listener/listener.js） */
+import { ConnectionRegistry } from '../accounts/connections.js'
 import fs from 'node:fs/promises'
 import util from './util.js'
 import PluginsLoader from './loader.js'
@@ -22,14 +23,35 @@ export default class EventListener {
 }
 
 export class ListenerLoader {
-  /** 已执行过 load() 的适配器：补拉/重载后新增的才需要再加载，避免重复初始化 */
-  private loadedAdapters = new WeakSet<object>()
+  private listeners: Array<() => void> = []
+  private adapters = new Set<any>()
+  private stopping = false
+
+  private stopPromise?: Promise<void>
+  stop(): Promise<void> {
+    if (this.stopPromise) return this.stopPromise
+    this.stopping = true
+    this.stopPromise = this.close()
+    return this.stopPromise
+  }
+
+  pause() {
+    this.stopping = true
+    for (const off of this.listeners.splice(0)) off()
+  }
+
+  private connections = new ConnectionRegistry()
+  private async close() { this.pause(); await this.connections.stop() }
+  status() { return this.connections.status() }
+  releaseAdapter(adapter: any) { return this.connections.release(adapter) }
 
   async load() {
-    util.makeLog('info', '加载事件监听器 lib/events/ …', 'Listener')
-    const files = (await fs.readdir('./lib/events').catch(() => [] as string[])).filter(f => f.endsWith('.js'))
+    util.makeLog('info', '加载事件监听器 src/bootstrap/events/ …', 'Listener')
+    const files = (await fs.readdir(new URL('../../src/bootstrap/events/', import.meta.url))).filter(f => f.endsWith('.js'))
+    for (const name of ['message.js', 'notice.js', 'request.js'])
+      if (!files.includes(name)) throw new Error('Required listener missing: ' + name)
     const eventPromise = files.map(file => this.loadEvent(file))
-    await Promise.allSettled(eventPromise)
+    await Promise.all(eventPromise)
     util.makeLog('info', `事件监听器 ${eventPromise.length} 个`, 'Listener')
 
     await this.loadAdapters()
@@ -44,7 +66,8 @@ export class ListenerLoader {
    */
   async loadAdapters() {
     const Bot = (globalThis as any).Bot
-    const adapters = [...(Bot.adapter as any[])].filter(a => !this.loadedAdapters.has(a))
+    if (this.stopping) return
+    const adapters = [...(Bot.adapter as any[])]
     if (!adapters.length) return
     util.makeLog('info', '加载适配器 …', 'Adapter')
     const adapterPromise = adapters.map(adapter => this.loadAdapter(adapter))
@@ -56,52 +79,31 @@ export class ListenerLoader {
   async loadEvent(file: string) {
     util.makeLog('debug', [`加载监听事件 ${file}`], 'Listener')
     try {
-      let listener: any = await import(`../events/${file}`)
-      if (!listener.default) return
+      let listener: any = await import(`../../src/bootstrap/events/${file}`)
+      if (this.stopping || !listener.default) return
       listener = new listener.default()
       const Bot = (globalThis as any).Bot
       const on = listener.once ? 'once' : 'on'
 
       for (const type of Array.isArray(listener.event) ? listener.event : [listener.event]) {
         const fnc = listener[type] ? type : 'execute'
-        Bot[on](listener.prefix + type, listener[fnc].bind(listener))
+        const name = listener.prefix + type
+        const bound = listener[fnc].bind(listener)
+        Bot[on](name, bound)
+        this.listeners.push(() => Bot.off(name, bound))
       }
     } catch (err) {
       util.makeLog('error', [`监听事件加载错误 ${file}`, err], 'Listener')
+      throw err
     }
   }
 
   async loadAdapter(adapter: any) {
-    util.makeLog('debug', [`加载适配器 ${adapter.name}(${adapter.id})`], 'Adapter')
-    /** 先登记再 load：load() 抛错也不重试，避免重复起连接 */
-    this.loadedAdapters.add(adapter)
-    /**
-     * 适配器的 load() 经常带登录逻辑（等扫码、等验证码、等 token 刷新），账号掉线时会一直不 resolve。
-     * 以前这里直接 await，一个账号登不上整台机器就停在「未就绪」，面板和协议端全部 503。
-     * 超时后先放行启动，适配器自己在后台继续初始化。
-     */
+    if (this.stopping) return false
     const timeout = Math.max(1000, Number((globalThis as any).cfg?.bot?.plugin_load_timeout) * 1000 || 60000)
-    let timer: NodeJS.Timeout
-    const expired = new Promise<false>(resolve => {
-      timer = setTimeout(() => resolve(false), timeout)
-      timer.unref?.()
-    })
-    const loaded = adapter
-      .load()
-      .then(() => true)
-      .catch((err: any) => {
-        util.makeLog('error', [`适配器加载错误 ${adapter.name}(${adapter.id})`, err], 'Adapter')
-        return true
-      })
-    const done = await Promise.race([loaded, expired])
-    clearTimeout(timer!)
-    if (!done)
-      util.makeLog(
-        'warn',
-        [`适配器 ${adapter.name}(${adapter.id}) 初始化超过 ${Math.round(timeout / 1000)} 秒，先继续启动，它在后台继续完成`],
-        'Adapter',
-      )
+    return this.connections.load(adapter, timeout)
   }
+
 }
 
 export const listenerLoader = new ListenerLoader()

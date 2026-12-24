@@ -1,26 +1,28 @@
 /**
- * JiuLi 调试适配器（Mock）
+ * MiGao 调试适配器（Mock）
  *
  * 用途：没有真实协议端时本地开发调试。
  * 启动后注册一个假 Bot（self_id = 'mock'），支持两种注入方式：
  *
- * 1. stdin（推荐）：设置环境变量 JIULI_MOCK_STDIN=1，每行一个 JSON 事件：
- *    {"type":"message","group_id":"123456","user_id":"10001","msg":"#玖璃帮助"}
+ * 1. stdin（推荐）：设置环境变量 MIGAO_MOCK_STDIN=1，每行一个 JSON 事件：
+ *    {"type":"message","group_id":"123456","user_id":"10001","msg":"#米糕帮助"}
  *    {"type":"notice","notice_type":"group","sub_type":"increase","group_id":"123456","user_id":"10001"}
  *
- * 2. 代码注入：globalThis.__jiuli_mock_emit(event)
+ * 2. 代码注入：globalThis.__migao_mock_emit(event)
  *
- * globalThis.__jiuli_mock_sent 仅保留最近的调试记录（限量、限体积并定期过期）。
+ * globalThis.__migao_mock_sent 仅保留最近的调试记录（限量、限体积并定期过期）。
  */
 
 import fs from 'node:fs'
+import { createInterface } from 'node:readline'
+import { MiGaoPlugin } from 'migao'
 
 /** 已发送消息记录 */
 const SENT = []
-globalThis.__jiuli_mock_sent = SENT
+
 /** 撤回记录 */
 const RECALL = []
-globalThis.__jiuli_mock_recall = RECALL
+
 
 const RECORD_LIMIT = 100
 const RECORD_BYTES = 8 * 1024 * 1024
@@ -71,7 +73,7 @@ function retainRecord(list, record) {
 
 const UIN = 'mock'
 
-/** 框架版本：状态图等插件读 bot.version，mock 没有协议端版本，直接显示 JiuLi 的 */
+/** 框架版本：状态图等插件读 bot.version，mock 没有协议端版本，直接显示 MiGao 的 */
 const FRAMEWORK_VERSION = (() => {
   try {
     return JSON.parse(fs.readFileSync('package.json', 'utf8')).version
@@ -86,7 +88,7 @@ const FRAMEWORK_VERSION = (() => {
  */
 const AVATAR = (() => {
   try {
-    const file = 'plugins/adapter/mock-avatar.jpg'
+    const file = new URL('./mock-avatar.jpg', import.meta.url)
     if (!fs.existsSync(file)) return ''
     return `data:image/jpeg;base64,${fs.readFileSync(file).toString('base64')}`
   } catch {
@@ -177,7 +179,31 @@ const adapter = {
   name: 'Mock',
   path: 'Mock',
 
-  load() {
+  active: false,
+  stop() {
+    this.active = false
+    this.signal?.removeEventListener('abort', this.abort)
+    this.readline?.close()
+    this.readline = undefined
+    clearInterval(recordTimer)
+    recordTimer = undefined
+    SENT.length = 0
+    RECALL.length = 0
+    if (Bot[UIN]?.adapter === this) {
+      delete Bot[UIN]
+      const index = Bot.uin.indexOf(UIN)
+      if (index >= 0) Bot.uin.splice(index, 1)
+    }
+    for (const name of ['__migao_mock_emit', '__migao_mock_sent', '__migao_mock_recall']) delete globalThis[name]
+  },
+  load(signal) {
+    if (signal?.aborted || this.active || process.env.MIGAO_MOCK !== '1') return
+    this.active = true
+    this.signal = signal
+    this.abort = () => this.stop()
+    signal?.addEventListener('abort', this.abort, { once: true })
+    globalThis.__migao_mock_sent = SENT
+    globalThis.__migao_mock_recall = RECALL
     const fl = new Map()
     const gl = new Map()
     const gml = new Map()
@@ -185,10 +211,10 @@ const adapter = {
     const bot = {
       adapter,
       uin: UIN,
-      nickname: 'JiuLi-Mock',
+      nickname: 'MiGao-Mock',
       version: {
         id: 'Mock',
-        name: 'JiuLi',
+        name: 'MiGao',
         version: `v${FRAMEWORK_VERSION}`,
       },
       avatar: AVATAR,
@@ -225,7 +251,7 @@ const adapter = {
     /** 事件注入 */
     const emit = (ev) => {
       const self_id = ev.self_id || UIN
-      if (!Bot.bots[self_id]) return false
+      if (!this.active || !Bot.bots[self_id]) return false
 
       if (ev.type === 'notice' || ev.post_type === 'notice') {
         const notice_type = ev.notice_type || 'group'
@@ -296,12 +322,12 @@ const adapter = {
       })
       return true
     }
-    globalThis.__jiuli_mock_emit = emit
+    globalThis.__migao_mock_emit = emit
 
     /** stdin 注入 */
-    if (process.env.JIULI_MOCK_STDIN) {
-      import('node:readline').then(({ createInterface }) => {
-        const rl = createInterface({ input: process.stdin })
+    if (process.env.MIGAO_MOCK_STDIN) {
+      {
+        const rl = this.readline = createInterface({ input: process.stdin })
         rl.on('line', line => {
           line = line.trim()
           if (!line) return
@@ -312,13 +338,20 @@ const adapter = {
           }
         })
         Bot.makeLog('mark', 'stdin 注入已开启，每行一个 JSON 事件', 'Mock')
-      })
+      }
     }
   },
 }
 
-Bot.adapter.push(adapter)
+class MockExtension extends MiGaoPlugin {
+  constructor() { super({ name: 'MiGao Mock' }) }
+  init() {
+    if (process.env.MIGAO_MOCK !== '1') return 'return'
+    Bot.adapter.push(adapter)
+  }
+  async onUnload() { try { await Bot.unregisterAdapter(adapter) } finally { adapter.stop() } }
+}
 
 /** 作为插件导出，便于被内核识别（非插件类，会被忽略） */
 export { adapter, SENT, RECALL }
-export default adapter
+export default MockExtension

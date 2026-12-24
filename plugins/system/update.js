@@ -1,10 +1,17 @@
+import { randomUUID } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
+import { verifyRelease, needsBuild } from '../../src/bootstrap/build.js'
+import { pluginRoot } from '../../src/bootstrap/plugin-paths.js'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { JiuLiPlugin, cfg } from 'jiuli'
+import { MiGaoPlugin, cfg } from 'migao'
 import { Restart } from './restart.js'
 
 /** 同一时间只允许一个更新流程 */
 let updating = false
+const confirmations = new Map()
+const confirmedBatch = Symbol('confirmed batch')
+const installRoot = fileURLToPath(new URL('../../', import.meta.url))
 
 /**
  * 更新框架本体与插件
@@ -16,7 +23,7 @@ let updating = false
  * 生态插件会 `new Update(e)` 后直接调用 getPlugin / runUpdate / getLog / restart，
  * 这些方法名与云崽保持一致，不要改。
  */
-export default class Update extends JiuLiPlugin {
+export default class Update extends MiGaoPlugin {
   constructor(e) {
     super({
       name: '更新',
@@ -44,7 +51,7 @@ export default class Update extends JiuLiPlugin {
   }
 
   /** 展示名：框架本体为 typeName，插件为目录名 */
-  typeName = 'JiuLi'
+  typeName = 'MiGao'
   isUp = false
   isPkgUp = false
   oldCommitId = ''
@@ -93,15 +100,19 @@ export default class Update extends JiuLiPlugin {
   }
 
   /** 在插件目录（或仓库根）执行命令 */
+  directory(plugin) {
+    return plugin ? path.join(pluginRoot(),plugin) : installRoot
+  }
+
   exec(cmd, plugin = '', opts = {}) {
-    const cwd = plugin ? path.join(process.cwd(), 'plugins', plugin) : process.cwd()
+    const cwd = this.directory(plugin)
     return Bot.exec(cmd, { quiet: true, cwd, ...opts })
   }
 
   /**
    * 把名字解析成 plugins/ 下的目录名；空串表示框架本体，false 表示没找到
    *
-   * 宽松匹配：`#更新ICQQ` 能命中 `Yunzai-ICQQ-Plugin`，`#更新qqbot` 会列出所有含 qqbot 的候选
+   * 宽松匹配：`#更新foo` 能命中 `foo-plugin`，`#更新bar` 会列出所有含 bar 的候选
    *
    * 两种情况分开处理：
    * - **匹配到多个**：直接回复候选列表（用户要的就是"有哪些插件"），更新本身不执行；
@@ -112,14 +123,14 @@ export default class Update extends JiuLiPlugin {
    */
   async getPlugin(name) {
     const plugin = String(
-      name ?? this.e?.msg?.replace(/#(全部)?(安?静)?(强制)?更新(日志)?/, '') ?? '',
+      name ?? this.e?.msg?.replace(/#(全部)?(安?静)?(强制|重启)?更新(日志)?/, '') ?? '',
     ).trim()
     if (!plugin) {
-      this.typeName = 'JiuLi'
+      this.typeName = 'MiGao'
       return ''
     }
 
-    const dirs = await fs.readdir('plugins').catch(() => [])
+    const dirs = await fs.readdir(pluginRoot()).catch(() => [])
     for (const i of [plugin, `${plugin}-Plugin`, `${plugin}-plugin`])
       if (dirs.includes(i)) return (this.typeName = i)
 
@@ -178,191 +189,99 @@ export default class Update extends JiuLiPlugin {
     return urls
   }
 
-  /**
-   * 游离 HEAD 容错：仓库处于 detached HEAD 时 `git pull` 永远失败
-   *
-   * 实测有用户的仓库停在 detached HEAD（`git status` 显示 `## HEAD (no branch)`），
-   * 他发 #更新 时 `git log` 看起来已经是新版、实际代码一行没变，排查半天。
-   * 这里先按 origin/HEAD → master → main 的顺序切回分支再更新。
-   * @returns true 可以继续更新；false 表示切分支失败（已回复原因）
-   */
-  async ensureBranch(plugin = '') {
-    const head = String((await this.exec('git symbolic-ref --short -q HEAD', plugin)).stdout || '').trim()
-    /** 正常在分支上，什么都不用做 */
-    if (head) return true
+  // Never switch branches, discard files or rebase from a chat command.
+  async preflight(plugin = '') {
+    const name = plugin || 'MiGao'
+    if (plugin && (plugin !== path.basename(plugin) || ['.','..'].includes(plugin))) return false
+    const status = await this.exec('git --no-optional-locks status --porcelain=v1 --untracked-files=normal', plugin)
+    if (status.error || status.stdout.trim()) {
+      await this.reply(`「${name}」${status.error ? '工作区检查失败' : '存在本地改动'}，已停止更新，保留全部文件。`)
+      return false
+    }
+    const branch = await this.exec('git symbolic-ref --quiet --short HEAD', plugin)
+    if (branch.error || !branch.stdout.trim()) {
+      await this.reply(`「${name}」未处于可更新分支，请在本机核对。`)
+      return false
+    }
+    return true
+  }
 
-    const remoteHead = String((await this.exec('git rev-parse --abbrev-ref origin/HEAD', plugin)).stdout || '').trim()
-    const candidates = []
-    if (remoteHead && !remoteHead.includes('HEAD')) candidates.push(remoteHead.replace(/^origin\//, ''))
-    candidates.push('master', 'main')
+  async confirmForce(targets) {
+    if (!this.e?.msg?.includes('强制')) return true
+    if (!this.e.isMaster || !this.e.user_id) return false
+    const key = JSON.stringify([this.e.self_id, this.e.user_id, this.e.group_id, this.e.channel_id, this.e.msg, targets])
+    const now = Date.now()
+    for (const [id,until] of confirmations) if (until <= now) confirmations.delete(id)
+    if (confirmations.delete(key)) return true
+    confirmations.set(key, now + 60000)
+    await this.reply('请在同一会话 60 秒内再次发送相同强制更新指令。确认后先创建本地恢复分支，再尝试快进更新，仍会拒绝覆盖本地改动。')
+    return false
+  }
 
-    for (const branch of [...new Set(candidates)].filter(Boolean)) {
-      const hasRef = async ref => !(await this.exec(`git show-ref --verify --quiet ${ref}`, plugin)).error
-      /** 本地已有该分支就切过去（保留本地提交）；只有远端有就直接建分支跟踪它 */
-      const cmd = (await hasRef(`refs/heads/${branch}`))
-        ? `git checkout ${branch}`
-        : (await hasRef(`refs/remotes/origin/${branch}`))
-          ? `git checkout -B ${branch} origin/${branch}`
-          : ''
-      if (!cmd) continue
-
-      const ret = await this.exec(cmd, plugin)
-      if (ret.error) {
-        await this.reply(
-          `「${this.typeName}」处于游离 HEAD，自动切回 ${branch} 失败：\n${ret.stderr || ret.error.message}\n` +
-            `本地若有未提交改动，先 git stash（或确认不要了）再重试`,
-        )
+  async runUpdate(plugin = '', opts = {}) {
+    this.isUp = false
+    this.isPkgUp = false
+    this.typeName = plugin || 'MiGao'
+    const dir = this.directory(plugin)
+    if (!await Bot.fsStat(path.join(dir,'.git'))) {
+      await this.reply(`「${this.typeName}」没有独立 Git 仓库，已停止更新。`)
+      return false
+    }
+    if (!await this.preflight(plugin)) return false
+    if (this.e?.msg?.includes('强制')) {
+      if (opts.confirmation !== confirmedBatch && !await this.confirmForce([plugin])) return false
+      const backup = 'migao-recovery/' + randomUUID()
+      if ((await this.exec(['git','branch',backup,'HEAD'],plugin)).error) {
+        await this.reply('创建恢复分支失败，已停止更新。')
         return false
       }
-      Bot.makeLog(
-        'mark',
-        `${this.e?.logFnc || ''} 游离 HEAD → 已切回分支 ${branch}`,
-        'Update',
-      )
-      if (!this.quiet) await this.reply(`检测到仓库处于游离 HEAD（git pull 会一直失败），已自动切回分支 ${branch}`)
-      return true
+      await this.reply(`「${this.typeName}」更新前的恢复分支为 ${backup}`)
     }
-
-    await this.reply(
-      `「${this.typeName}」处于游离 HEAD，且找不到可用分支（origin/HEAD、master、main 都没有），无法自动切回`,
-    )
-    return false
-  }
-
-  /** 更新一个仓库：plugin 为空表示框架本体 */
-  async runUpdate(plugin = '', opts = {}) {
-    if (!(await Bot.fsStat(path.join(plugin ? `plugins/${plugin}` : '.', '.git')))) {
-      await this.reply(
-        plugin ? `「${plugin}」不是 git 仓库（没有 .git），无法更新` : '当前目录不是 git 仓库，无法更新框架',
-      )
-      return false
-    }
-    this.typeName = plugin || 'JiuLi'
-
-    /** 游离 HEAD 容错：否则 git pull 永远失败，用户还以为更新过了 */
-    if (!(await this.ensureBranch(plugin))) return false
-
-    let cmd = 'git pull'
-    let type = '更新'
-    /**
-     * 与云崽一致：这两个文件按上游走，本地改过会让 git pull 直接拒绝，用户只能靠
-     * #强制更新 硬重置。更新前先丢弃本地改动。
-     * .npmrc 不在此列 —— 那是用户放私有源与 token 的地方，checkout 等于删配置。
-     */
-    if (!plugin) cmd = `git checkout package.json pnpm-workspace.yaml && ${cmd}`
-    if (this.e?.msg?.includes('强制')) {
-      type = '强制更新'
-      const remoteBranch = await this.getRemoteBranch(true, plugin)
-      cmd = remoteBranch
-        ? `git reset --hard ${remoteBranch} && git pull --rebase`
-        : 'git fetch --all && git reset --hard origin/HEAD'
-    }
-
+    const before = await this.exec('git rev-parse --verify HEAD',plugin)
+    if (before.error || !/^[0-9a-f]{40,64}$/.test(before.stdout)) return false
     this.oldCommitId = await this.getCommitId(plugin)
-    Bot.makeLog('mark', `${this.e?.logFnc || ''} 开始${type} ${this.typeName}`, 'Update')
-    if (!this.quiet && !opts.silentStart) await this.reply(`开始${type} ${this.typeName}`)
-
-    const ret = await this.exec(cmd, plugin)
-    if (ret.error && !(await this.gitErr(plugin, ret))) {
-      Bot.makeLog('mark', `${this.e?.logFnc || ''} ${type}失败 ${this.typeName}`, 'Update')
+    const release = !plugin && verifyRelease(dir)
+    if (!this.quiet && !opts.silentStart) await this.reply(`开始更新 ${this.typeName}`)
+    const pull = await this.exec('git pull --ff-only --no-rebase --no-autostash',plugin)
+    if (pull.error) {
+      await this.reply(`「${this.typeName}」快进更新失败，请在本机检查工作区、分支和远端连接。`)
       return false
     }
-
-    const time = await this.getTime(plugin)
-    if (/Already up[ -]to[ -]date|已经是最新/.test(ret.stdout)) {
-      if (!this.quiet) await this.reply(`${this.typeName} 已是最新\n最后更新时间：${time}`)
-    } else {
-      this.isUp = true
-      if (/package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml/.test(ret.stdout)) this.isPkgUp = true
-      await this.reply(`${this.typeName} 更新成功\n更新时间：${time}`)
-      const log = await this.getLog(plugin)
-      if (log) await this.reply(log)
-    }
-    /** 内核是编译产物（lib/core 不入库），框架拉取后必须重新编译，否则跑的还是旧内核 */
-    if (!plugin && this.isUp) await this.build()
-    Bot.makeLog('mark', `${this.e?.logFnc || ''} 最后更新时间：${time}`, 'Update')
-    return true
-  }
-
-  /** 重新编译内核（仅框架本体更新后需要） */
-  async build() {
-    /**
-     * release 分支是编译好的产物：没有 src/、也没有 devDependencies，既不需要也编译不了。
-     * 这里直接视为成功，否则每次更新都会报「内核编译失败」。
-     */
-    const hasSrc = await fs
-      .access(path.join(process.cwd(), 'src'))
-      .then(() => true)
-      .catch(() => false)
-    if (!hasSrc) {
-      Bot.makeLog('mark', '当前为已编译分支（无 src/），跳过内核编译', 'Update')
+    const after = await this.exec('git rev-parse --verify HEAD',plugin)
+    if (after.error || !/^[0-9a-f]{40,64}$/.test(after.stdout)) return false
+    if (before.stdout === after.stdout) {
+      if (!this.quiet) await this.reply(`${this.typeName} 已是最新`)
       return true
     }
-    const ret = await this.exec('pnpm build', '')
-    if (ret.error) {
-      await this.reply(
-        `内核编译失败，请手动执行 ${logger.red('pnpm build')}\n${Bot.String(ret.stderr || ret.error)}`,
-      )
+    const changed = await this.exec(['git','diff','--name-only',before.stdout,after.stdout,'--'],plugin)
+    if (changed.error) {
+      await this.reply('无法核对更新文件，已阻止重启。')
       return false
     }
-    Bot.makeLog('mark', '内核已重新编译', 'Update')
+    const isRelease = !plugin && verifyRelease(dir)
+    if (release !== isRelease) {
+      await this.reply('部署类型发生变化，请在本机核对后重新部署，已阻止重启。')
+      return false
+    }
+    this.isPkgUp = /^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$/m.test(changed.stdout)
+    if (this.isPkgUp && !await this.updatePackage(plugin,isRelease)) return false
+    if (!plugin && !await this.build()) return false
+    this.isUp = true
+    await this.reply(`${this.typeName} 更新成功\n更新时间：${await this.getTime(plugin)}`)
+    const log = await this.getLog(plugin)
+    if (log) await this.reply(log)
     return true
   }
 
-  /**
-   * 列出 git 拒绝覆盖的文件
-   *
-   * git 把清单写在 stderr（`error: Your local changes ... would be overwritten by merge:` 后面
-   * 的制表符缩进行），只看 stdout 就会得到一句"有本地改动"后面跟着空白，用户不知道改的是哪个文件。
-   * 解析不到时退回 `git status --porcelain`。
-   */
-  async localChangeFiles(plugin, ...texts) {
-    const files = new Set()
-    for (const text of texts) {
-      const lines = String(text || '').split('\n')
-      for (let i = 0; i < lines.length; i++) {
-        if (!/would be overwritten by merge|被合并操作覆盖|会被合并覆盖/i.test(lines[i])) continue
-        /** 清单每行带缩进，遇到不带缩进的行（Please commit… / Aborting）即结束 */
-        for (let j = i + 1; j < lines.length && /^[\t ]+\S/.test(lines[j]); j++) files.add(lines[j].trim())
-      }
+  async build() {
+    const dir = this.directory('')
+    if (verifyRelease(dir)) return true
+    const ret = await this.exec('pnpm build', '')
+    if (ret.error || needsBuild(dir)) {
+      await this.reply('内核编译失败或产物不完整，已阻止重启。请在本机核对依赖并重新构建。')
+      return false
     }
-    if (!files.size) {
-      const ret = await this.exec('git status --porcelain', plugin)
-      for (const line of String(ret.stdout || '').split('\n')) {
-        const file = line.slice(3).trim()
-        if (file) files.add(file)
-      }
-    }
-    return [...files]
-  }
-
-  /** 常见 git 错误的解释与下一步建议；返回 true 表示已在内部补救成功 */
-  async gitErr(plugin, ret = {}) {
-    const { stdout = '', stderr = '', error: err } = ret || {}
-    const error = String(err?.message || err || '')
-    const hint = plugin ? `#强制更新${plugin}` : '#强制更新'
-    const url = error.match(/'(.+?)'/g)?.[0]?.replace(/'/g, '') || ''
-    if (/unable to access|无法访问|Could not resolve|连接超时|Failed to connect/i.test(error))
-      await this.reply(`远程仓库连接失败：${url || error}\n请检查网络或代理后重试`)
-    else if (/not found|未找到|does not (exist|appear)|不存在|Authentication failed|鉴权失败/i.test(error))
-      await this.reply(`远程仓库地址或凭据有误：${url || error}`)
-    else if (/local changes|本地修改|be overwritten by merge|被合并操作覆盖/i.test(error)) {
-      const files = await this.localChangeFiles(plugin, stdout, stderr, error)
-      const shown = files.slice(0, 10).map(f => `· ${f}`)
-      if (files.length > shown.length) shown.push(`· 等共 ${files.length} 个文件`)
-      await this.reply(
-        `「${plugin || 'JiuLi'}」有本地改动，git 拒绝覆盖：\n` +
-          `${shown.length ? `${shown.join('\n')}\n` : ''}` +
-          `确认不需要这些改动后发送 ${hint} 覆盖更新`,
-      )
-    } else if (/Merge conflict|合并冲突/i.test(stdout))
-      await this.reply(`${error}\n${stdout}\n若修改过文件请手动更新，否则发送 ${hint}`)
-    else if (/divergent branches|偏离的分支|Need to specify how to reconcile/i.test(error)) {
-      const rebase = await this.exec('git pull --rebase', plugin)
-      if (!rebase.error && /Successfully rebased|成功变基/i.test(rebase.stdout + rebase.stderr)) return true
-      await this.reply(`${error}\n${stdout}\n可发送 ${hint} 覆盖更新`)
-    } else await this.reply(`${error}\n${stdout}\n未知错误，可尝试发送 ${hint}`)
-    return false
+    return true
   }
 
   async update() {
@@ -375,9 +294,11 @@ export default class Update extends JiuLiPlugin {
 
     updating = true
     try {
-      await this.runUpdate(plugin)
-      if (this.isPkgUp) await this.updatePackage()
-      if (this.isUp) this.restart()
+      if (await this.runUpdate(plugin) && this.isUp) this.restart()
+    } catch (error) {
+      this.isUp = false
+      Bot.makeLog('error', ['更新校验异常', error], 'Update')
+      await this.reply('更新未完成，已阻止重启。请核对工作区、依赖和构建产物。')
     } finally {
       updating = false
     }
@@ -391,14 +312,16 @@ export default class Update extends JiuLiPlugin {
     this.isUp = false
     this.isPkgUp = false
     try {
-      const dirs = await fs.readdir('plugins').catch(() => [])
+      const dirs = await fs.readdir(pluginRoot()).catch(() => [])
       /** 只更新 git 仓库，非仓库目录（system / demo / 自建目录）静默跳过 */
       const gitDirs = (
         await Promise.all(
-          dirs.map(async dir => ((await Bot.fsStat(path.join('plugins', dir, '.git'))) ? dir : null)),
+          dirs.map(async dir => ((await Bot.fsStat(path.join(pluginRoot(), dir, '.git'))) ? dir : null)),
         )
       ).filter(Boolean)
-      const targets = ['', ...gitDirs]
+      const targets = ['', ...gitDirs.sort()]
+      for (const target of targets) if (!await this.preflight(target)) return false
+      if (!await this.confirmForce(targets)) return false
 
       const type = this.e?.msg?.includes('强制') ? '强制更新' : '更新'
       if (!this.quiet) await this.reply(`开始全部${type}，共 ${targets.length} 个仓库`)
@@ -406,7 +329,7 @@ export default class Update extends JiuLiPlugin {
       const results = await Promise.all(
         targets.map(async plugin => {
           const msgs = []
-          const name = plugin || 'JiuLi'
+          const name = plugin || 'MiGao'
           const task = new Update({
             ...this.e,
             reply: msg => {
@@ -420,7 +343,7 @@ export default class Update extends JiuLiPlugin {
           })
           let ok = false
           try {
-            ok = await task.runUpdate(plugin, { silentStart: true })
+            ok = await task.runUpdate(plugin, { silentStart: true, confirmation: confirmedBatch })
           } catch (err) {
             Bot.makeLog('error', [`更新 ${name} 失败`, err], 'Update')
             msgs.push(`「${name}」更新异常：${err?.message || err}`)
@@ -433,7 +356,7 @@ export default class Update extends JiuLiPlugin {
       const failed = []
       const latest = []
       for (const r of results) {
-        if (r.isUp) {
+        if (r.ok && r.isUp) {
           this.isUp = true
           updated.push(r)
         } else if (!r.ok) {
@@ -458,18 +381,21 @@ export default class Update extends JiuLiPlugin {
 
       if (forwardMsgs.length) await this.reply(Bot.makeForwardArray(forwardMsgs))
 
-      if (this.isPkgUp) await this.updatePackage()
+      if (failed.length) {
+        this.isUp = false
+        await this.reply('部分仓库更新失败，已阻止自动重启。')
+        return false
+      }
       if (this.isUp) this.restart()
     } finally {
       updating = false
     }
   }
 
-  async updatePackage() {
-    await this.reply('开始更新依赖')
-    const ret = await this.exec('pnpm install')
-    if (ret.error) await this.reply(`依赖安装失败，请手动执行 pnpm install\n${Bot.String(ret.stderr)}`)
-    return ret
+  async updatePackage(plugin = '', production = false) {
+    const ret = await this.exec('pnpm install --frozen-lockfile --ignore-scripts' + (production ? ' --prod' : ''), plugin)
+    if (ret.error) await this.reply(`「${plugin || 'MiGao'}」依赖安装失败，已阻止重启。`)
+    return !ret.error
   }
 
   /** 延迟一点再重启，保证上面的消息先发出去 */

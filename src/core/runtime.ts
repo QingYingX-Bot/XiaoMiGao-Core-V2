@@ -1,10 +1,12 @@
+import { runtimePaths } from '../../src/bootstrap/paths.js'
+import { pluginResources } from '../../src/bootstrap/plugin-paths.js'
 /**
  * Runtime（e.runtime）
  *
  * 默认只做轻量挂载：不初始化用户信息，也不 import genshin 生态模块（理由见 loadGenshin）。
  * 第三方通过 Runtime.use() 注册了扩展（eagerUser）时才在分发前初始化。
  */
-import type { JiuLiEvent, RenderOptions } from './types.js'
+import type { MiGaoEvent, RenderOptions } from './types.js'
 import cfg from './config/index.js'
 import common from './common.js'
 import Handler from './handler.js'
@@ -14,9 +16,9 @@ export interface RuntimeProvider {
   name: string
   /** 是否需要在分发前初始化用户信息 */
   eagerUser?: boolean
-  initUser?: (e: JiuLiEvent, runtime: Runtime) => any
-  getMysInfo?: (e: JiuLiEvent, targetType: string, runtime: Runtime) => any
-  getUid?: (e: JiuLiEvent, runtime: Runtime) => any
+  initUser?: (e: MiGaoEvent, runtime: Runtime) => any
+  getMysInfo?: (e: MiGaoEvent, targetType: string, runtime: Runtime) => any
+  getUid?: (e: MiGaoEvent, runtime: Runtime) => any
   createMysApi?: (uid: any, ck: any, option: any, isSr: boolean, runtime: Runtime) => any
 }
 
@@ -122,12 +124,12 @@ export default class Runtime {
     return loadGenshin()
   }
 
-  e: JiuLiEvent
+  e: MiGaoEvent
   handler: { has: typeof Handler.has; call: typeof Handler.call; callAll: typeof Handler.callAll }
   private _mysInfo: Record<string, any> = {}
   private _userReady?: Promise<any>
 
-  constructor(e: JiuLiEvent) {
+  constructor(e: MiGaoEvent) {
     this.e = e
     this.handler = {
       has: Handler.has,
@@ -137,15 +139,15 @@ export default class Runtime {
   }
 
   /** 兼容：云崽在分发前调用 Runtime.init(e) */
-  static async init(e: JiuLiEvent) {
+  static async init(e: MiGaoEvent) {
     const runtime = new Runtime(e)
     e.runtime = runtime
     if (Runtime.providers.some(p => p.eagerUser)) await runtime.ready()
     return runtime
   }
 
-  /** JiuLi：轻量挂载，重活留给首次访问 */
-  static attach(e: JiuLiEvent) {
+  /** MiGao：轻量挂载，重活留给首次访问 */
+  static attach(e: MiGaoEvent) {
     if (e.runtime) return e.runtime
     const runtime = new Runtime(e)
     Object.defineProperty(e, 'runtime', {
@@ -281,21 +283,21 @@ export default class Runtime {
   async render(pluginName: string, path: string, data: any = {}, cfgIn: RenderOptions = {}) {
     const { default: renderService } = await import('./render/index.js')
 
-    let filePath = path.replace(/.html$/, '')
+    let filePath = path.replace(/\.html$/, '')
     const paths = filePath.split('/').filter(Boolean)
     filePath = paths.join('/')
 
-    await (globalThis as any).Bot.mkdir(`temp/html/${pluginName}/${filePath}`)
+    await (globalThis as any).Bot.mkdir(`${runtimePaths().temp}/html/${pluginName}/${filePath}`)
 
-    // 模板产物位于 temp/html/<插件>/<子路径>/，故按层级数回退到 plugins/ 下
-    const up = '../'.repeat(paths.length)
-    const pluResPath = `../../../${up}plugins/${pluginName}/resources/`
-    const miaoResPath = `../../../${up}plugins/miao-plugin/resources/`
-    const miaoRoot = `${process.cwd()}/plugins/miao-plugin/resources/`
+    const resources = pluginResources(pluginName, filePath + '.html')
+    const miao = pluginResources('miao-plugin')
+    const pluResPath = resources.url
+    const miaoResPath = miao.url
+    const miaoRoot = miao.directory + '/'
 
     let out = {
       sys: { scale: 1 },
-      copyright: `Created By JiuLi`,
+      copyright: `Created By MiGao · Based on JiuLi`,
       _res_path: pluResPath,
       _miao_path: miaoResPath,
       _tpl_path: `${miaoRoot}common/tpl/`,
@@ -307,14 +309,14 @@ export default class Runtime {
       _plugin: pluginName,
       _htmlPath: filePath,
       pluResPath,
-      tplFile: `./plugins/${pluginName}/resources/${filePath}.html`,
+      tplFile: resources.template,
       saveId: data.saveId || data.save_id || paths[paths.length - 1],
     }
 
     if (cfgIn.beforeRender) out = cfgIn.beforeRender({ data: out }) || out
 
     if (process.argv.includes('dev')) {
-      const saveDir = `temp/ViewData/${pluginName}`
+      const saveDir = `${runtimePaths().temp}/view-data/${pluginName}`
       await (globalThis as any).Bot.mkdir(saveDir)
       const file = `${saveDir}/${out._htmlPath.split('/').join('_')}.json`
       const fs = await import('node:fs/promises')
