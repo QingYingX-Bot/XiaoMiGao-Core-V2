@@ -1,6 +1,8 @@
 import { existsSync } from 'node:fs'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { runtimePaths, assertDataLayout } from '../bootstrap/paths.js'
+import { pluginStatisticsParsers } from '../bootstrap/plugin-manifests.js'
 import { lockDirectory, readInstance } from '../bootstrap/instance-guard.js'
 import { Database } from '../storage/sqlite/database.js'
 import { settings, Statistics } from '../statistics/service.js'
@@ -37,7 +39,9 @@ export async function stats(args) {
   const release = lockDirectory(paths.data)
   try {
     if (['status', 'verify'].includes(cmd)) {
-      const db = new Database(path.dirname(paths.pending), settings(paths), true)
+      const parsers = {}
+      for (const item of pluginStatisticsParsers()) parsers[item.source] = await import(pathToFileURL(item.file).href)
+      const db = new Database(path.dirname(paths.pending), settings(paths), true, parsers)
       try {
         const result = cmd === 'status' ? db.health() : db.verify({ deep })
         console.log(JSON.stringify({ schema: db.version, readonly: true, ...result }, null, 2))
