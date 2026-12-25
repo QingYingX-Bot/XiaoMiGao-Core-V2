@@ -1,5 +1,5 @@
 /**
- * 兼容层：云崽接口，位于 plugins/compat/yunzai/puppeteer/puppeteer.js
+ * 兼容层：云崽接口；旧插件以 `../../lib/puppeteer/puppeteer.js` 导入（lib/ 下为构建生成的转发文件）
  *
  * 截图相关接口走框架的多后端调度（screenshot / screenshots / render / browserInit …），
  * 其余渲染器接口（createBrowser 等）转发给当前后端，

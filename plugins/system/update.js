@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
-import { verifyRelease, needsBuild } from '../../src/bootstrap/build.js'
+import { needsBuild } from '../../src/bootstrap/build.js'
 import { pluginRoot } from '../../src/bootstrap/plugin-paths.js'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -240,7 +240,6 @@ export default class Update extends MiGaoPlugin {
     const before = await this.exec('git rev-parse --verify HEAD',plugin)
     if (before.error || !/^[0-9a-f]{40,64}$/.test(before.stdout)) return false
     this.oldCommitId = await this.getCommitId(plugin)
-    const release = !plugin && verifyRelease(dir)
     if (!this.quiet && !opts.silentStart) await this.reply(`开始更新 ${this.typeName}`)
     const pull = await this.exec('git pull --ff-only --no-rebase --no-autostash',plugin)
     if (pull.error) {
@@ -258,13 +257,8 @@ export default class Update extends MiGaoPlugin {
       await this.reply('无法核对更新文件，已阻止重启。')
       return false
     }
-    const isRelease = !plugin && verifyRelease(dir)
-    if (release !== isRelease) {
-      await this.reply('部署类型发生变化，请在本机核对后重新部署，已阻止重启。')
-      return false
-    }
     this.isPkgUp = /^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$/m.test(changed.stdout)
-    if (this.isPkgUp && !await this.updatePackage(plugin,isRelease)) return false
+    if (this.isPkgUp && !await this.updatePackage(plugin)) return false
     if (!plugin && !await this.build()) return false
     this.isUp = true
     await this.reply(`${this.typeName} 更新成功\n更新时间：${await this.getTime(plugin)}`)
@@ -275,7 +269,6 @@ export default class Update extends MiGaoPlugin {
 
   async build() {
     const dir = this.directory('')
-    if (verifyRelease(dir)) return true
     const ret = await this.exec('pnpm build', '')
     if (ret.error || needsBuild(dir)) {
       await this.reply('内核编译失败或产物不完整，已阻止重启。请在本机核对依赖并重新构建。')
@@ -392,8 +385,8 @@ export default class Update extends MiGaoPlugin {
     }
   }
 
-  async updatePackage(plugin = '', production = false) {
-    const ret = await this.exec('pnpm install --frozen-lockfile --ignore-scripts' + (production ? ' --prod' : ''), plugin)
+  async updatePackage(plugin = '') {
+    const ret = await this.exec('pnpm install --frozen-lockfile --ignore-scripts', plugin)
     if (ret.error) await this.reply(`「${plugin || 'MiGao'}」依赖安装失败，已阻止重启。`)
     return !ret.error
   }

@@ -10,7 +10,7 @@
 - 消息归档、SQLite 统计、动态重算、备份校验和水群榜能力。
 - 统一 Puppeteer 与 Shotium 渲染服务，管理队列、后端选择、模板缓存和进程清理。
 - 非统计 Redis 存储按实例和插件划分命名空间，支持有效期、原子占用和单次消费。
-- 本地类型检查、框架回归、文档检查与本地交付打包流程。
+- 本地类型检查、框架回归与文档检查。
 - `config/compat.yaml` 增加云崽插件兼容开关：`yunzai.game_aliases`、`yunzai.ecosystem_preload`、`yunzai.runtime`。
 
 ### 变更
@@ -18,6 +18,8 @@
 - 品牌和入口统一为 MiGao、`migao`、`migao.mjs` 和默认别名“米糕”，默认跳转地址改为当前 fork。
 - 版本号独立为 `1.0.0`，不再沿用上游 JiuLi 的版本号。
 - 云崽兼容转发层从 `src/compat` 迁移到 `plugins/compat/yunzai`，旧包名（`jiuli` / `md5` / `node-fetch` / `oicq`）改为指向新目录。
+- 以 `-s ours` 记录上游 JiuLi `master`（4.5.3）Git 历史关系，源码树保持本地实现（安全修复已手工移植）。
+- 构建时在 `lib/` 下生成云崽兼容转发文件（`plugins/compat/yunzai` → `lib/`），旧插件硬编码的 `../../lib/config/config.js`、`../../lib/puppeteer/puppeteer.js` 等物理路径恢复可用；转发缺失或过期时判定构建不完整。
 - 重构启动、停止、信号处理、PM2 生命周期、资源归属和扩展卸载流程。
 - 改进日志场景显示、长标识缩短、引用预览和敏感输入过滤。
 - QQBot 插件解耦，继续由独立私有仓库 `plugins/QQBot-Plugin` 维护。
@@ -27,6 +29,7 @@
 - 删除云崽版本伪装配置 `compat.spoof_yunzai`、`framework_version` / `3.1.3` 回退逻辑，以及无代码读取的 `compat.globals`。
 - 删除 `src/compat` 目录（实现全部迁至 `plugins/compat/yunzai`，不保留转发壳）。
 - 移除 Koishi / GsCore / AstrBot 生态兼容层及其配置、测试、文档；仅保留云崽兼容层 `plugins/compat/yunzai`。
+- 删除预编译发布包校验（`migaoBuild` / `verifyRelease`），框架只按源码构建并使用常规依赖安装。
 
 ### 修复
 

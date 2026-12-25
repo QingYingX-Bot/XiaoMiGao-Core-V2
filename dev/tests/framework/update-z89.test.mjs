@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import {buildDigest} from '../../../src/bootstrap/build.js'
 
 const previous=process.cwd()
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'migao-updates-'))
@@ -61,22 +60,6 @@ test('Z86 dependency and build errors block restart, install precedes build',asy
     if(fail==='pnpm build')assert.ok(calls.findIndex(c=>c.startsWith('pnpm install'))<calls.indexOf('pnpm build'))
   }
 })
-test('Z86 verified release uses production dependencies without building',async()=>{
-  for(const dir of ['src','lib'])fs.mkdirSync(dir)
-  fs.writeFileSync('tsconfig.json','{}')
-  fs.writeFileSync('lib/index.js','ok')
-  fs.writeFileSync('package.json',JSON.stringify({migaoBuild:buildDigest(root)}))
-  const {u,calls}=fixture()
-  await u.update()
-  assert.ok(calls.some(c=>c.includes('--prod')))
-  assert.ok(!calls.includes('pnpm build'))
-  assert.equal(calls.at(-1),'restart')
-  fs.writeFileSync('lib/index.js','changed')
-  const invalid=fixture()
-  await assert.rejects(invalid.u.runUpdate(),/预编译/)
-  assert.ok(!invalid.calls.includes('restart'))
-})
-
 test('Z86 mixed batch suppresses restart after a plugin failure',async t=>{
   fs.mkdirSync('plugins/fixture',{recursive:true})
   const {u,calls}=fixture()

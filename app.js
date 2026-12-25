@@ -9,21 +9,19 @@
  *   node . stop       请求正在运行的实例退出
  */
 import fs from 'node:fs'
-import { verifyRelease } from './src/bootstrap/build.js'
 import { fileURLToPath } from 'node:url'
 // New database and log files are private to the instance owner.
 process.umask(0o077)
-verifyRelease(fileURLToPath(new URL('.',import.meta.url)))
 // The executable owns cwd. Library imports never change it.
 import { runtimeDirectory } from './src/bootstrap/instance-config.js'
 process.chdir(runtimeDirectory(fileURLToPath(new URL('.', import.meta.url))))
 
-/** lib/core 是编译产物（不入库）：新克隆的机器上还没编译，这里给出明确指引而不是模块找不到 */
-if (!fs.existsSync(new URL('./lib/core/start.js', import.meta.url))) {
+/** lib/ 是编译产物（不入库，含内核与云崽兼容转发）：新克隆的机器上还没编译，这里给出明确指引而不是模块找不到 */
+if (!fs.existsSync(new URL('./lib/core/start.js', import.meta.url)) || !fs.existsSync(new URL('./lib/config/config.js', import.meta.url))) {
   console.error(
     [
       '',
-      '  lib/core 不存在：内核还没编译（编译产物不入库，克隆后需要先构建）。',
+      '  lib/ 不完整：内核或云崽兼容转发还没生成（编译产物不入库，克隆后需要先构建）。',
       '',
       '  任选其一：',
       '    node migao b     # 只编译内核',

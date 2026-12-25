@@ -27,7 +27,7 @@
     "restart": "node migao.mjs rs",
     "rs": "node migao.mjs rs",
     "log": "node migao.mjs log",
-    "build": "tsc",
+    "build": "tsc && node dev/scripts/build-compat-lib.mjs",
     "watch": "tsc --watch",
     "typecheck": "tsc --noEmit",
     "test": "npm run typecheck && npm run test:framework && npm run docs:check",

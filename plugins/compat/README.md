@@ -21,6 +21,15 @@ plugins/compat/
 根 `package.json` 通过 link 依赖引用 `plugins/compat/yunzai/modules/{jiuli,md5,node-fetch,oicq}`。
 本目录根下没有 `index.js`，不会被当作生态兼容插件加载；`yunzai/` 由适配器、系统插件和旧云崽插件按路径引用。
 
+## 旧路径转发（lib/）
+
+旧云崽插件把 `../../lib/config/config.js`、`../../lib/common/common.js`、`../../lib/puppeteer/puppeteer.js` 这类物理路径硬编码在源码里，Node 无法重定向。`lib/` 是编译产物（不入库），因此构建时会在 `lib/` 下生成同名转发文件：
+
+- `pnpm build` = `tsc && node dev/scripts/build-compat-lib.mjs`；`migao.mjs` 的 `build` / `start` 自动重建同样会生成
+- 规则见 `src/bootstrap/build.js` 的 `compatForwards()`：`plugins/compat/yunzai/<x>.js` → `lib/<x>.js`；`modules/` 不镜像（旧包名走 link 依赖）
+- 转发内容为 `export * from` + `export { default } from`，与兼容层共享同一实例（如 `cfg`、`plugin`）
+- 转发缺失或过期时 `needsBuild()` 判定构建不完整，`app.js` / 更新流程会提示或阻止重启
+
 ## 配置
 
 `defaults/compat.yaml`（实例可覆盖 `config/compat.yaml`）：

@@ -72,27 +72,30 @@ test('Z81 startup, maintenance and management share interrupted migration checks
   }
 })
 
-import {buildDigest,needsBuild} from '../../../src/bootstrap/build.js'
-test('Z83 release ignores checkout dates and rejects changed, missing or extra content',t=>{
+import {needsBuild,writeCompatForwards} from '../../../src/bootstrap/build.js'
+test('Z83 build also emits physical yunzai forwards under lib',t=>{
   const root=fixture(t)
-  for(const file of ['src/index.ts','lib/index.js','tsconfig.json']) {
+  for(const file of ['src/index.ts','lib/index.js','lib/index.d.ts','tsconfig.json','plugins/compat/yunzai/config/config.js','plugins/compat/yunzai/util.js']){
     const target=path.join(root,file)
     fs.mkdirSync(path.dirname(target),{recursive:true})
     fs.writeFileSync(target,'{}')
   }
-  fs.writeFileSync(path.join(root,'package.json'),JSON.stringify({migaoBuild:buildDigest(root)}))
-  fs.utimesSync(path.join(root,'lib/index.js'),1,1)
+  const future=new Date(Date.now()+60000)
+  fs.utimesSync(path.join(root,'lib/index.js'),future,future)
+  assert.equal(needsBuild(root),true)
+  assert.equal(writeCompatForwards(root),2)
   assert.equal(needsBuild(root),false)
-  for(const file of ['lib/extra.js','src/index.ts','lib/index.js']){
-    const target=path.join(root,file)
-    fs.writeFileSync(target,'xx')
-    assert.throws(()=>needsBuild(root),/预编译/)
-    fs.unlinkSync(target)
-    if(file!=='lib/extra.js') {
-      assert.throws(()=>needsBuild(root),/预编译/)
-      fs.writeFileSync(target,'{}')
-    }
-  }
+  assert.equal(writeCompatForwards(root),0)
+  const config=fs.readFileSync(path.join(root,'lib/config/config.js'),'utf8')
+  assert.match(config,/from '\.\.\/\.\.\/plugins\/compat\/yunzai\/config\/config\.js'/)
+  assert.match(fs.readFileSync(path.join(root,'lib/util.js'),'utf8'),/from '\.\.\/plugins\/compat\/yunzai\/util\.js'/)
+  fs.unlinkSync(path.join(root,'lib/config/config.js'))
+  assert.equal(needsBuild(root),true)
+  fs.writeFileSync(path.join(root,'lib/stale.js'),'/** 云崽兼容转发（构建生成，勿手工修改）：目标 gone.js */\n')
+  fs.writeFileSync(path.join(root,'lib/own.js'),'export const keep = 1\n')
+  assert.equal(writeCompatForwards(root),1)
+  assert.equal(fs.existsSync(path.join(root,'lib/stale.js')),false)
+  assert.equal(fs.existsSync(path.join(root,'lib/own.js')),true)
 })
 
 test('Z88 config and plugin destinations cannot overlap each other or protected paths',t=>{

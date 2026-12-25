@@ -10,7 +10,7 @@
  *   node migao.mjs build|status
  */
 import { readInstance } from './src/bootstrap/instance-guard.js'
-import { needsBuild } from './src/bootstrap/build.js'
+import { needsBuild, writeCompatForwards } from './src/bootstrap/build.js'
 import { runtimePaths, assertDataLayout } from './src/bootstrap/paths.js'
 import { frameworkDependencyHint } from './src/bootstrap/plugin-paths.js'
 import { assertMigrated, configRoot, defaultRoot, sections, readObject } from './src/bootstrap/config-layout.js'
@@ -290,6 +290,7 @@ function ensureBuild({ auto = true } = {}) {
   info('正在编译内核（tsc）…')
   const ret = run(process.execPath, [path.join(ROOT,'node_modules/typescript/bin/tsc')], { cwd: ROOT })
   if (ret.status !== 0) fail('编译失败，请检查 src/ 下的 TypeScript 错误')
+  writeCompatForwards(ROOT)
   ok('内核编译完成')
   return true
 }
@@ -524,10 +525,10 @@ function cmdLog(args) {
 }
 
 function cmdBuild() {
-  if (Object.hasOwn(JSON.parse(fs.readFileSync(path.join(ROOT,'package.json'),'utf8')),'migaoBuild')) fail('当前是预编译包目录，请在源码目录构建')
   ensureDeps()
   const ret = run(process.execPath, [path.join(ROOT,'node_modules/typescript/bin/tsc')], { cwd: ROOT })
   if (ret.status !== 0) fail('编译失败')
+  writeCompatForwards(ROOT)
   ok('内核编译完成')
 }
 

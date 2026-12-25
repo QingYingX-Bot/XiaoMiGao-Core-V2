@@ -16,7 +16,7 @@ MiGao 是一个**个人自用项目**，目标是让本机机器人框架稳定�
 - 改进日志场景显示、长标识缩短、引用预览和敏感输入过滤。
 - 保留 `jiuli` 导入别名和必要的旧配置读取入口，不继续扩大通用兼容范围。
 - 增加本地类型检查、框架回归和文档检查。
-- 版本号独立为 `1.0.0`，移除云崽版本伪装；云崽兼容层迁至 `plugins/compat/yunzai`。
+- 版本号独立为 `1.0.0`，移除云崽版本伪装；云崽兼容层迁至 `plugins/compat/yunzai`，构建时在 `lib/` 生成旧插件硬编码路径（`../../lib/config/config.js` 等）的物理转发。
 
 变更记录见 [CHANGELOG.md](CHANGELOG.md)，上游 JiuLi 历史见 [CHANGELOG.JL.md](CHANGELOG.JL.md)。
 
