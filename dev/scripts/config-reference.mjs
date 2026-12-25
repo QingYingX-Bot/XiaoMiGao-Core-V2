@@ -2,11 +2,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { defaultRoot, readObject } from '../../src/bootstrap/config-layout.js'
 
-const output = new URL('../../docs/v2/configuration-reference.md', import.meta.url)
+const output = new URL('../../docs/configuration-reference.md', import.meta.url)
 const lines = [
   '# MiGao 配置字段',
   '',
-  '由 `pnpm docs:config` 从框架默认配置生成。只列框架默认值，不读取实例，也不导入第三方插件 schema。目录、迁移和优先级见[配置指南](../configuration.md)。',
+  '由 `pnpm docs:config` 从框架默认配置生成。只列框架默认值，不读取实例，也不导入第三方插件 schema。目录、迁移和优先级见[配置指南](configuration.md)。',
   '',
   '生效列给出可靠的应用方式。热读指启用监听后，文件变更约 5 秒通过校验，后续读取使用新值。已创建的连接和任务仍需重启。PM2 表内为生成模板，生成时注入实例路径、进程名、解释器和环境。',
 ]

@@ -11,7 +11,7 @@
 - [Redis 缓存](../redis.md)
 - [消息归档与统计](../statistics.md)
 - [水群榜](../message-ranking.md)
-- [运行契约](../v2/runtime-contracts.md)
-- [默认配置字段](../v2/configuration-reference.md)
+- [运行契约](../runtime-contracts.md)
+- [默认配置字段](../configuration-reference.md)
 
-历史报告中的旧目录、旧测试数量和平台观察只代表对应轮次，不代替当前验收。
+各轮审计的原始日志已从文档目录清理，需要时从 Git 历史查看；它们只代表当时轮次，不代替当前验收。

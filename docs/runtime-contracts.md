@@ -1,6 +1,6 @@
 # MiGao 框架契约与恢复说明
 
-本文件描述当前框架运行契约。框架当前验收见[统一验收](../acceptance.md)。平台适配器、账号登录和业务插件的验收由各自仓库维护，不放入框架仓库。
+本文件描述当前框架运行契约。框架当前验收见[统一验收](acceptance.md)。平台适配器、账号登录和业务插件的验收由各自仓库维护，不放入框架仓库。
 
 ## 安装目录与实例目录
 
@@ -8,7 +8,7 @@
 
 `MIGAO_CONFIG_DIR`、`MIGAO_PLUGINS_DIR`、`MIGAO_RENDERERS_DIR` 分别覆盖配置、扩展和后端代码目录。旧 XMG / JIULI 环境变量保留兼容，新的 MIGAO 值优先。默认后端代码来自实例 renderers（如果存在），否则来自安装目录；后端配置统一写入实例 `config/renderers/<name>.yaml`。内置后端按同名路径从 defaults/renderers 读取默认值。
 
-配置目录与合并规则见[配置指南](../configuration.md)。文件读操作不创建配置，初始化开启监听。add/change/unlink 经防抖后重读，解析或校验失败保留有效快照，删除实例覆盖恢复默认。
+配置目录与合并规则见[配置指南](configuration.md)。文件读操作不创建配置，初始化开启监听。add/change/unlink 经防抖后重读，解析或校验失败保留有效快照，删除实例覆盖恢复默认。
 
 ## 核心服务与旧门面
 
@@ -101,4 +101,4 @@ Shotium 的独立 Worker 在后端代码目录的 runtime 内运行，按实例�
 
 渲染后端动态导入与工厂调用共享每后端默认 10 秒初始化预算（RendererLoader 构造参数 initTimeoutMs 优先，其次为 config/renderer.yaml 的 init_timeout_ms）；工厂可通过第二参数 {signal} 响应停止和超时。迟到导入不调用工厂，迟到对象尝试清理；异步超时不能中断同步 JS 或撤销模块顶层副作用。相关边界由框架回归覆盖。
 
-所有后端对象清理共用 dispose 优先、否则 stop(browser)/stop() 的选择规则和 2 秒等待预算；停止后交接及迟到对象遵循同一规则。已注册的同一对象免于重复清理，空 browser 调用无参 stop()。见[当前验收](../acceptance.md)。
+所有后端对象清理共用 dispose 优先、否则 stop(browser)/stop() 的选择规则和 2 秒等待预算；停止后交接及迟到对象遵循同一规则。已注册的同一对象免于重复清理，空 browser 调用无参 stop()。见[当前验收](acceptance.md)。

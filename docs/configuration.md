@@ -34,7 +34,7 @@
 2. 业务读取沿用 cfg.bot、cfg.getPerf()、cfg.getOther() 等接口。群规则按 default、机器人:default、群、机器人:群的顺序覆盖。主人标识仅按首个冒号拆分。系统主人命令一次写入 master 和 masterQQ。账号绑定由插件维护，框架只读取通用主人权限。
 3. 默认插件并发 auto，按 CPU 并行度计算，上限 8。当前自用实例显式保留 4。Redis 模板 DB 9，降级开关位于 redis.yaml。降级到内存时重启会丢数据。
 4. 核心文件监听忽略初次扫描，新增、修改和删除防抖约 5 秒。解析或已定义的字段校验失败保留上一份有效配置。启动开关、连接、渲染器和任务建议重启应用。需要独立轮询配置的插件应在自己的资源范围内监听和清理。管理权限在成功重读后的下一次指令生效，连接参数变化后由插件同步账号。
-5. [字段表](v2/configuration-reference.md)由 `pnpm docs:config` 生成，使用 `pnpm docs:check` 检查漂移。字段表只包含框架默认配置，插件字段由插件文档说明。
+5. [字段表](configuration-reference.md)由 `pnpm docs:config` 生成，使用 `pnpm docs:check` 检查漂移。字段表只包含框架默认配置，插件字段由插件文档说明。
 
 ## 离线检查和迁移
 

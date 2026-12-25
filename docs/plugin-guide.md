@@ -31,7 +31,7 @@ export default class Example extends MiGaoPlugin {
 
 渲染调用统一服务，由服务管理并发、模板路径排队和后端释放。静态模板可用 Shotium；需要脚本时用 Puppeteer。不要关闭配置提供的外部浏览器；自行创建的页面、连接和浏览器需登记释放。
 
-热重载恢复旧类不等于回滚外部状态。模块缓存与第三方副作用的边界、错误恢复和幂等计数对账见 [框架契约](v2/runtime-contracts.md)。
+热重载恢复旧类不等于回滚外部状态。模块缓存与第三方副作用的边界、错误恢复和幂等计数对账见 [框架契约](runtime-contracts.md)。
 
 ## 插件清单（package.json → migao）
 
@@ -60,13 +60,13 @@ export default class Example extends MiGaoPlugin {
 - 持久化 Map 的父项被删除、替换或清空后，旧嵌套引用不可再写入；重新从当前父项取得引用。失效写入明确报错，不会悄悄恢复旧数据。
 - `getRenderer(name)` 保留后端属性、方法接收者及同步返回值；render 进入框架队列，其他异步方法进入排空跟踪，服务停止后方法调用被拒绝。
 
-最新验收范围和证据见 [当前验收](acceptance.md)，详细契约见 [运行契约](v2/runtime-contracts.md)。
+最新验收范围和证据见 [当前验收](acceptance.md)，详细契约见 [运行契约](runtime-contracts.md)。
 
 渲染后端工厂返回的对象不符合契约时，加载器会先调用 dispose（或 stop）清理，再跳过该后端；清理失败会记录错误，继续加载其他后端。
 
 自定义插件目录同时用于原生 resDir、render 和 e.runtime.render。resDir 保留末尾路径分隔符，支持既有文件名拼接用法。模板文件用绝对本机路径定位，HTML 中的 pluResPath / _res_path 使用编码后的 file URL，以支持空格和外部目录。无效后端清理最多等待 2 秒，超时记错并继续；期限不能强制终止第三方后台任务。多个模板 Markdown 或模板与普通 Markdown 混排应拆成独立消息，本地构造器会在上传前拒绝。
 
-补充边界：模板 Markdown 的扁平、嵌套 data 和 SDK 格式统一校验。渲染后端导入及初始化共享默认 10 秒期限，工厂第二参数 {signal} 可用于取消；超时返回的对象仍须能够清理。相关边界由框架回归覆盖，详见[运行契约](v2/runtime-contracts.md)。
+补充边界：模板 Markdown 的扁平、嵌套 data 和 SDK 格式统一校验。渲染后端导入及初始化共享默认 10 秒期限，工厂第二参数 {signal} 可用于取消；超时返回的对象仍须能够清理。相关边界由框架回归覆盖，详见[运行契约](runtime-contracts.md)。
 
 ## 配置更新
 

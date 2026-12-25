@@ -12,7 +12,7 @@
 
 ## 使用与维护
 
-- [数据库表及唯一键](statistics-schema.md) · [日志边界](v2/runtime-contracts.md)
+- [数据库表及唯一键](statistics-schema.md) · [日志边界](runtime-contracts.md)
 - [水群榜与统计口径](message-ranking.md) · [动态重算](statistics-rebuild.md) · [备份与故障处理](statistics-recovery.md)
 - [统计规则](message-ranking.md) · [动态重算](statistics-rebuild.md) · [备份与故障处理](statistics-recovery.md)
 

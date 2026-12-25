@@ -28,7 +28,7 @@ flowchart TD
 
 框架不实现具体平台的业务协议。适配器插件负责登录、平台事件和发送协议，虚拟账号用于验证框架契约。
 
-详见[运行契约](v2/runtime-contracts.md)和[当前验收](acceptance.md)。
+详见[运行契约](runtime-contracts.md)和[当前验收](acceptance.md)。
 
 ## 四批收尾后的职责补充
 
@@ -38,7 +38,7 @@ flowchart TD
 
 扩展执行归属以实际回调为单位；卸载失败保留隔离状态。Level 在执行嵌套写入时校验引用仍属于当前父项；渲染服务在全部后端加载完成后才发布 ready，模板缓存容量独立于文件监听开关。
 
-项目直接通过源码更新，不使用 GitHub Actions 或发布包。当前验收与恢复边界见 [验收汇总](acceptance.md)。历史 A～J、K～T 报告保留原始证据。
+项目直接通过源码更新，不使用 GitHub Actions 或发布包。当前验收与恢复边界见 [验收汇总](acceptance.md)。
 
 ## 开发与运行边界
 
