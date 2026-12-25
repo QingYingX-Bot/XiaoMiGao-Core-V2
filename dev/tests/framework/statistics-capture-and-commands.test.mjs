@@ -156,7 +156,7 @@ test('Z140 failed reparse never switches the active ranking generation', async (
 })
 
 test('Z147–154 water commands enforce account and scene boundaries, render failure falls back to text', async (t) => {
-  const { default: Plugin } = await import('../../../plugins/message-stats/index.js')
+  const { default: Plugin } = await import('../../../plugins/system/message-stats.js')
   const old = globalThis.Bot
   t.after(() => { globalThis.Bot = old })
   globalThis.Bot = {

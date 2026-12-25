@@ -1,6 +1,6 @@
-import { showClassic } from './resources/views.mjs'
-import { wrapHtml } from './resources/classic/templates.mjs'
-import { avatar, clearAvatars } from './resources/avatar.mjs'
+import { showClassic } from './message-stats/views.mjs'
+import { wrapHtml } from './message-stats/classic/templates.mjs'
+import { avatar, clearAvatars } from './message-stats/avatar.mjs'
 import { MiGaoPlugin } from 'migao'
 import { randomUUID } from 'node:crypto'
 const raw = (x) => (x == null ? undefined : String(x).replace(/^\d+:/, ''))

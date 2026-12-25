@@ -31,7 +31,7 @@
 
 ## 展示与数据边界
 
-旧版模板及共享组件位于 plugins/message-stats/resources/classic，views.mjs 提供数据，ranking.html 是宿主渲染入口。实际截图选择 #container，宽 860 CSS 像素。用户头像优先使用适配器提供的可用地址。头像只从允许的 HTTPS 域名下载并内联，在 data/framework/statistics/avatars/ 缓存七天，失败时用首字。插件可以通过 normalizeAvatar 规范化平台头像地址。图片渲染失败回退同一组数据生成的文字。
+旧版模板及共享组件位于 plugins/system/message-stats/classic，views.mjs 提供数据，plugins/system/resources/ranking.html 是宿主渲染入口。实际截图选择 #container，宽 860 CSS 像素。用户头像优先使用适配器提供的可用地址。头像只从允许的 HTTPS 域名下载并内联，在 data/framework/statistics/avatars/ 缓存七天，失败时用首字。插件可以通过 normalizeAvatar 规范化平台头像地址。图片渲染失败回退同一组数据生成的文字。
 
 统计受平台投递、接收范围和在线时间限制。旧版页脚“统计范围：不限”指没有人为设置查询起点，不保证平台投递完整。已隐藏成员有单独提示。普通 rank 查询保留接收范围和覆盖记录。断线与部分接收检查覆盖整个查询窗口，明细最多 20 段。零值只表示没有归档到有效消息。
 

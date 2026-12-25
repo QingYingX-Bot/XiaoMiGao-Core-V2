@@ -11,7 +11,6 @@
 | `system/` | 框架 | 内置功能：帮助 / 设置主人 / 状态与诊断 / 自动处理（好友·邀请·退群）/ 重载·重启·撤回 / 更新 / 日志 / 水群统计 … | 不要整删 |
 | `adapter/` | 框架 | `stdin.js` 终端交互、`mock.js` 调试 | 不要删 |
 | `other/` | 框架 | 旧云崽路径别名：仅保留 `update.js`（转发到 `system/update.js`），加载器跳过，不作为插件扫描 | 不要删 |
-| `message-stats/` | 框架 | 水群榜 / 消息统计插件（命令入口、模板与图表渲染资源） | 不要整删 |
 | `<第三方>/` | 别人 | clone 来的插件，**不入 git**，依赖由 `pnpm install` 装 | 随意 |
 
 自带演示已移除，CLI 从 `src/cli/templates/` 创建用户插件。内置适配器只保留 `stdin` 与 `mock`（mock 另需 `MIGAO_MOCK=1`）。旧云崽兼容已收缩为构建生成的 4 个 `lib/` 转发（`config/config.js`、`common/common.js`、`renderer/loader.js`、`plugins/config.js`）和 `other/update.js`，供后续 Mys / ICQQ 插件使用。详见[配置指南](../docs/configuration.md)。

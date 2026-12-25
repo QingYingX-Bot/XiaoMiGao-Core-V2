@@ -8,8 +8,8 @@ import { project, waterAdmin } from '../../../lib/storage/sqlite/water.js'
 import { settings } from '../../../lib/statistics/service.js'
 import { snapshot } from '../../../lib/statistics/parser.js'
 import { Media } from '../../../lib/statistics/media.js'
-import { avatar, clearAvatars } from '../../../plugins/message-stats/resources/avatar.mjs'
-import { parseRange } from '../../../plugins/message-stats/resources/range.mjs'
+import { avatar, clearAvatars } from '../../../plugins/system/message-stats/avatar.mjs'
+import { parseRange } from '../../../plugins/system/message-stats/range.mjs'
 import { messageEvent, noticeEvent } from '../fixtures/statistics-events.mjs'
 
 function setup(t) {
@@ -126,7 +126,7 @@ test('Z212,222 mixed messages count once by old priority. Personal periods share
 
 test('Z216–221 old commands, hidden count, out-of-list self, escaped names, permissions, private fallback and member refresh', async (t) => {
   const { add, db, rank, cfg } = setup(t)
-  const { default: Plugin } = await import('../../../plugins/message-stats/index.js')
+  const { default: Plugin } = await import('../../../plugins/system/message-stats.js')
   const p = new Plugin()
   p.render = (_, v) => v.documentHtml
   p.reply = (x) => x

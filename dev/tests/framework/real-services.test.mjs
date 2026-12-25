@@ -140,7 +140,7 @@ test('UY: real dispatcher selects Shotium, scripts select Puppeteer and backend 
  assert.ok(shot.paths.session.includes('/renderers/shotium/runtime/'));assert.equal(await fs.readlink(`/proc/${shot.child.pid}/cwd`),shot.paths.session)
  assert.equal((await fs.readdir(shot.paths.html)).length,0);assert.ok(shot.engine)
  await fs.writeFile('plain.html','<html><body style="width:120px;height:80px">MiGao</body></html>');const batch=await Promise.all(Array.from({length:32},(_,i)=>service.render('load/'+i,{tplFile:'plain.html',imgType:'png'})));assert.ok(batch.every(Buffer.isBuffer));assert.equal(shot.pending.size,0);assert.equal((await fs.readdir(shot.paths.html)).length,0)
- const {default:Water}=await import('../../../plugins/message-stats/index.js')
+ const {default:Water}=await import('../../../plugins/system/message-stats.js')
  const oldBot=globalThis.Bot
  t.after(()=>{globalThis.Bot=oldBot})
  const self={name:'示例',key:'x',msgCount:20,wordCount:42,activeDays:2,share:1}
@@ -152,7 +152,7 @@ test('UY: real dispatcher selects Shotium, scripts select Puppeteer and backend 
  for(const [kind,cmd] of Object.entries({rank:'水群总榜',detail:'水群查询',card:'水群统计',help:'水群帮助'})){
    const documentHtml=await water.show({msg:'#'+cmd,self_id:'456',platform:'QQ-group',group_id:'g',user_id:'x'})
    assert.ok(documentHtml.includes('bot.message.'+kind))
-   const fixture={tplFile:fileURLToPath(new URL('../../../plugins/message-stats/resources/ranking.html',import.meta.url)),selector:'#container',documentHtml,imgType:'png'}
+   const fixture={tplFile:fileURLToPath(new URL('../../../plugins/system/resources/ranking.html',import.meta.url)),selector:'#container',documentHtml,imgType:'png'}
    for(const renderer of [shot,browser]){
      const image=await renderer.render('water/'+kind,{...fixture})
      assert.ok(Buffer.isBuffer(image))

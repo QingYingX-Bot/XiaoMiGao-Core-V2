@@ -119,7 +119,7 @@ test('Z201–204 commands use actual aggregates, cross-group personal periods an
   add('me', 'h')
   add('me', '')
   add('x')
-  const { default: Plugin } = await import('../../../plugins/message-stats/index.js')
+  const { default: Plugin } = await import('../../../plugins/system/message-stats.js')
   const old = globalThis.Bot
   t.after(() => (globalThis.Bot = old))
   globalThis.Bot = {

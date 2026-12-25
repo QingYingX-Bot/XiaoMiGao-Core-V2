@@ -51,6 +51,10 @@
 - 合并 `restart.js`/`reload.js`/`recallReply.js` 为 `plugins/system/ops.js`（`Start` / `Restart` / `Reload` / `RecallReply`），`update.js` 改引该文件。
 - 把 `diagnose.js` 并入 `plugins/system/status.js`（`Status` + `Diagnose` 两个导出类）。
 
+### 重构（水群榜迁入 system）
+
+- `plugins/message-stats` 平铺迁入 `plugins/system`：入口 `plugins/system/message-stats.js`，辅助模块 `plugins/system/message-stats/*.mjs`（含 `classic/`），模板 `plugins/system/resources/ranking.html`；删除旧目录，测试与 `docs/message-ranking.md`、`plugins/README.md` 同步。
+
 ### 重构（JS/TS 统一）
 
 - 运行期手写 JS 转为 TypeScript 并编译到 `lib/`：`src/statistics/*`、`src/storage/sqlite/*`、`src/core/{privacy,attachments}.ts`、`src/core/listeners/*`；删除手写 `src/statistics/service.d.ts`，补充 `src/bootstrap/plugin-manifests.d.ts`。
