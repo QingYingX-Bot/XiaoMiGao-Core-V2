@@ -8,7 +8,7 @@ export const configRoot = (cwd = process.cwd()) =>
   path.resolve(cwd, process.env.MIGAO_CONFIG_DIR || process.env.JIULI_CONFIG_DIR || 'config')
 export const sections = ['core','logger','plugins','groups','permissions','server','redis','statistics','renderer','compat']
 export const sources = {
-  bot: ['core','logger','plugins'], migao: ['core','plugins','redis'], jiuli: ['core','plugins','redis'],
+  bot: ['core','logger','plugins','compat'], migao: ['core','plugins','redis'], jiuli: ['core','plugins','redis'],
   other: ['permissions'], group: ['groups']
 }
 export function mergeConfig(...layers) {
@@ -33,7 +33,8 @@ export function readObject(file, strict = false) {
 }
 export function logical(name, get) {
   if (name === 'bot') {
-    const {compat, perf, ...bot} = mergeConfig(get('core'),get('logger'),get('plugins'))
+    const legacy = get('compat')?.yunzai?.legacy ?? {}
+    const {compat, perf, ...bot} = mergeConfig(get('core'),get('logger'),get('plugins'),legacy)
     return bot
   }
   if (name === 'migao' || name === 'jiuli') {

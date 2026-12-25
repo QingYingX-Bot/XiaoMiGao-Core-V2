@@ -1,6 +1,8 @@
-# 云崽（Yunzai）插件兼容开关
-# 仅保留云崽兼容层 plugins/compat/yunzai；Koishi / GsCore / AstrBot 生态兼容已移除。
+# 云崽（Yunzai）插件兼容开关与旧插件读取的遗留字段
+# legacy 字段存放在这里，但通过 cfg.bot 视图继续暴露给 Mys 等旧云崽插件
 yunzai:
-  game_aliases: false
-  ecosystem_preload: false
   runtime: true
+  legacy:
+    proxyAddress: null
+    msg_type_count: false
+    "/→#": true

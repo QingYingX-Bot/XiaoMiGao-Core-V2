@@ -8,9 +8,10 @@
 
 |字段|默认值|生效|
 |---|---|---|
-|`yunzai.game_aliases`|`false`|重启|
-|`yunzai.ecosystem_preload`|`false`|重启|
 |`yunzai.runtime`|`true`|重启|
+|`yunzai.legacy.proxyAddress`|`null`|重启|
+|`yunzai.legacy.msg_type_count`|`false`|重启|
+|`yunzai.legacy./→#`|`true`|重启|
 
 ## core.yaml
 
@@ -28,9 +29,6 @@
 |`online_msg_exp`|`1440`|重启|
 |`file_to_url_time`|`1`|重启|
 |`file_to_url_times`|`null`|重启|
-|`msg_type_count`|`false`|仅旧宿主兼容，新统计忽略|
-|`/→#`|`true`|重启|
-|`proxyAddress`|`null`|重启|
 |`file_max_bytes`|`33554432`|重启|
 |`file_max_count`|`512`|重启|
 |`perf.event_max_pending`|`256`|重启|

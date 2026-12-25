@@ -8,29 +8,7 @@ let installing = false
 
 /** 常用插件源；#安装插件 不带参数时列出其中尚未安装的 */
 const list = {
-  Atlas: 'https://gitee.com/Nwflower/atlas',
-  genshin: 'https://git.trss.me/Yunzai-genshin',
-  'DF-Plugin': 'https://gitee.com/DenFengLai/DF-Plugin',
-  'ws-plugin': 'https://gitee.com/xiaoye12123/ws-plugin',
-  'TRSS-Plugin': 'https://git.trss.me/TRSS-Plugin',
-  'miao-plugin': 'https://gitcode.com/TimeRainStarSky/miao-plugin.git',
-  'Philia-Plugin': 'https://org.trss.me/Yunzai-Philia-Plugin',
-  'Guoba-Plugin': 'https://gitee.com/guoba-yunzai/guoba-plugin',
-  'yenai-plugin': 'https://gitee.com/yeyang52/yenai-plugin',
-  'flower-plugin': 'https://gitee.com/Nwflower/flower-plugin',
-  'xianyu-plugin': 'https://gitee.com/suancaixianyu/xianyu-plugin',
-  'earth-k-plugin': 'https://gitee.com/SmallK111407/earth-k-plugin',
-  'useless-plugin': 'https://gitee.com/SmallK111407/useless-plugin',
-  'StarRail-plugin': 'https://gitee.com/hewang1an/StarRail-plugin',
-  'xiaoyao-cvs-plugin': 'https://gitcode.com/TimeRainStarSky/xiaoyao-cvs-plugin.git',
-  'trss-xianxin-plugin': 'https://gitee.com/snowtafir/xianxin-plugin',
-  'Telegram-Plugin': 'https://git.trss.me/Yunzai-Telegram-Plugin',
-  'Discord-Plugin': 'https://git.trss.me/Yunzai-Discord-Plugin',
-  'WeChat-Plugin': 'https://git.trss.me/Yunzai-WeChat-Plugin',
-  'Route-Plugin': 'https://git.trss.me/Yunzai-Route-Plugin',
   'ICQQ-Plugin': 'https://git.trss.me/Yunzai-ICQQ-Plugin',
-  'KOOK-Plugin': 'https://git.trss.me/Yunzai-KOOK-Plugin',
-  'Secluded-Plugin': 'https://github.com/Lovely02Y/Secluded-Adapter',
 }
 
 /** 去掉 -Plugin 后缀的短名 → 全名，`#安装ICQQ` 也能命中 `ICQQ-Plugin` */

@@ -3,14 +3,14 @@ import { pluginResources } from '../../src/bootstrap/plugin-paths.js'
 /**
  * Runtime（e.runtime）
  *
- * 默认只做轻量挂载：不初始化用户信息，也不 import genshin 生态模块（理由见 loadGenshin）。
- * 第三方通过 Runtime.use() 注册了扩展（eagerUser）时才在分发前初始化。
+ * 轻量挂载到每条消息：默认不初始化用户信息，也不自动加载任何外部生态。
+ * 第三方可通过 Runtime.use() 注册 provider（initUser / getMysInfo / getUid / createMysApi），
+ * 需要 e.runtime 的旧云崽插件从 provider 取数据；没有 provider 时相关方法返回 false / undefined。
  */
 import type { MiGaoEvent, RenderOptions } from './types.js'
 import cfg from './config/index.js'
 import common from './common.js'
 import Handler from './handler.js'
-import { logger } from './log.js'
 
 export interface RuntimeProvider {
   name: string
@@ -22,111 +22,17 @@ export interface RuntimeProvider {
   createMysApi?: (uid: any, ck: any, option: any, isSr: boolean, runtime: Runtime) => any
 }
 
-/** genshin 生态懒加载入口，不存在时各项为 undefined */
-const genshin: Record<string, any> = { loaded: false }
-
-/** 共享同一个 import Promise：并发拿到的不会是"加载到一半"的对象 */
-let genshinLoading: Promise<Record<string, any>> | null = null
-/** 刷新代数：连续重载时只让最新一代的 import 结果写回缓存，避免旧代数覆盖新引用 */
-let genshinGeneration = 0
-
-/**
- * 取 genshin 生态模块
- *
- * **只有 `Runtime.ecosystemReady`（genshin 插件已成功加载）时才真的去 import**：
- * 那些模块是 genshin 插件自己 import 的，加载成功时这里全是 ESM 缓存命中，不产生求值；
- * 插件缺失 / 加载报错时它的模块图可能停在 errored 或半求值状态，框架再 import 一次
- * 会复用这些坏模块 —— 轻则 `Cannot access 'Data' before initialization`（TDZ），
- * 重则触发 V8 Fatal（`Check failed: module->status() == kLinked …`）直接把进程干掉。
- */
-function loadGenshin(): Promise<Record<string, any>> {
-  if (!Runtime.ecosystemReady) return Promise.resolve({ ...genshin, ready: false })
-  genshinLoading ??= importGenshin()
-  return genshinLoading
-}
-
-/**
- * 按当前模块代数 import 一遍生态模块，成功后一次性写回缓存。
- *
- * 重载后旧引用指向上一代模块实例，必须换成新代数的；但导入失败时**不能**把已有引用
- * 覆盖成 undefined —— 那会让云崽 ck/uid 兼容整体失效到下次重载成功，所以失败沿用旧值。
- */
-async function importGenshin(): Promise<Record<string, any>> {
-  const generation = ++genshinGeneration
-  const tryImport = async (spec: string) => {
-    try {
-      return (await import(spec)).default
-    } catch {
-      return undefined
-    }
-  }
-  let next: Record<string, any>
-  try {
-    next = {
-      gsCfg: await tryImport('../../plugins/genshin/model/gsCfg.js'),
-      MysApi: await tryImport('../../plugins/genshin/model/mys/mysApi.js'),
-      MysInfo: await tryImport('../../plugins/genshin/model/mys/mysInfo.js'),
-      NoteUser: await tryImport('../../plugins/genshin/model/mys/NoteUser.js'),
-      MysUser: await tryImport('../../plugins/genshin/model/mys/MysUser.js'),
-      Version: (await tryImport('#miao'))?.Version,
-    }
-  } catch (error) {
-    logger.warn(`[Runtime] genshin 生态模块导入失败：${error}`)
-    return { ...genshin, ready: false }
-  }
-  if (generation !== genshinGeneration) return { ...genshin, ready: false }
-  genshin.loaded = true
-  for (const [key, value] of Object.entries(next)) {
-    if (value !== undefined) genshin[key] = value
-    else if (genshin[key] !== undefined) logger.debug(`[Runtime] genshin 模块 ${key} 导入失败，沿用旧引用`)
-  }
-  return genshin
-}
-
 export default class Runtime {
   static providers: RuntimeProvider[] = []
 
-  /** 注册扩展（第三方生态接入点） */
+  /** 注册扩展（第三方接入点） */
   static use(provider: RuntimeProvider) {
     this.providers.push(provider)
     return this
   }
 
-  /**
-   * genshin 插件是否已成功加载（由 loader 在导入成功后标记）
-   *
-   * 只有它为 true 时才允许框架去 import 生态模块：那些模块已经由插件正常求值完，
-   * import 是纯缓存命中；插件没加载好时框架一律不碰它的模块图（见 loadGenshin 注释）。
-   */
-  static ecosystemReady = false
-
-  /**
-   * 由 loader 调用：genshin 导入成功
-   *
-   * 重载后 Runtime 缓存的引用仍指向上一代模块实例，这里换成新代数的。
-   * 刷新失败不丢已有引用（见 importGenshin），也不会向外抛：loader 在插件导入的 try 里
-   * 调用本方法，reject 会被当成 genshin 插件加载失败并卸载它。
-   */
-  static async markEcosystemReady() {
-    this.ecosystemReady = true
-    if (!genshinLoading) return
-    genshinLoading = null
-    await loadGenshin()
-  }
-
-  /**
-   * 已加载的 genshin 生态模块：`{ gsCfg, MysApi, MysInfo, NoteUser, MysUser, Version }`
-   *
-   * 未安装 / 未成功加载 genshin 时各项为 undefined。框架自带的兼容层（如云崽 ck 文件导出）
-   * 用它读用户 ck，这样第三方插件的数据结构变化只影响这一处。
-   */
-  static async ecosystem() {
-    return loadGenshin()
-  }
-
   e: MiGaoEvent
   handler: { has: typeof Handler.has; call: typeof Handler.call; callAll: typeof Handler.callAll }
-  private _mysInfo: Record<string, any> = {}
   private _userReady?: Promise<any>
 
   constructor(e: MiGaoEvent) {
@@ -164,10 +70,6 @@ export default class Runtime {
   ready() {
     this._userReady ??= (async () => {
       for (const provider of Runtime.providers) if (provider.initUser) await provider.initUser(this.e, this)
-      if (!Runtime.providers.length) {
-        const g = await loadGenshin()
-        if (g.NoteUser) await this.initUser()
-      }
       return this
     })()
     return this._userReady
@@ -193,65 +95,15 @@ export default class Runtime {
     return common
   }
 
-  get gsCfg() {
-    return genshin.gsCfg
-  }
-
-  get MysInfo() {
-    return genshin.MysInfo
-  }
-
-  get NoteUser() {
-    return genshin.NoteUser
-  }
-
-  get MysUser() {
-    return genshin.MysUser
-  }
-
-  /** 包装 NoteUser，自动补上 e.game 参数（云崽行为） */
-  async initUser() {
-    const g = await loadGenshin()
-    if (!g.NoteUser) return
-    const e = this.e
-    const user = await g.NoteUser.create(e)
-    if (user) {
-      e.user = new Proxy(user, {
-        get(self: any, key: string) {
-          const game = e.game
-          const fnMap: Record<string, string> = {
-            uid: 'getUid',
-            uidList: 'getUidList',
-            mysUser: 'getMysUser',
-            ckUidList: 'getCkUidList',
-          }
-          if (fnMap[key]) return self[fnMap[key]](game)
-          if (key === 'uidData') return self.getUidData('', game)
-          if (['getUid', 'getUidList', 'getMysUser', 'getCkUidList', 'getUidMapList', 'getGameDs'].includes(key))
-            return (_game: string, arg2: any) => self[key](_game || game, arg2)
-          if (['getUidData', 'hasUid', 'addRegUid', 'delRegUid', 'setMainUid'].includes(key))
-            return (uid: any, _game = '') => self[key](uid, _game || game)
-          return self[key]
-        },
-      })
-    }
-  }
-
   async getMysInfo(targetType = 'all') {
     for (const provider of Runtime.providers)
       if (provider.getMysInfo) return provider.getMysInfo(this.e, targetType, this)
-
-    const g = await loadGenshin()
-    if (!g.MysInfo) return false
-    if (!this._mysInfo[targetType])
-      this._mysInfo[targetType] = await g.MysInfo.init(this.e, targetType === 'cookie' ? 'detail' : 'roleIndex')
-    return this._mysInfo[targetType]
+    return false
   }
 
   async getUid() {
     for (const provider of Runtime.providers) if (provider.getUid) return provider.getUid(this.e, this)
-    const g = await loadGenshin()
-    return g.MysInfo ? g.MysInfo.getUid(this.e) : undefined
+    return undefined
   }
 
   async getMysApi(targetType = 'all', option: any = {}, isSr = false) {
@@ -261,22 +113,13 @@ export default class Runtime {
         if (!mys?.uid || !mys?.ckInfo?.ck) return false
         return provider.createMysApi(mys.uid, mys.ckInfo.ck, option, isSr, this)
       }
-
-    const mys: any = await this.getMysInfo(targetType)
-    const g = await loadGenshin()
-    if (mys?.uid && mys?.ckInfo?.ck && g.MysApi) {
-      if (isSr) option.game = 'sr'
-      return new g.MysApi(mys.uid, mys.ckInfo.ck, option)
-    }
     return false
   }
 
   createMysApi(uid: any, ck: any, option: any, isSr = false) {
     for (const provider of Runtime.providers)
       if (provider.createMysApi) return provider.createMysApi(uid, ck, option, isSr, this)
-    if (isSr) option.game = 'sr'
-    if (!genshin.MysApi) return false
-    return new genshin.MysApi(uid, ck, option)
+    return false
   }
 
   /** 渲染并发送图片，兼容云崽 e.runtime.render；cfg 见 RenderOptions */
@@ -290,19 +133,12 @@ export default class Runtime {
     await (globalThis as any).Bot.mkdir(`${runtimePaths().temp}/html/${pluginName}/${filePath}`)
 
     const resources = pluginResources(pluginName, filePath + '.html')
-    const miao = pluginResources('miao-plugin')
     const pluResPath = resources.url
-    const miaoResPath = miao.url
-    const miaoRoot = miao.directory + '/'
 
     let out = {
       sys: { scale: 1 },
       copyright: `Created By MiGao · Based on JiuLi`,
       _res_path: pluResPath,
-      _miao_path: miaoResPath,
-      _tpl_path: `${miaoRoot}common/tpl/`,
-      defaultLayout: `${miaoRoot}common/layout/default.html`,
-      elemLayout: `${miaoRoot}common/layout/elem.html`,
 
       ...data,
 
@@ -334,5 +170,3 @@ export default class Runtime {
     return cfgIn.retType === 'msgId' ? ret : true
   }
 }
-
-export { logger }

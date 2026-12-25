@@ -16,8 +16,8 @@ import schedule from 'node-schedule'
 import chokidar from 'chokidar'
 import { countDeltas } from '../storage/statistics.js'
 import cfg from './config/index.js'
-import plugin from './plugin.js'
 import Runtime from './runtime.js'
+import plugin from './plugin.js'
 import Handler from './handler.js'
 import util from './util.js'
 import { isBadgeLogStyle, logger } from './log.js'
@@ -33,24 +33,6 @@ import type { MiGaoEvent, PluginEntry } from './types.js'
 /** 已告警过的「上下文名没有对应方法」，同一条上下文每轮都会命中，只提醒一次 */
 const ctxWarned = new Set<string>()
 
-
-/**
- * 插件加载前预载 miao 的组件模块（`#miao`）
- *
- * genshin 的 model/db/BaseModel.js 顶层就 `Data.createDir(...)`，`Data` 来自 `#miao`；
- * Node 在「模块含顶层 await + 多插件并发 import」时可能让依赖未初始化就被求值（TDZ：
- * `Cannot access 'Data' before initialization`，重则 V8 Fatal）。
- * 见 load() 里的调用处注释 —— 这里只负责「尽量提前求值」，失败一律忽略。
- */
-async function preloadMiao() {
-  /** 用变量说明符：`#miao` 是 miao-plugin 的 imports 映射，TS 解析不到它的类型声明 */
-  const spec: string = '#miao'
-  try {
-    await import(spec)
-  } catch (err: any) {
-    util.makeLog('debug', ['预加载 #miao 失败（忽略，按原样继续）', err], 'Plugin')
-  }
-}
 
 /**
  * priority 缺失时的兜底值，与 plugin 基类的默认值保持一致。
@@ -258,11 +240,6 @@ class PluginsLoader {
     request: ['post_type', 'request_type', 'sub_type'],
   }
 
-  /** 星铁命令前缀 */
-  srReg = /^#?(\*|星铁|星轨|穹轨|星穹|崩铁|星穹铁道|崩坏星穹铁道|铁道)+/
-  /** 绝区零前缀 */
-  zzzReg = /^#?(%|％|绝区零|绝区)+/
-
   /** 计数缓冲：内存聚合 + 定时写回 */
   private countBuffer = new Map<string, number>()
   private countTimer?: NodeJS.Timeout
@@ -332,20 +309,6 @@ class PluginsLoader {
 
     util.makeLog('info', '扫描插件目录 plugins/ …', 'Plugin')
 
-    /**
-     * 预加载 miao 的组件模块（`#miao`）
-     *
-     * genshin 的 model/db/BaseModel.js 顶层就 `Data.createDir(...)`，而 `Data` 来自 `#miao`。
-     * Node 在「模块里有顶层 await + 多个插件并发 import」时会出现依赖还没初始化就被求值：
-     * `Cannot access 'Data' before initialization`（TDZ），重则 V8 Fatal。
-     * 典型触发者（实测）：ZZZ-Plugin 的 index.js 里 `Promise.allSettled([import(...), ...])`
-     * 并发导入自己的 app 模块，其中一个链到 genshin 数据层，正好撞上别的插件在求值 `#miao`。
-     *
-     * 这里在**任何插件之前**把 `#miao` 求值完：它自身不依赖 genshin（安全方向），
-     * 之后插件 import 它全是缓存命中，那个 TDZ 不可能再发生。没装 miao / 它自己坏了都只记 debug。
-     */
-    const beforePreload = Date.now()
-    if (cfg.getCompat().ecosystem_preload === true) await preloadMiao()
     const beforeScan = Date.now()
 
     const files = await this.getPlugins()
@@ -461,7 +424,7 @@ class PluginsLoader {
      * 「本轮未加载」（线上表现是两次启动插件数一样、文件名每次换一个）。
      */
     this.reportNeverImported(files, stalledBy)
-    util.makeLog('info', `入口 ${files.length} 个 · 并发峰值/上限 ${peak}/${concurrency} · 预加载 ${beforeScan - beforePreload}ms · 扫描 ${loadStart - beforeScan}ms · 导入及初始化 ${importEnd - importStart}ms · 注册任务及索引 ${Date.now() - importEnd}ms`, 'Plugin')
+    util.makeLog('info', `入口 ${files.length} 个 · 并发峰值/上限 ${peak}/${concurrency} · 扫描 ${loadStart - beforeScan}ms · 导入及初始化 ${importEnd - importStart}ms · 注册任务及索引 ${Date.now() - importEnd}ms`, 'Plugin')
     /** 并行导入下记录的是"开始加载 → 该插件就绪"（含公共依赖解析开销），不代表插件自身有问题 */
     const sorted = Object.entries(this.load_time).sort((a, b) => b[1] - a[1])
     const slow = sorted.filter(([, t]) => t > 200).slice(0, 8)
@@ -621,8 +584,7 @@ class PluginsLoader {
    * 原来只有 `a.priority - b.priority`，priority 相同时靠 Array.sort 的稳定性维持
    * 「扫描顺序即匹配顺序」。而重载是把该插件的条目删掉、重新 push 到数组末尾 ——
    * 于是重载过的插件在同优先级里掉到最末，谁抢到指令就变了。生态插件的 priority 大量
-   * 写 `-Infinity`（还互相重叠，比如 miao 的 `#更新面板` 与 system/update.js 的
-   * `^#更新`），实测重载 miao-plugin 之后 `#更新面板` 被系统更新插件顶掉，重启才恢复。
+   * 写 `-Infinity`（还互相重叠），重载后同优先级的插件若按数组尾排序就会抢走原本的指令。
    *
    * 注意 `-Infinity - -Infinity = NaN`，而 NaN 是假值，`||` 会兜到顺序号比较 ——
    * 正好是想要的「同优先级按加载顺序」。
@@ -771,13 +733,6 @@ class PluginsLoader {
             }
         }
       })
-      /**
-       * genshin 导入成功 → 允许框架去 import 它的模型（用户 / ck），此时都是缓存命中。
-       * 导入失败时**不要**标记：它的模块图可能停在 errored / 半求值状态，
-       * 框架再去 import 会复用坏模块（TDZ，甚至 V8 Fatal 把进程杀掉）。
-       */
-      if (cfg.getCompat().ecosystem_preload === true && success && String(file.name).split('/')[0].toLowerCase() === 'genshin')
-        await Runtime.markEcosystemReady()
     } catch (error: any) {
       success = false
       failReason = error
@@ -960,8 +915,7 @@ class PluginsLoader {
      * 注册运行时（e.runtime）。
      *
      * MiGao 默认不做云崽那种「分发前 await Runtime.init(e)」：那是每条消息一次用户信息初始化，
-     * 而且会让框架主动 import genshin 生态模块（与 miao 互相纠缠、带顶层 await 的模块图，
-     * 插件加载异常时框架再 import 会 TDZ / V8 Fatal）。插件需要用户信息时自己调 e.runtime 的接口。
+     * 还会在分发前主动求值外部模块图。插件需要用户信息时自己调 e.runtime 的接口。
      */
     if (cfg.getCompat().runtime !== false) Runtime.attach(e)
 
@@ -1115,27 +1069,6 @@ class PluginsLoader {
     }
 
     if (!e.only_reply_at) return
-
-    if (cfg.getCompat().game_aliases === true) {
-    Object.defineProperty(e, 'isSr', {
-      get: () => e.game === 'sr',
-      set: (v: boolean) => (e.game = v ? 'sr' : 'gs'),
-      configurable: true,
-    })
-    Object.defineProperty(e, 'isGs', {
-      get: () => e.game === 'gs',
-      set: (v: boolean) => (e.game = v ? 'gs' : 'sr'),
-      configurable: true,
-    })
-    if (this.srReg.test(String(e.msg))) {
-      e.game = 'sr'
-      e.msg = String(e.msg).replace(this.srReg, '#星铁')
-    } else if (this.zzzReg.test(String(e.msg))) {
-      e.game = 'zzz'
-      e.msg = String(e.msg).replace(this.zzzReg, '#绝区零')
-    }
-
-    }
 
     /** 原生插件钩子：分发前，任一 beforeMessage 返回 false 即拦截本次分发 */
     if (!(await this.runHooks(e, priority, 'beforeMessage'))) return
@@ -2181,8 +2114,7 @@ class PluginsLoader {
   /**
    * 这个 .js 变化值不值得**重载整个插件**
    *
-   * 起因（实测 OOM 事故）：miao 的 `components/Cfg.js` 在模块求值时就 `saveCfg()`，
-   * 也就是**每次 miao 被求值都会重写 `plugins/miao-plugin/config/cfg.js`**；
+   * 起因（实测 OOM 事故）：有插件在模块求值时就写回自己目录下的配置 js，
    * 而框架对 `plugins/**` 下任何 `.js` 变化都重载整个插件 → 重载又写一遍 →
    * 2 秒一轮的自激循环，每轮都新求值一整张模块图（ESM 缓存不释放旧图）→ 30 秒打爆 1GB。
    *
@@ -2219,7 +2151,7 @@ class PluginsLoader {
    * 只统计"文件是插件自己在加载时写出来的"那种重载：
    * - 人工在编辑器里改文件（mtime 落在所有求值窗口之外）**不计入** ——
    *   开发者一分钟里存十几次代码是常态，被当成风暴暂停掉就没法调插件了；
-   * - 插件边加载边改写文件（miao 的 config/cfg.js 就是）才算，因为这才是会 OOM 的自激循环：
+   * - 插件边加载边改写文件（如把自己配置写回目录下的 .js）才算，因为这才是会 OOM 的自激循环：
    *   每轮重载都会永久占用一张模块图（ESM 缓存不释放），顶着循环跑几十秒就能打爆内存。
    *
    * 另外还有一条"全局频率"兜底：任何来源的重载一分钟超过 reload_global_limit 次，
@@ -2246,7 +2178,7 @@ class PluginsLoader {
         util.makeLog(
           'error',
           `插件 ${logger.cyan(key)} 在 ${windowSec} 秒内自激重载了 ${marks.length} 次（文件是它自己在加载时改写的），已**暂停它的重载监听**\n` +
-            '  常见原因：插件在模块顶层把配置 / 数据写回自己目录下的 .js（例如 miao 的 config/cfg.js），形成"改文件 → 重载 → 又改文件"的循环；\n' +
+            '  常见原因：插件在模块顶层把配置 / 数据写回自己目录下的 .js，形成"改文件 → 重载 → 又改文件"的循环；\n' +
             '  每轮重载都会永久占用一张模块图（ESM 缓存不释放），顶着循环跑几十秒就能把内存打爆。\n' +
             '  处理：修好根因后发 #重载 <插件名> 强制刷新（会自动恢复监听）；内存已经涨上去的话直接 #重启。\n' +
             '  阈值可调：config/plugins.yaml → perf.reload_limit / perf.reload_window（0 关闭熔断）。',
@@ -2413,7 +2345,7 @@ class PluginsLoader {
         return
       }
 
-      /** 配置/数据目录里的纯数据 .js 不重载（见 isPluginModule：miao 的 cfg.js 自激循环就出在这） */
+      /** 配置/数据目录里的纯数据 .js 不重载（见 isPluginModule：插件自写配置造成的自激循环就出在这） */
       if (!(await this.shouldReloadJs(rel, file))) {
         util.makeLog('debug', `配置/数据变化（非插件模块，不重载）· ${rel}`, 'Plugin')
         return

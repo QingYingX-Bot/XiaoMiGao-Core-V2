@@ -22,7 +22,7 @@
 
 内置入口由 `plugins.yaml` 选择。`builtin_adapters` 默认 [stdin, mock]，mock 还需要 `MIGAO_MOCK=1`。`disabled_system` 默认 [add]。两者均按区分大小写的文件名填写，省略 .js，数组整体替换，修改后重启。独立安装的插件不受内置名单限制。数据目录变量和旧版升级见[离线迁移指南](storage-layout.md)。
 
-`config/compat.yaml → yunzai.ecosystem_preload` 与 `package.json` 的 `#miao` 映射用于外部安装的 `plugins/miao-plugin`；未安装 miao-plugin 时预加载会被忽略。
+`config/compat.yaml → yunzai.runtime` 控制是否为消息挂载 `e.runtime`；`yunzai.legacy` 存放旧云崽插件读取的字段（`proxyAddress`、`msg_type_count`、`/→#`），通过 `cfg.bot` 视图继续暴露（例如 Mys 读取 `cfg.bot.proxyAddress`）。
 
 `MIGAO_RUNTIME_DIR` 指定实例工作目录。相对运行目录从启动命令所在目录解析一次，CLI 和直接入口向子进程传递绝对路径。`MIGAO_CONFIG_DIR` 指向完整的配置根，优先于旧变量 `JIULI_CONFIG_DIR`。相对路径按实例目录解析。使用自定义目录时，将表内的 config 替换成该目录。离线管理、直接启动、PM2、tune 和插件管理使用同一套路径。已有 PM2 文件保持原样，切换实例路径时请核对 cwd、script、进程名和环境。新生成的 PM2 文件从 defaults/pm2.yaml 取模板。
 

@@ -141,17 +141,11 @@ export default class plugin {
     context?.[SymbolResolve]?.(this.e)
   }
 
-  /** 渲染并发送图片；优先 miao-plugin 的 Common.render，不可用时走内核渲染 */
+  /** 渲染并发送图片（走内核渲染服务，等价 e.runtime.render） */
   async renderImg(pluginName: string, tpl: string, data: any = {}, cfg: any = {}) {
-    const spec = '#miao'
-    try {
-      const miao: any = await import(spec)
-      return miao.Common.render(pluginName, tpl, data, { ...cfg, e: this.e })
-    } catch {
-      const Runtime = (await import('./runtime.js')).default
-      const runtime = this.e?.runtime ?? Runtime.attach(this.e)
-      return runtime.render(pluginName, tpl, data, { ...cfg })
-    }
+    const Runtime = (await import('./runtime.js')).default
+    const runtime = this.e?.runtime ?? Runtime.attach(this.e)
+    return runtime.render(pluginName, tpl, data, { ...cfg })
   }
 }
 

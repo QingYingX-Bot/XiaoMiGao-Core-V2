@@ -12,7 +12,8 @@ const lines = [
 ]
 function effect(name, key) {
   if (name === 'statistics' && (key.startsWith('policy.') || key === 'timezone')) return '已有库执行重算'
-  if (name === 'core' && ['msg_type_count', 'perf.count_flush_ms'].includes(key)) return '仅旧宿主兼容，新统计忽略'
+  if (name === 'core' && key === 'perf.count_flush_ms') return '仅旧宿主兼容，新统计忽略'
+  if (name === 'compat' && key.startsWith('legacy.')) return '热读（经 cfg.bot 暴露给旧插件）'
   if (name === 'pm2') return 'PM2 重载'
   if (['groups', 'permissions'].includes(name) || (name === 'logger' && key === 'log_level') ||
       (name === 'core' && ['no_handler_tip', 'no_handler_tip_prefix'].includes(key))) return '热读'

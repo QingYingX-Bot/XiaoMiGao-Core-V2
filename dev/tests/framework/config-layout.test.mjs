@@ -118,7 +118,8 @@ test('config check rejects invalid backend and adapter limits before startup',t=
  for(const [section,data] of Object.entries({
    'renderers/shotium':{log:{retention_days:1.5}},
    'renderers/puppeteer':{args:'bad'},
-   plugins:{perf:{once_instance:'true'}}
+   plugins:{perf:{once_instance:'true'}},
+   compat:{yunzai:{legacy:{msg_type_count:'yes'}}}
  })){
   writeObject(f(section),data)
   assert.match(run('config check',false),/Invalid/)
