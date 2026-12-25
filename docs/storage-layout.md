@@ -11,7 +11,7 @@
 |`plugins/`、`renderers/`|扫描的插件与渲染后端。外部插件独立安装，浏览器和 Shotium 运行文件分别留在各自的 runtime|
 |`src/cli/`|配置、插件管理及离线数据维护。`templates/` 供 CLI 创建插件，用户生成的个人插件仍放在 `plugins/example/`|
 |`defaults/`、`config/`|版本化默认值和本机覆盖分别维护|
-|`dev/scripts/`、`dev/tests/`、`dev/snapshots/`|开发工具、框架回归和插件集成工具。独立插件的测试留在其仓库。发布时排除整个 dev|
+|`dev/scripts/`、`dev/tests/`|开发工具与框架回归。独立插件的测试留在其仓库|
 
 ## 运行期间的变化
 

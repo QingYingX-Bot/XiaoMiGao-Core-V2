@@ -31,6 +31,7 @@
 - 删除 `src/compat` 目录（实现全部迁至 `plugins/compat/yunzai`，不保留转发壳）。
 - 移除 Koishi / GsCore / AstrBot 生态兼容层及其配置、测试、文档；仅保留云崽兼容层 `plugins/compat/yunzai`。
 - 删除预编译发布包校验（`migaoBuild` / `verifyRelease`），框架只按源码构建并使用常规依赖安装。
+- 清理历史验证日志 `docs/v2/validation`、根目录冗余 `migao` 包装脚本；依赖移除框架未引用的 `@zxing/library`、`image-size`、`jsqr`、`strip-ansi`、`log4js`、`fluent-ffmpeg`、`es-toolkit`、`https-proxy-agent`；`deps.ts` 只保留外部命令探测与提示。
 
 ### 修复
 

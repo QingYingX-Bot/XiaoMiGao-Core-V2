@@ -1,2 +1,0 @@
-#!/usr/bin/env node
-import('./migao.mjs').catch(error => { console.error('[MiGao]', error.message); process.exitCode = 1 })

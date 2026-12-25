@@ -76,9 +76,22 @@ export function writeCompatForwards(root) {
     if (!entry.isFile() || !entry.name.endsWith('.js')) continue
     const target = path.join(entry.parentPath, entry.name)
     if (keep.has(target)) continue
-    if (fs.readFileSync(target, 'utf8').split('\n', 1)[0].includes(forwardMark)) fs.rmSync(target)
+    if (fs.readFileSync(target, 'utf8').split('\n', 1)[0].includes(forwardMark)) {
+      fs.rmSync(target)
+      removeEmptyParents(path.dirname(target), lib)
+    }
   }
   return written
+}
+
+/** 转发文件删除后顺带清理留下的空目录（只清 lib 内部，不删 lib 本身） */
+function removeEmptyParents(dir, stop) {
+  let current = dir
+  while (current.startsWith(stop + path.sep)) {
+    if (fs.readdirSync(current).length) return
+    fs.rmdirSync(current)
+    current = path.dirname(current)
+  }
 }
 
 // Only TypeScript participates in emission. Handwritten CLI files run directly.

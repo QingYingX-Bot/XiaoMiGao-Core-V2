@@ -92,9 +92,12 @@ test('Z83 build also emits physical yunzai forwards under lib',t=>{
   fs.unlinkSync(path.join(root,'lib/config/config.js'))
   assert.equal(needsBuild(root),true)
   fs.writeFileSync(path.join(root,'lib/stale.js'),'/** 云崽兼容转发（构建生成，勿手工修改）：目标 gone.js */\n')
+  fs.mkdirSync(path.join(root,'lib/old/deep'),{recursive:true})
+  fs.writeFileSync(path.join(root,'lib/old/deep/gone.js'),'/** 云崽兼容转发（构建生成，勿手工修改）：目标 gone.js */\n')
   fs.writeFileSync(path.join(root,'lib/own.js'),'export const keep = 1\n')
   assert.equal(writeCompatForwards(root),1)
   assert.equal(fs.existsSync(path.join(root,'lib/stale.js')),false)
+  assert.equal(fs.existsSync(path.join(root,'lib/old')),false)
   assert.equal(fs.existsSync(path.join(root,'lib/own.js')),true)
 })
 

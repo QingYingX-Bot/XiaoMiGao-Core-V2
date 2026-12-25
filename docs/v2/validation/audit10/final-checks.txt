@@ -1,5 +1,0 @@
-Executable source/artifact comparison: 212 manifest files; no differences (CI workflow excluded from artifact).
-Plugin fixed commit: ebed7fc6aa902d4f9f90762e28abc39e85f4885e
-Runtime/account configuration excluded.
-Staged files checked against configured AppSecret values: 181 files, zero matches.
-Trailing whitespace normalized in archived logs/docs and existing memory.ts EOF; no semantic changes.

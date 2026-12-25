@@ -1,7 +1,0 @@
-{
-  running: true,
-  cacheActive: true,
-  cacheDir: '/qy/Bot/XiaoMiGao-Core-V2/renderers/shotium/runtime/MiGao-a004abc881b7/sessions/f03992a5-a71a-49bb-a9e3-6418f9bc6de8/cache',
-  enginePath: '/qy/Bot/XiaoMiGao-Core-V2/node_modules/.pnpm/@pixel.js+shotium-linux-x64@0.15.0/node_modules/@pixel.js/shotium-linux-x64'
-}
-Native cache active under isolated runtime: passed

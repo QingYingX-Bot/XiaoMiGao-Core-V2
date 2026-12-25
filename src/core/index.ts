@@ -14,7 +14,7 @@ export { logger, chalk, setLog } from './log.js'
 export { redisInit, MemoryRedis, Redis } from './redis.js'
 export { injectGlobals, injectRedis } from './globals.js'
 export { start, ensureDirs } from './start.js'
-export { ensureDeps, missingDeps, canAutoInstall, depPath, SYSTEM_DEPS } from './deps.js'
+export { missingDeps, depPath, SYSTEM_DEPS } from './deps.js'
 export * from './types.js'
 
 export { RuntimeContext, accountKey, conversationKey } from './runtime-context.js'
