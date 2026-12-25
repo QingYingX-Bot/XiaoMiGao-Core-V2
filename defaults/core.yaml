@@ -1,9 +1,7 @@
 no_handler_tip: false
 no_handler_tip_prefix: "#"
 max_old_space_size: 0
-update_time: 0
 restart_time: 0
-update_cron: null
 restart_cron: null
 stop_cron: null
 start_cron: null

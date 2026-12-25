@@ -1,6 +1,5 @@
 import fs from 'node:fs'
 import os from 'node:os'
-import moment from 'moment'
 import { MiGaoPlugin, cfg } from 'migao'
 import { PluginsLoader, renderService, MemoryRedis, SYSTEM_DEPS, depPath } from 'migao/core'
 import { wrapHtml } from './message-stats/classic/templates.mjs'
@@ -9,6 +8,16 @@ import { getStatusSnapshot, buildStatusHtml } from './status-data.mjs'
 /** 框架版本 */
 function getRealVersion() {
   return cfg.package?.real_version || cfg.package?.version || '0.0.0'
+}
+
+const pad = (v) => String(v).padStart(2, '0')
+const formatClock = (ms) => {
+  const d = new Date(Number(ms))
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+}
+const formatDateTime = (ms = Date.now()) => {
+  const d = new Date(ms)
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
 }
 
 const mb = n => `${(n / 1024 / 1024).toFixed(1)}MB`
@@ -180,7 +189,7 @@ export class Diagnose extends MiGaoPlugin {
 
     /** 最近收发（只留最近 5 条，太多会把聊天顶掉） */
     const RECENT_MAX = 5
-    const fmt = i => `${moment(i.time).format('HH:mm:ss')} ${i.scene} · ${i.content}${i.matched ? ` → ${i.matched}` : ''}`
+    const fmt = i => `${formatClock(i.time)} ${i.scene} · ${i.content}${i.matched ? ` → ${i.matched}` : ''}`
     const recent = PluginsLoader.recent
     const tail = list => list.slice(-RECENT_MAX)
     lines.push(`【最近收到】${recent.receive.length ? `\n${tail(recent.receive).map(fmt).join('\n')}` : '无'}`)
@@ -188,7 +197,7 @@ export class Diagnose extends MiGaoPlugin {
       `【最近发出】${
         recent.send.length
           ? `\n${tail(recent.send)
-              .map(i => `${moment(i.time).format('HH:mm:ss')} ${i.scene} · ${i.content}${i.plugin ? ` · 由 ${i.plugin}` : ''}`)
+              .map(i => `${formatClock(i.time)} ${i.scene} · ${i.content}${i.plugin ? ` · 由 ${i.plugin}` : ''}`)
               .join('\n')}`
           : '无'
       }`,
@@ -200,6 +209,6 @@ export class Diagnose extends MiGaoPlugin {
       lines.push(`【偏慢插件】${slow.map(i => `${i.name} 均 ${(i.total / i.count).toFixed(0)}ms`).join(' · ')}`)
 
     /** 十几行直接发会刷屏，走合并转发；每条一行，方便在转发里逐条看 */
-    return this.reply(Bot.makeForwardArray([`MiGao 诊断报告 · ${moment().format('YYYY-MM-DD HH:mm:ss')}`, ...lines]))
+    return this.reply(Bot.makeForwardArray([`MiGao 诊断报告 · ${formatDateTime()}`, ...lines]))
   }
 }

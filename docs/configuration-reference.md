@@ -20,9 +20,7 @@
 |`no_handler_tip`|`false`|热读|
 |`no_handler_tip_prefix`|`"#"`|热读|
 |`max_old_space_size`|`0`|重启|
-|`update_time`|`0`|重启|
 |`restart_time`|`0`|重启|
-|`update_cron`|`null`|重启|
 |`restart_cron`|`null`|重启|
 |`stop_cron`|`null`|重启|
 |`start_cron`|`null`|重启|

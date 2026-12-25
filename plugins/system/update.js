@@ -4,7 +4,7 @@ import { needsBuild } from '../../src/build/build.js'
 import { pluginRoot } from '../../src/bootstrap/plugin-paths.js'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { MiGaoPlugin, cfg } from 'migao'
+import { MiGaoPlugin } from 'migao'
 import { Restart } from './ops.js'
 
 /** 同一时间只允许一个更新流程 */
@@ -56,47 +56,8 @@ export default class Update extends MiGaoPlugin {
   isPkgUp = false
   oldCommitId = ''
 
-  init() {
-    if (this.initialized || this.unloaded) return
-    this.initialized = true
-    /** 自动/定时更新走虚拟事件（与进程管理插件同一套做法） */
-    this.e = {
-      isMaster: true,
-      logFnc: '[自动更新]',
-      msg: '#全部静更新',
-      reply: msg => Bot.sendMasterMsg(msg),
-    }
-    if (cfg.bot.update_time) this.autoUpdate()
-    this.task = []
-    const push = (name, cron, fnc) => {
-      for (const i of Array.isArray(cron) ? cron : [cron]) this.task.push({ name, cron: i, fnc })
-    }
-    if (cfg.bot.update_cron) push('定时更新', cfg.bot.update_cron, () => {
-      if (!this.unloaded) return this.updateAll()
-    })
-  }
-
-  autoUpdate() {
-    const delay = Number(cfg.bot.update_time) * 60000
-    if (this.unloaded || this.autoUpdateTimer || !(delay > 0)) return
-    this.autoUpdateTimer = setTimeout(async () => {
-      this.autoUpdateTimer = null
-      if (this.unloaded) return
-      try {
-        await this.updateAll()
-      } catch (err) {
-        Bot.makeLog('error', ['自动更新失败', err], 'Update')
-      } finally {
-        if (!this.unloaded) this.autoUpdate()
-      }
-    }, delay)
-    this.autoUpdateTimer.unref?.()
-  }
-
   onUnload() {
     this.unloaded = true
-    clearTimeout(this.autoUpdateTimer)
-    this.autoUpdateTimer = null
   }
 
   /** 在插件目录（或仓库根）执行命令 */
@@ -297,6 +258,38 @@ export default class Update extends MiGaoPlugin {
     }
   }
 
+  async gitPluginDirs() {
+    const dirs = await fs.readdir(pluginRoot()).catch(() => [])
+    const found = await Promise.all(
+      dirs.map(async (dir) => ((await Bot.fsStat(path.join(pluginRoot(), dir, '.git'))) ? dir : null)),
+    )
+    return found.filter(Boolean).sort()
+  }
+
+  async updateOne(plugin, opts = {}) {
+    const msgs = []
+    const name = plugin || 'MiGao'
+    const task = new Update({
+      ...this.e,
+      reply: (msg) => {
+        if (!msg) return
+        if (msg.type === 'node' && Array.isArray(msg.data)) {
+          for (const item of msg.data) if (item?.message) msgs.push(item.message)
+        } else {
+          msgs.push(msg)
+        }
+      },
+    })
+    let ok = false
+    try {
+      ok = await task.runUpdate(plugin, opts)
+    } catch (err) {
+      Bot.makeLog('error', [`更新 ${name} 失败`, err], 'Update')
+      msgs.push(`「${name}」更新异常：${err?.message || err}`)
+    }
+    return { name, ok, isUp: task.isUp, isPkgUp: task.isPkgUp, msgs }
+  }
+
   async updateAll() {
     if (!this.e?.isMaster) return false
     if (updating) return this.reply('正在更新，请稍候再试')
@@ -305,14 +298,7 @@ export default class Update extends MiGaoPlugin {
     this.isUp = false
     this.isPkgUp = false
     try {
-      const dirs = await fs.readdir(pluginRoot()).catch(() => [])
-      /** 只更新 git 仓库，非仓库目录（system / demo / 自建目录）静默跳过 */
-      const gitDirs = (
-        await Promise.all(
-          dirs.map(async dir => ((await Bot.fsStat(path.join(pluginRoot(), dir, '.git'))) ? dir : null)),
-        )
-      ).filter(Boolean)
-      const targets = ['', ...gitDirs.sort()]
+      const targets = ['', ...(await this.gitPluginDirs())]
       for (const target of targets) if (!await this.preflight(target)) return false
       if (!await this.confirmForce(targets)) return false
 
@@ -320,31 +306,8 @@ export default class Update extends MiGaoPlugin {
       if (!this.quiet) await this.reply(`开始全部${type}，共 ${targets.length} 个仓库`)
 
       const results = await Promise.all(
-        targets.map(async plugin => {
-          const msgs = []
-          const name = plugin || 'MiGao'
-          const task = new Update({
-            ...this.e,
-            reply: msg => {
-              if (!msg) return
-              if (msg.type === 'node' && Array.isArray(msg.data)) {
-                for (const item of msg.data) if (item?.message) msgs.push(item.message)
-              } else {
-                msgs.push(msg)
-              }
-            },
-          })
-          let ok = false
-          try {
-            ok = await task.runUpdate(plugin, { silentStart: true, confirmation: confirmedBatch })
-          } catch (err) {
-            Bot.makeLog('error', [`更新 ${name} 失败`, err], 'Update')
-            msgs.push(`「${name}」更新异常：${err?.message || err}`)
-          }
-          return { name, ok, isUp: task.isUp, isPkgUp: task.isPkgUp, msgs }
-        }),
+        targets.map((plugin) => this.updateOne(plugin, { silentStart: true, confirmation: confirmedBatch })),
       )
-
       const updated = []
       const failed = []
       const latest = []
@@ -367,11 +330,8 @@ export default class Update extends MiGaoPlugin {
         )
         for (const r of updated) forwardMsgs.push(...r.msgs)
         for (const r of failed) forwardMsgs.push(...r.msgs)
-        if (!this.quiet && latest.length) {
-          forwardMsgs.push(latest.flatMap(r => r.msgs).join('\n\n'))
-        }
+        if (!this.quiet && latest.length) forwardMsgs.push(latest.flatMap((r) => r.msgs).join('\n\n'))
       }
-
       if (forwardMsgs.length) await this.reply(Bot.makeForwardArray(forwardMsgs))
 
       if (failed.length) {
