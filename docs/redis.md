@@ -17,8 +17,6 @@ legacy_cache_read: true
 |framework:notification:login:账号|当前 24 小时|core.online_msg_exp，单位分钟。仅有主人的非 stdin 账号|
 |framework:lifecycle:restart-notice|600 秒|cache.restart_notice_ttl|
 |framework:lifecycle:state|86400 秒|cache.lifecycle_state_ttl，仅在软关机状态下执行重启时记录|
-|plugins:disable-private:cooldown:账号:用户|10 秒|cache.private_cooldown_ttl|
-|plugins:keywords:context:账号:用户|30 天|cache.keyword_context_ttl，词条模块默认停用|
 |adapters:名称:实例:字段|由插件决定|插件通过 Bot.storage.adapter 使用|
 
 ## 插件调用

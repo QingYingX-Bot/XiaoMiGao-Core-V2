@@ -8,8 +8,7 @@ export function createStorage(client:CacheClient, config:any = {}) {
   const framework = scope('framework')
   const legacy = prefix === 'migao:main:v1' && config.legacy_cache_read !== false
   const ttl = Object.freeze({
-    restart_notice_ttl:600, lifecycle_state_ttl:86400, private_cooldown_ttl:10,
-    keyword_context_ttl:2592000, ...config.cache
+    restart_notice_ttl:600, lifecycle_state_ttl:86400, ...config.cache
   })
   return Object.freeze({
     ttl, statistics: scope('statistics','v2'), cache: framework, cooldown: scope('framework','cooldown'),

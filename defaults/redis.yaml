@@ -16,5 +16,3 @@ legacy_cache_read: true
 cache:
   restart_notice_ttl: 600
   lifecycle_state_ttl: 86400
-  private_cooldown_ttl: 10
-  keyword_context_ttl: 2592000

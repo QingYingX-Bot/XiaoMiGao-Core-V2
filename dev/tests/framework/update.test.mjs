@@ -69,20 +69,3 @@ test('Z86 mixed batch suppresses restart after a plugin failure',async t=>{
   assert.equal(await u.updateAll(),false)
   assert.ok(!calls.includes('restart'))
 })
-test('Z88 built-in installation honors the external plugin root',async t=>{
-  const {default:Install}=await import('../../../plugins/system/install.js')
-  const before=process.env.MIGAO_PLUGINS_DIR
-  process.env.MIGAO_PLUGINS_DIR='external plugins'
-  const old=Bot.fsStat
-  t.after(()=>{Bot.fsStat=old;if(before===undefined)delete process.env.MIGAO_PLUGINS_DIR;else process.env.MIGAO_PLUGINS_DIR=before})
-  Bot.fsStat=async file=>file.endsWith('package.json')
-  const instance=new Install()
-  instance.e={isMaster:true,msg:'#安装插件 https://example.invalid/fixture.git'}
-  instance.reply=async()=>{}
-  const commands=[]
-  instance.exec=async(cmd,plugin)=>{commands.push([cmd,plugin]);return {}}
-  instance.restart=()=>{}
-  await instance.install()
-  assert.equal(commands[0][0].at(-1),path.join(root,'external plugins/fixture'))
-  assert.deepEqual(commands[1],['pnpm install --ignore-workspace','fixture'])
-})

@@ -75,9 +75,6 @@
 |`autoQuit`|`50`|热读|
 |`masterQQ`|`["stdin"]`|热读|
 |`master`|`["stdin:stdin"]`|热读|
-|`disablePrivate`|`false`|热读|
-|`disableMsg`|`"私聊功能已禁用，仅支持发送cookie，抽卡记录链接，记录日志文件"`|热读|
-|`disableAdopt`|`["stoken"]`|热读|
 |`whiteGroup`|`null`|热读|
 |`whiteUser`|`null`|热读|
 |`blackGroup`|`null`|热读|
@@ -88,7 +85,7 @@
 |字段|默认值|生效|
 |---|---|---|
 |`builtin_adapters`|`["stdin","mock"]`|重启|
-|`disabled_system`|`["add"]`|重启|
+|`disabled_system`|`[]`|重启|
 |`plugin_load_timeout`|`60`|重启|
 |`reload_restart_on_error`|`true`|重启|
 |`file_watch`|`true`|重启|
@@ -130,8 +127,6 @@
 |`legacy_cache_read`|`true`|重启|
 |`cache.restart_notice_ttl`|`600`|重启|
 |`cache.lifecycle_state_ttl`|`86400`|重启|
-|`cache.private_cooldown_ttl`|`10`|重启|
-|`cache.keyword_context_ttl`|`2592000`|重启|
 
 ## renderer.yaml
 

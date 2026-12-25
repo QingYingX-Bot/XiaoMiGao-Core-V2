@@ -20,7 +20,7 @@
 |config/renderers/puppeteer.yaml、shotium.yaml|浏览器、静态渲染、保留策略等|原位保留，旧 bot 浏览器设置转入 Puppeteer|
 |config/plugins/名称.yaml|框架 makeConfig 管理的普通插件配置|按需写入，独立插件自管文件不自动移动|
 
-内置入口由 `plugins.yaml` 选择。`builtin_adapters` 默认 [stdin, mock]，mock 还需要 `MIGAO_MOCK=1`。`disabled_system` 默认 [add]。两者均按区分大小写的文件名填写，省略 .js，数组整体替换，修改后重启。独立安装的插件不受内置名单限制。数据目录变量和旧版升级见[离线迁移指南](storage-layout.md)。
+内置入口由 `plugins.yaml` 选择。`builtin_adapters` 默认 [stdin, mock]，mock 还需要 `MIGAO_MOCK=1`。`disabled_system` 默认为空数组（内置系统插件全部启用）。两者均按区分大小写的文件名填写，省略 .js，数组整体替换，修改后重启。独立安装的插件不受内置名单限制。数据目录变量和旧版升级见[离线迁移指南](storage-layout.md)。
 
 `config/compat.yaml → yunzai.runtime` 控制是否为消息挂载 `e.runtime`；`yunzai.legacy` 存放旧云崽插件读取的字段（`proxyAddress`、`msg_type_count`、`/→#`），通过 `cfg.bot` 视图继续暴露（例如 Mys 读取 `cfg.bot.proxyAddress`）。
 

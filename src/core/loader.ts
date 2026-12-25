@@ -255,7 +255,7 @@ class PluginsLoader {
     const name = file?.replace(/\.js$/, '')
     return dir === 'adapter'
       ? (settings.builtin_adapters ?? ['stdin', 'mock']).includes(name)
-      : !(settings.disabled_system ?? ['add']).includes(name)
+      : !(settings.disabled_system ?? []).includes(name)
   }
 
   async getPlugins() {

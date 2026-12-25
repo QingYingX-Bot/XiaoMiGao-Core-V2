@@ -5,10 +5,6 @@ masterQQ:
   - stdin
 master:
   - stdin:stdin
-disablePrivate: false
-disableMsg: 私聊功能已禁用，仅支持发送cookie，抽卡记录链接，记录日志文件
-disableAdopt:
-  - stoken
 whiteGroup: null
 whiteUser: null
 blackGroup: null

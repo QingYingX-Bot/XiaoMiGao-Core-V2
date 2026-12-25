@@ -25,7 +25,7 @@ export function validateConfig(name: string, value: any, file: string) {
         if (typeof entry !== 'string' || !/^[^:\s]+:[^:\s]+(?::[^:\s]+)*$/.test(entry)) bad('master')
       }
     }
-    for (const key of ['whiteGroup','blackGroup','whiteUser','blackUser','disableAdopt']) list(key,value[key],true)
+    for (const key of ['whiteGroup','blackGroup','whiteUser','blackUser']) list(key,value[key],true)
     for (const key of ['masters','masterQQs']) if (Object.hasOwn(value,key)) bad(key)
 
   }
@@ -67,7 +67,6 @@ export function validateConfig(name: string, value: any, file: string) {
     for (const key of ['log_msg','log_object']) boolean(value,key)
     integer(value,'log_dedupe')
   }
-  if (name === 'permissions') boolean(value,'disablePrivate')
   if (name === 'renderers/puppeteer') {
     if (value.puppeteerTimeout !== null) integer(value,'puppeteerTimeout')
     for (const key of ['idleTime','restartNum']) integer(value,key)
@@ -93,7 +92,7 @@ export function validateConfig(name: string, value: any, file: string) {
       const part = value.namespace?.[key]
       if (part !== undefined && (typeof part !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(part))) bad('namespace.'+key)
     }
-    for (const key of ['restart_notice_ttl','lifecycle_state_ttl','private_cooldown_ttl','keyword_context_ttl'])
+    for (const key of ['restart_notice_ttl','lifecycle_state_ttl'])
       integer(value.cache,key,1,2147483647)
     boolean(value,'redis_fallback'); boolean(value,'auto_start'); integer(value,'port',1,65535); integer(value,'db',0); if(value.host !== undefined && (typeof value.host !== 'string'||!value.host))bad('host') }
   if (name === 'server') {

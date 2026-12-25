@@ -109,30 +109,15 @@ test('Z64-66 NX and GETDEL have one winner, legacy reads expire and stats are un
   assert.equal(await a.legacyGet(['legacy:audit:expired']),undefined)
   for(const key of ['Yz:count:x','Xmg:count:batch:test']) assert.equal(await redis.get(key),'kept')
 })
-test('Z65 system cooldowns, group context and restart notices have account boundaries',async t=>{
+test('Z65 restart notices have account boundaries',async t=>{
   const redis=memoryRedis(),previous=globalThis.Bot,cwd=process.cwd()
   const root=fixture(t)
   process.chdir(root)
   globalThis.Bot={storage:createStorage(redis),host:{paths:runtimePaths(root,{})}}
   const {cfg}=await import('migao')
   t.after(async()=>{await redis.quit();await cfg.close();globalThis.Bot=previous;process.chdir(cwd)})
-  const {default:Add}=await import('../../../plugins/system/add.js')
-  const {disPri}=await import('../../../plugins/system/disablePrivate.js')
   const {Restart}=await import('../../../plugins/system/restart.js')
-  const ctx=new Add()
-  ctx.e={user_id:'u:1',self_id:'bot-A',isGroup:true,group_id:'g:1'}
-  assert.equal(await ctx.getGroupId(),'g:1')
-  ctx.e.isGroup=false
-  assert.equal(await ctx.getGroupId(),'g:1')
-  ctx.e.self_id='bot-B'
-  assert.equal(await ctx.getGroupId(),undefined)
-  const tips=new disPri()
   let sent=0
-  tips.e={user_id:'u',self_id:'a',reply:()=>{sent++}}
-  await Promise.all([tips.sendTips(),tips.sendTips()])
-  tips.e.self_id='b'
-  await tips.sendTips()
-  assert.equal(sent,2)
   const restart=new Restart({user_id:'u',self_id:'a'})
   restart.reply=async()=>{}
   Bot.getTimeDiff=()=>0
@@ -140,7 +125,7 @@ test('Z65 system cooldowns, group context and restart notices have account bound
   await restart.set()
   assert.ok(await Bot.storage.framework().ttl(['lifecycle','restart-notice'])>0)
   await Promise.all([restart.restartMsg(),restart.restartMsg()])
-  assert.equal(sent,3)
+  assert.equal(sent,1)
   assert.equal(await redis.get('Yz:restart'),null)
 })
 
