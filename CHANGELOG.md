@@ -40,6 +40,11 @@
 - 移除未使用的旧协议适配器（ComWeChat/GSUIDCore/OPQBot/Milky/Satori/OneBotv11）及 `defaults/adapters/`、`defaults/storage.yaml`、`plugins/system/mys-ck-compat.js`；依赖去掉 `sequelize` 与 `sqlite3`（含 pnpm sqlite3 override 与镜像配置）。
 - 清理历史验证日志 `docs/v2/validation`、根目录冗余 `migao` 包装脚本；依赖移除框架未引用的 `@zxing/library`、`image-size`、`jsqr`、`strip-ansi`、`log4js`、`fluent-ffmpeg`、`es-toolkit`、`https-proxy-agent`；`deps.ts` 只保留外部命令探测与提示。
 
+### 重构（JS/TS 统一）
+
+- 运行期手写 JS 转为 TypeScript 并编译到 `lib/`：`src/statistics/*`、`src/storage/sqlite/*`、`src/core/{privacy,attachments}.ts`、`src/core/listeners/*`；删除手写 `src/statistics/service.d.ts`，补充 `src/bootstrap/plugin-manifests.d.ts`。
+- CLI、开发脚本与测试改为引用 `lib/` 产物；`src/core/events.ts` 从 `lib/core/listeners/` 加载内置监听。仅剩余 `src/bootstrap`、`src/build`、`src/cli` 为构建前手写 JS。
+
 ### 文档
 
 - 文档与入口一致性：`node migao` 提示和示例统一为 `node migao.mjs`；README 去本机绝对路径；去掉测试编号/阶段措辞（Z 编号、四批、U～Y、本轮）；补充真实服务测试环境变量说明。

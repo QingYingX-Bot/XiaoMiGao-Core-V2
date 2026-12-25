@@ -3,12 +3,12 @@ import { Worker } from 'node:worker_threads'
 import { randomUUID } from 'node:crypto'
 import { snapshot, hash } from './parser.js'
 import { Media } from './media.js'
-import { readObject, mergeConfig, defaultRoot } from '../bootstrap/config-layout.js'
-import { runtimePaths } from '../bootstrap/paths.js'
+import { readObject, mergeConfig, defaultRoot } from '../../src/bootstrap/config-layout.js'
+import { runtimePaths } from '../../src/bootstrap/paths.js'
 import path from 'node:path'
-import { pluginStatisticsParsers } from '../bootstrap/plugin-manifests.js'
+import { pluginStatisticsParsers } from '../../src/bootstrap/plugin-manifests.js'
 
-export function settings(paths = runtimePaths()) {
+export function settings(paths: any = runtimePaths()) {
   const config = mergeConfig(
     readObject(path.join(defaultRoot, 'statistics.yaml')),
     readObject(path.join(paths.config, 'statistics.yaml')),
@@ -48,7 +48,31 @@ export function settings(paths = runtimePaths()) {
   return config
 }
 export class Statistics {
-  constructor(paths = runtimePaths(), cache, config = settings(paths), parsers = pluginStatisticsParsers()) {
+  config: any
+  paths: any
+  parsers: any
+  dir: string
+  recovery: any
+  writes: Set<any>
+  admission: Promise<any>
+  cache: any
+  pending: Map<any, any>
+  serial: number
+  revision: number
+  revisions: Map<any, any>
+  cacheMetrics: { hits: number; misses: number; errors: number; rejected: number }
+  failed: number
+  epoch: string
+  media: any
+  worker: Worker | undefined
+  dead?: boolean
+  draining?: boolean
+  closing?: boolean
+  offline?: boolean
+  build?: any
+  shutdown?: Promise<any>
+
+  constructor(paths: any = runtimePaths(), cache: any, config: any = settings(paths), parsers: any = pluginStatisticsParsers()) {
     this.config = config
     this.paths = paths
     this.parsers = parsers
@@ -64,7 +88,7 @@ export class Statistics {
     this.cacheMetrics = { hits: 0, misses: 0, errors: 0, rejected: 0 }
     this.failed = 0
     this.epoch = randomUUID()
-    this.media = new Media(this.dir, config.media, (d) => this.safe('media', d))
+    this.media = new Media(this.dir, config.media, (d: any) => this.safe('media', d))
   }
   async start() {
     if (!this.config.enabled) return
@@ -72,7 +96,7 @@ export class Statistics {
       workerData: { dir: this.dir, config: this.config, parsers: this.parsers },
       execArgv: [],
     }))
-    const ready = Promise.withResolvers()
+    const ready: any = Promise.withResolvers()
     this.pending.set(0, ready)
     worker.on('message', ({ id, result, error }) => {
       const p = this.pending.get(id)
@@ -80,7 +104,7 @@ export class Statistics {
       if (error) p?.reject(Error(error))
       else p?.resolve(result)
     })
-    const fail = (err) => {
+    const fail = (err: any) => {
       this.dead = true
       for (const p of this.pending.values()) p.reject(err)
       this.pending.clear()
@@ -88,8 +112,8 @@ export class Statistics {
     worker.on('error', fail)
     worker.on('exit', () => fail(Error('Statistics worker exited')))
     await ready.promise
-    await this.recovery.recover(async (op, data) => {
-      const result = await this.call(op, data)
+    await this.recovery.recover(async (op: any, data: any) => {
+      const result: any = await this.call(op, data)
       if (op === 'capture' && result?.id && !result.duplicate)
         await this.call('process', {
           id: result.id,
@@ -109,11 +133,11 @@ export class Statistics {
     }
     if (this.recovery.count) console.error('[Stats] 未恢复的统计记录', this.recovery.count)
   }
-  call(op, data) {
+  call(op: any, data?: any): Promise<any> {
     if (!this.worker || this.dead || this.closing) return Promise.reject(Error('Statistics unavailable'))
     if (this.pending.size >= 4096 && op !== 'close') return Promise.reject(Error('Statistics queue full'))
     const id = ++this.serial,
-      p = Promise.withResolvers()
+      p: any = Promise.withResolvers()
     p.op = op
     this.pending.set(id, p)
     try {
@@ -124,12 +148,12 @@ export class Statistics {
     }
     return p.promise
   }
-  safe(op, data) {
+  safe(op: any, data?: any): Promise<any> {
     const work = this.write(op, data)
     this.writes.add(work)
     return work.finally(() => this.writes.delete(work))
   }
-  async write(op, data) {
+  async write(op: any, data: any) {
     if (!this.config.enabled) return
     // Keep a durable, redacted copy until SQLite confirms the transaction.
     let file
@@ -156,7 +180,7 @@ export class Statistics {
       return r
     } catch (err) {
       this.failed++
-      console.error('[Stats] 统计写入失败', op, err.code || 'storage error')
+      console.error('[Stats] 统计写入失败', op, (err as any).code || 'storage error')
       if (!file)
         try {
           await this.recovery.save(op, data)
@@ -165,12 +189,12 @@ export class Statistics {
         }
     }
   }
-  async capture(meta, input) {
+  async capture(meta: any, input: any) {
     if (!this.config.enabled || !input) return
     let event = input
     if (!event.normalized) {
       const source = String(meta?.source || meta?.adapter || event.source || '')
-      const parser = this.parsers.find(item => item.source === source)
+      const parser = this.parsers.find((item: any) => item.source === source)
       if (!parser) return
       const loaded = await import(parser.file)
       if (typeof loaded.normalizeRaw !== 'function') return
@@ -218,8 +242,8 @@ export class Statistics {
       !this.draining &&
       this.config.media.mode !== 'metadata'
     ) {
-      const attachments = []
-      const walk = (parts, depth = 0) => {
+      const attachments: any[] = []
+      const walk = (parts: any, depth = 0) => {
         if (!Array.isArray(parts) || depth > 32) return
         for (const part of parts) {
           if (!part || typeof part !== 'object') continue
@@ -233,7 +257,7 @@ export class Statistics {
     }
     return result
   }
-  async delivery(meta, results, original, parts) {
+  async delivery(meta: any, results: any, original: any, parts: any) {
     const deliveryScene = meta.scene === 'channel' ? 'guild_channel' : (meta.scene || 'group')
     if (!this.config.enabled || !this.config.capture.outgoing || !this.config.capture[deliveryScene]) return
     const request = randomUUID()
@@ -295,9 +319,9 @@ export class Statistics {
       await this.safe('delivery', event)
     }
   }
-  async admit(id) {
+  async admit(id: any) {
     try {
-      const row = await this.call('admit', { id })
+      const row: any = await this.call('admit', { id })
       if (row) this.invalidate(row)
       return row?.preview
     } catch {
@@ -306,10 +330,10 @@ export class Statistics {
       this.invalidate()
     }
   }
-  process(data) {
+  process(data: any) {
     return this.safe('process', { ...data, request: randomUUID() })
   }
-  invalidate(e) {
+  invalidate(e?: any) {
     const bot = e?.bot ?? e?.account?.bot ?? e?.meta?.bot,
       group = e?.target ?? e?.conversation ?? e?.message?.conversation
     if (!bot || this.revisions.size > 8192) {
@@ -320,15 +344,15 @@ export class Statistics {
     for (const k of ['*', String(bot), group ? bot + '/' + group : bot + '/all'])
       this.revisions.set(k, (this.revisions.get(k) || 0) + 1)
   }
-  revisionFor({ account, group }) {
-    const get = (k) => this.revisions.get(k) || 0
+  revisionFor({ account, group }: any) {
+    const get = (k: any) => this.revisions.get(k) || 0
     return [
       this.revision,
       !account ? get('*') : group ? get(account + '/' + group) : get(String(account)),
       group ? get(account + '/all') : 0,
     ].join('.')
   }
-  async query(op, options = {}) {
+  async query(op: any, options: any = {}) {
     const key = [
       op,
       this.epoch,
@@ -365,32 +389,32 @@ export class Statistics {
         )
         if (!saved) this.cacheMetrics.rejected++
       } catch (err) {
-        if (err.message?.includes('oversized')) this.cacheMetrics.rejected++
+        if ((err as any).message?.includes('oversized')) this.cacheMetrics.rejected++
         else this.cacheMetrics.errors++
       }
     return value
   }
-  overview(o) {
+  overview(o: any) {
     return this.query('overview', o)
   }
-  async waterAdmin(options) {
+  async waterAdmin(options: any) {
     const n = await this.call('waterAdmin', options)
     if (n) this.invalidate()
     return n
   }
-  rank(o) {
+  rank(o: any) {
     return this.query('rank', o)
   }
-  group(o) {
+  group(o: any) {
     return this.rank(o)
   }
-  trend(o) {
+  trend(o: any) {
     return this.rank({ ...o, mode: 'trend', range: this.config.ranking.trend_days })
   }
-  member(o) {
+  member(o: any) {
     return this.rank(o)
   }
-  bot(o) {
+  bot(o: any) {
     return this.rank({ ...o, mode: 'bot' })
   }
   async health() {
@@ -404,11 +428,11 @@ export class Statistics {
         }
       : { enabled: this.config.enabled, offline: true }
   }
-  async rebuild(o = {}) {
-    const config = this.paths.config === runtimePaths().config ? settings(this.paths) : this.config
+  async rebuild(o: any = {}): Promise<any> {
+    const config: any = this.paths.config === runtimePaths().config ? settings(this.paths) : this.config
     if (this.build) throw Error('统计正在重算')
     this.build = this.call('rebuild', { ...o, policy: config.policy, timezone: config.timezone })
-    const r = await this.build.finally(() => {
+    const r: any = await this.build.finally(() => {
       this.build = null
     })
     this.config.policy = r.policy

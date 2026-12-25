@@ -2,7 +2,7 @@ import { readFile, mkdir, statfs, writeFile, lstat, readdir } from 'node:fs/prom
 import path from 'node:path'
 import { hash, mediaType } from './parser.js'
 
-async function size(root) {
+async function size(root: any) {
   let total = 0
   for (const f of await readdir(root, { recursive: true, withFileTypes: true })) {
     if (f.isSymbolicLink()) throw Error('Unsafe media path')
@@ -11,7 +11,16 @@ async function size(root) {
   return total
 }
 export class Media {
-  constructor(dir, config, record) {
+  config: any
+  record: any
+  root: string
+  queue: any[]
+  tasks: Set<any>
+  controller: AbortController
+  initial?: Promise<number>
+  used?: number
+
+  constructor(dir: any, config: any, record: any) {
     this.config = config
     this.record = record
     this.root = path.join(dir, 'media')
@@ -19,7 +28,7 @@ export class Media {
     this.tasks = new Set()
     this.controller = new AbortController()
   }
-  enqueue(id, attachments, offset = 0) {
+  enqueue(id: any, attachments: any, offset: any = 0) {
     const cfg = this.config
     if (cfg.mode === 'metadata' || !Array.isArray(attachments)) return
     attachments.forEach((a, index) => {
@@ -42,12 +51,13 @@ export class Media {
           try {
             return await this.download(url)
           } catch (err) {
+            const e = err as any
             const status =
-              err.name === 'TimeoutError'
+              e.name === 'TimeoutError'
                 ? 'timeout'
-                : err.code === 'ERR_INVALID_URL'
+                : e.code === 'ERR_INVALID_URL'
                   ? 'invalid_url'
-                  : err.mediaStatus || (err.code ? 'storage_error' : 'network_error')
+                  : e.mediaStatus || (e.code ? 'storage_error' : 'network_error')
             return { status: this.controller.signal.aborted ? 'interrupted' : status }
           }
         })
@@ -59,7 +69,7 @@ export class Media {
       this.tasks.add(task)
     }
   }
-  async download(input) {
+  async download(input: any) {
     const cfg = this.config,
       url = new URL('https://' + input.replace(/^(?:https?:)?\/\//i, ''))
     if (
@@ -109,7 +119,7 @@ export class Media {
       await writeFile(path.join(this.root, digest), bytes, { flag: 'wx', mode: 0o600 })
     } catch (err) {
       this.used -= length
-      if (err.code !== 'EEXIST') throw err
+      if ((err as any).code !== 'EEXIST') throw err
       const dest = path.join(this.root, digest)
       if (!(await lstat(dest)).isFile() || hash(await readFile(dest)) !== digest)
         throw Error('Media hash mismatch')

@@ -2,17 +2,18 @@ import { waterAdmin, project } from './water.js'
 import { parentPort, workerData } from 'node:worker_threads'
 import { pathToFileURL } from 'node:url'
 import { Database } from './database.js'
-const parsers = {}
+const parsers: Record<string, any> = {}
 for (const item of workerData.parsers || []) {
   const module = await import(pathToFileURL(item.file).href)
   parsers[item.source] = module
 }
 const db = new Database(workerData.dir, workerData.config, false, parsers)
-const pending = []
+const pending: any[] = []
 let scheduled = false,
   failed = 0
-const send = (id, result, error) => parentPort.postMessage({ id, result, error: error?.message })
-const write = ({ op, data }) => {
+const port = parentPort!
+const send = (id: any, result: any, error?: any) => port.postMessage({ id, result, error: error?.message })
+const write = ({ op, data }: any) => {
   if (op === 'media') {
     return db.run(
       'UPDATE message_attachments SET local_path=?,media_status=?,file_checksum=?,downloaded_at=? WHERE message_id=? AND attachment_index=?',
@@ -51,7 +52,7 @@ function flush() {
     }
   }
 }
-let warming
+let warming: Promise<any> | undefined
 let stopping = false
 function prewarm() {
   if (!warming) {
@@ -71,7 +72,7 @@ function background() {
     failed++
   })
 }
-parentPort.on('message', async (req) => {
+port.on('message', async (req) => {
   const { id, op, data } = req
   try {
     if (['capture', 'delivery', 'process', 'media'].includes(op)) {
@@ -132,9 +133,9 @@ parentPort.on('message', async (req) => {
     const result = await db[op](data)
     if (op === 'rebuild' && !warming) background()
     send(id, op === 'health' ? { ...result, failed } : result)
-    if (op === 'close') parentPort.close()
+    if (op === 'close') port.close()
   } catch (err) {
     send(id, null, err)
   }
 })
-parentPort.postMessage({ id: 0, result: true })
+port.postMessage({ id: 0, result: true })

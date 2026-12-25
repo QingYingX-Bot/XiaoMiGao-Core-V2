@@ -4,9 +4,9 @@ import { mkdtempSync, rmSync, existsSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { Statistics, settings } from '../../../src/statistics/service.js'
-import { parseEvent, period, snapshot } from '../../../src/statistics/parser.js'
-import { Database } from '../../../src/storage/sqlite/database.js'
+import { Statistics, settings } from '../../../lib/statistics/service.js'
+import { parseEvent, period, snapshot } from '../../../lib/statistics/parser.js'
+import { Database } from '../../../lib/storage/sqlite/database.js'
 import { meta, messageEvent, profileEvent, noticeEvent, connectionEvent, auditEvent } from '../fixtures/statistics-events.mjs'
 
 function fixture(t) {
@@ -298,7 +298,7 @@ test('Z123 owner challenge is never archived, and Z140 rollback replays the prev
 test('Z129 attachment downloads stay within configured domains and content-addressed storage', async (t) => {
   const { dir, cfg } = fixture(t)
   cfg.media.hosts = ['media.example.test', 'cdn.example.test']
-  const { Media } = await import('../../../src/statistics/media.js')
+  const { Media } = await import('../../../lib/statistics/media.js')
   const m = new Media(dir, cfg.media, async () => {})
   t.mock.method(globalThis, 'fetch', async () => new Response(Buffer.from('file')))
   await assert.rejects(m.download('https://localhost/a'))

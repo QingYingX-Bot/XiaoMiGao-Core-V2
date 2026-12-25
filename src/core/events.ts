@@ -46,8 +46,9 @@ export class ListenerLoader {
   releaseAdapter(adapter: any) { return this.connections.release(adapter) }
 
   async load() {
-    util.makeLog('info', '加载事件监听器 src/core/listeners/ …', 'Listener')
-    const files = (await fs.readdir(new URL('../../src/core/listeners/', import.meta.url))).filter(f => f.endsWith('.js'))
+    util.makeLog('info', '加载事件监听器 core/listeners/ …', 'Listener')
+    const dir = new URL('./listeners/', import.meta.url)
+    const files = (await fs.readdir(dir)).filter(f => f.endsWith('.js'))
     for (const name of ['message.js', 'notice.js', 'request.js'])
       if (!files.includes(name)) throw new Error('Required listener missing: ' + name)
     const eventPromise = files.map(file => this.loadEvent(file))
@@ -79,7 +80,8 @@ export class ListenerLoader {
   async loadEvent(file: string) {
     util.makeLog('debug', [`加载监听事件 ${file}`], 'Listener')
     try {
-      let listener: any = await import(`../../src/core/listeners/${file}`)
+      const dirUrl = new URL('./listeners/', import.meta.url)
+      let listener: any = await import(new URL(file, dirUrl).href)
       if (this.stopping || !listener.default) return
       listener = new listener.default()
       const Bot = (globalThis as any).Bot

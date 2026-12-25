@@ -4,7 +4,9 @@ import { randomUUID } from 'node:crypto'
 
 // A separate emergency inbox, never mixed with legacy Redis journals.
 export class Recovery {
-  constructor(dir) {
+  root: string
+  count: number
+  constructor(dir: any) {
     this.root = path.join(dir, 'recovery')
     this.count = 0
   }
@@ -12,7 +14,7 @@ export class Recovery {
     await fs.mkdir(this.root, { recursive: true, mode: 0o700 })
     if ((await fs.lstat(this.root)).isSymbolicLink()) throw Error('Unsafe statistics inbox')
   }
-  async save(op, data) {
+  async save(op: any, data: any) {
     await this.check()
     const file = path.join(this.root, Date.now() + '-' + randomUUID())
     await fs.writeFile(file + '.tmp', JSON.stringify({ op, data }), { mode: 0o600, flag: 'wx', flush: true })
@@ -20,11 +22,11 @@ export class Recovery {
     this.count++
     return file + '.json'
   }
-  async acknowledge(file) {
+  async acknowledge(file: any) {
     await fs.unlink(file)
     this.count--
   }
-  async recover(call) {
+  async recover(call: any) {
     await this.check()
     for (const name of (await fs.readdir(this.root)).sort()) {
       if (!/^\d+-[a-f0-9-]+\.(json|tmp)$/.test(name)) continue

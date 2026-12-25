@@ -1,12 +1,14 @@
-import EventListener from '../../../lib/core/events.js'
-import cfg from '../../../lib/core/config/index.js'
+import EventListener from '../events.js'
+import cfg from '../config/index.js'
+
+const Bot: any = (globalThis as any).Bot
 
 export default class connectEvent extends EventListener {
   constructor() {
     super({ event: 'connect' })
   }
 
-  async execute(e) {
+  async execute(e: any) {
     if (!Bot.uin.includes(e.self_id)) Bot.uin.push(e.self_id)
 
     if (!cfg.bot.online_msg_exp) return

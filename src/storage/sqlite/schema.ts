@@ -1,6 +1,6 @@
 // Frozen v1 schema used by historical migrations. Runtime code uses the v3 generic columns after migration.
 // Unmarked columns are TEXT. Integer IDs refer to local rows only.
-const tables = {
+const tables: Record<string, string> = {
   accounts: 'adapter platform app_id bot_id platform_bot_id nickname avatar_url first_seen_at last_seen_at',
   conversations:
     'account_id scene platform_id group_openid union_group_openid guild_id channel_id peer_identity_id name description category tags_json avatar_url owner_identity_id member_count membership_state receive_scope allow_proactive bot_role first_seen_at last_seen_at last_message_at joined_at left_at profile_updated_at',
@@ -52,7 +52,7 @@ const tables = {
   ingest_checkpoints:
     'account_id source last_event_id last_sequence last_message_id last_received_at last_committed_at pending_count dropped_count',
 }
-const keys = {
+const keys: Record<string, string> = {
   accounts: 'adapter,app_id',
   conversations: 'account_id,scene,platform_id',
   user_identities: 'account_id,identity_type,scope_key,platform_id',
@@ -68,7 +68,7 @@ const keys = {
   schema_migrations: 'version',
   ingest_checkpoints: 'account_id,source',
 }
-const refs = {
+const refs: Record<string, string> = {
   account_id: 'accounts',
   conversation_id: 'conversations',
   user_id: 'users',

@@ -2,17 +2,17 @@ import { waterQuery, waterType } from './water.js'
 import { period, parserVersion, hash, parseEvent } from '../../statistics/parser.js'
 import { statfsSync } from 'node:fs'
 import { checkTotals, deepCheck, sums, predicate, repairActivity } from './checks.js'
-const pick = (obj, fields) => Object.fromEntries(fields.map((k) => [k, obj[k] || 0]))
-const avatarSql = (col) =>
+const pick = (obj: any, fields: any) => Object.fromEntries(fields.map((k: any) => [k, obj[k] || 0]))
+const avatarSql = (col: any) =>
   `CASE WHEN ${col} IS NULL OR ${col}='' THEN NULL ELSE ${col} END`
 // Parser v1 counted graphemes and omitted reply segments. Only project the delta,
 // so existing archives retain their original checksums, features and daily rows.
 const legacyDelta = 'classic_length(m.plain_text)-f.visible_chars+f.reply_count'
-export const aggregates = {
+export const aggregates: Record<string, any> = {
   checkTotals,
   repairActivity,
   deepCheck,
-  newGeneration(status) {
+  newGeneration(status: any) {
     const now = Date.now()
     const policy_id = this.add('stat_policies', {
       name: 'water',
@@ -30,7 +30,7 @@ export const aggregates = {
       activated_at: status === 'active' ? now : null,
     })
   },
-  increase(table, key, data, at) {
+  increase(table: any, key: any, data: any, at: any) {
     if (at) data = { ...data, first_message_at: at, last_message_at: at }
     const row = { ...key, ...data }
     const update = Object.keys(data).map(
@@ -57,7 +57,7 @@ export const aggregates = {
       ...Object.values(row),
     )
   },
-  roll(m, generation_id, p, day, memberOnly = false) {
+  roll(m: any, generation_id: any, p: any, day: any, memberOnly: any = false) {
     const { account_id, conversation_id, sender_identity_id, sender_kind, scene, event_at } = m
     const out = m.direction === 'out'
     const sceneKey = scene.startsWith('guild') || scene === 'channel' ? 'guild' : scene
@@ -132,7 +132,7 @@ export const aggregates = {
       this.increase('account_daily', a, { active_users: +!only, active_groups: +groupFirst })
     }
     if (memberOnly) return
-    const dim = (dimension, v) =>
+    const dim = (dimension: any, v: any) =>
       this.increase(
         'dimension_daily',
         {
@@ -151,7 +151,7 @@ export const aggregates = {
     )
     dim('hour', (generation_id === this.active.id ? this.hour : this.buildHour).format(event_at))
   },
-  projectPending(m, state) {
+  projectPending(m: any, state: any) {
     const id = m.id
     this.dirty?.add(id)
     const f = this.get(
@@ -162,7 +162,7 @@ export const aggregates = {
     )
     this.roll({ ...m, ...f, processing_state: state }, this.active.id, this.rules, this.day(m.event_at), true)
   },
-  admit({ id }) {
+  admit({ id }: any) {
     const m = this.get("SELECT * FROM messages WHERE id=? AND processing_state='pending'", id)
     if (!m) return
     this.patch('messages', id, { processing_state: 'admitted' })
@@ -200,7 +200,7 @@ export const aggregates = {
     }
     return out
   },
-  process({ id, result, plugin, master, reason, ms, command, request }) {
+  process({ id, result, plugin, master, reason, ms, command, request }: any) {
     if (!id || (request && this.get('SELECT 1 FROM message_processing WHERE request_id=?', request))) return
     const m = this.get('select * from messages where id=?', id)
     if (!m) return
@@ -256,7 +256,7 @@ export const aggregates = {
       m.conversation_id,
     )
   },
-  repairDay(m) {
+  repairDay(m: any) {
     this.dirty?.add(m.id)
     const g = this.active.id,
       day = this.day(m.event_at)
@@ -278,7 +278,7 @@ export const aggregates = {
       m.conversation_id,
     )
   },
-  rebuildMembers(g, rules, conv, day) {
+  rebuildMembers(g: any, rules: any, conv: any, day: any) {
     const valid = predicate(rules)
     this.run(
       'INSERT INTO member_daily(generation_id,day,conversation_id,sender_identity_id,sender_kind,message_count,command_count,' +
@@ -296,7 +296,7 @@ export const aggregates = {
       day,
     )
   },
-  delivery(e) {
+  delivery(e: any) {
     if (this.get('SELECT id FROM message_deliveries WHERE request_id=?', e.request)) return
     const at = e.at ?? Date.now()
     const { acc, conv } = this.context(e, at)
@@ -346,7 +346,7 @@ export const aggregates = {
     }
     return sent
   },
-  resolveAudit(acc, data, action, at) {
+  resolveAudit(acc: any, data: any, action: any, at: any) {
     const auditId = data.auditId ?? data.audit_id
     const row = this.get(
       "select * from message_deliveries where account_id=? and audit_id=? and status in ('auditing','unknown')",
@@ -419,7 +419,7 @@ export const aggregates = {
       checkpoints: this.all('select account_id,last_committed_at from ingest_checkpoints'),
     }
   },
-  dailyMismatch(generation, building = false) {
+  dailyMismatch(generation: any, building: any = false) {
     return this.get(
       `WITH delta AS (
       SELECT conversation_id,${building ? 'build_day' : 'local_day'}(event_at) day,sum(direction='in') received,sum(direction='out') sent
@@ -429,7 +429,7 @@ export const aggregates = {
       generation,
     ).n
   },
-  verify({ deep = false, quick = false } = {}) {
+  verify({ deep = false, quick = false }: any = {}) {
     const a = this.get('select count(*) n from messages'),
       b = this.get('select count(*) n from message_payloads')
     const c = this.get(
@@ -459,7 +459,7 @@ export const aggregates = {
       mismatch,
     }
   },
-  async rebuild({
+  async rebuild(this: any, {
     rollback = false,
     reparse = false,
     policy = this.cfg.policy,
@@ -467,7 +467,7 @@ export const aggregates = {
     group,
     from,
     to,
-  } = {}) {
+  }: any = {}) {
     if (this.building) throw Error('Rebuild already running')
     if (rollback) {
       const previous = this.get(
@@ -481,7 +481,7 @@ export const aggregates = {
     this.cfg = { ...oldConfig, policy, timezone }
     this.buildFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: timezone })
     this.building = true
-    let gen, job
+    let gen: any, job: any
     try {
       const cfg = this.cfg,
         fmt = new Intl.DateTimeFormat('sv-SE', { timeZone: cfg.timezone })
@@ -595,7 +595,7 @@ export const aggregates = {
             if (hash(m.payload_json) !== m.checksum) throw Error('Payload checksum mismatch')
             const source = this.get('SELECT adapter FROM accounts WHERE id=?', m.account_id)?.adapter
             const event = this.parseStored(JSON.parse(m.payload_json), source)
-            const previous = { message: m }
+            const previous: Record<string, any> = { message: m }
             delete previous.message.payload_json
             for (const t of [
               'message_features',
@@ -722,7 +722,7 @@ export const aggregates = {
       this.building = false
     }
   },
-  overview({ account, group, user, type, scene, range = 'total' } = {}) {
+  overview({ account, group, user, type, scene, range = 'total' }: any = {}) {
     const today = this.day(),
       [from, to] = period(range, today)
     if (!account && !group && !user && !type && !scene && range === 'total') {
@@ -782,7 +782,7 @@ export const aggregates = {
       ...args,
     )
   },
-  rank(options = {}) {
+  rank(options: any = {}) {
     if (options.mode === 'water') return waterQuery(this, options)
     let {
       account,
@@ -811,7 +811,7 @@ export const aggregates = {
           String(group),
         )
       : null
-    const head = {
+    const head: any = {
       from,
       to,
       name: c?.name,
@@ -955,7 +955,7 @@ export const aggregates = {
         limit,
       )
       if (trend && typeof range === 'number') {
-        const days = new Map(rows.map((r) => [r.name, r]))
+        const days = new Map(rows.map((r: any) => [r.name, r]))
         const start = Date.parse(from + 'T00:00:00Z')
         return {
           ...head,
@@ -1051,7 +1051,7 @@ export const aggregates = {
       user,
     )
     if (legacy.length) {
-      const corrections = new Map(legacy.map((x) => [x.account_id + ':' + x.platform_id, x.delta]))
+      const corrections = new Map(legacy.map((x: any) => [x.account_id + ':' + x.platform_id, x.delta]))
       for (const row of rows) row.chars += corrections.get(row.account_id + ':' + row.platform_id) || 0
     }
     return { ...head, rows }

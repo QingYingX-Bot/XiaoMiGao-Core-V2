@@ -11,13 +11,13 @@ export const waterType = `CASE WHEN f.reply_count>0 OR m.is_reply=1 THEN 'reply'
 const hidden = "(coalesce(b.membership_state,'')='left' OR coalesce(b.visibility,'')='hidden')"
 const instant = 'coalesce(m.received_at,m.event_at)'
 const date = 'datetime(' + instant + "/1000,'unixepoch','+8 hours')"
-const avatarSql = (col) =>
+const avatarSql = (col: any) =>
   `CASE WHEN ${col} IS NULL OR ${col}='' THEN NULL ELSE ${col} END`
 const memberAvatarSql = `coalesce(${avatarSql('b.avatar_url')},${avatarSql('u.avatar_url')})`
 
 // The projection lives only on this SQLite connection. A generation change or a
 // retroactive exclusion rebuilds it. Delayed admissions below the cursor are replayed once.
-export function project(db, batch = Infinity) {
+export function project(db: any, batch: any = Infinity) {
   if (!db.get("SELECT 1 FROM sqlite_temp_schema WHERE name='water_cursor'"))
     db.sql.exec(`
  CREATE TEMP TABLE water_cursor(g INTEGER, high INTEGER);
@@ -41,7 +41,7 @@ export function project(db, batch = Infinity) {
     const start = reset ? 0 : high
     const max = Math.min(end, start + batch)
     if (reset) db.run('DELETE FROM water')
-    const fill = (filter) =>
+    const fill = (filter: any) =>
       db.run(
         `INSERT INTO water
  SELECT substr(${date},1,10),m.conversation_id,CASE WHEN m.direction='out' THEN 0 ELSE m.sender_identity_id END,
@@ -62,8 +62,8 @@ export function project(db, batch = Infinity) {
     return max < end
   })
 }
-const share = (rows) => {
-  const sum = rows.reduce((s, x) => s + x.msgCount, 0)
+const share = (rows: any[]) => {
+  const sum = rows.reduce((s: any, x: any) => s + x.msgCount, 0)
   for (const x of rows) x.share = sum ? Math.round((x.msgCount / sum) * 10000) / 10000 : 0
   return sum
 }
@@ -71,8 +71,8 @@ const base = ` FROM water w JOIN conversations c ON c.id=w.conversation_id
  JOIN accounts a ON a.id=c.account_id LEFT JOIN user_identities u ON u.id=w.uid
  LEFT JOIN members b ON b.conversation_id=c.id AND b.identity_id=w.uid WHERE a.bot_id=?`
 const people = " AND w.uid>0 AND u.platform_id<>''"
-function personal(rows, ranges) {
-  return ranges.map(({ from, to }) => {
+function personal(rows: any, ranges: any) {
+  return ranges.map(({ from, to }: any) => {
     const days = new Set(),
       types = new Map()
     let msgCount = 0,
@@ -81,7 +81,7 @@ function personal(rows, ranges) {
       last,
       streak = 0,
       best = 0,
-      prev
+      prev: any
     for (const row of rows) {
       if (row.day < from || row.day > to) continue
       if (!days.has(row.day)) {
@@ -121,10 +121,7 @@ function personal(rows, ranges) {
     }
   })
 }
-export function waterQuery(
-  db,
-  { account, group, user, from, to, senderKind, topN, rankFor, granularity, ranges, view },
-) {
+export function waterQuery(db: any, { account, group, user, from, to, senderKind, topN, rankFor, granularity, ranges, view }: any) {
   if (!account) throw Error('Missing water account')
   project(db)
   const args = [String(account)]
@@ -169,7 +166,7 @@ export function waterQuery(
       : null
   source += visible
   const limit = Math.max(1, Math.min(500, Number(topN) || 10))
-  const result = { hidden: excluded, targets: [], users: [], series: [], segments: [], platforms: [] }
+  const result: any = { hidden: excluded, targets: [], users: [], series: [], segments: [], platforms: [] }
   if (view === 'rank' || user) {
     const rows = db.all(
       `WITH totals AS (SELECT u.platform_id key,u.nickname name,b.card,${memberAvatarSql} avatar,
@@ -183,7 +180,7 @@ export function waterQuery(
     )
     result.users = rows.slice(0, limit)
     const denominator = share(result.users)
-    const mine = rows.find((x) => x.key === rankFor)
+    const mine = rows.find((x: any) => x.key === rankFor)
     if (mine) {
       mine.share = denominator ? Math.round((mine.msgCount / denominator) * 10000) / 10000 : 0
       result.rankFor = { user: mine, rank: mine.position }
@@ -227,7 +224,7 @@ export function waterQuery(
 }
 const members = ` FROM members b JOIN conversations c ON c.id=b.conversation_id JOIN accounts a ON a.id=c.account_id
  JOIN user_identities u ON u.id=b.identity_id`
-function visibility(db, account, group, view) {
+function visibility(db: any, account: any, group: any, view: any) {
   const past = view === 'history'
   const filter = " WHERE c.scene='group' AND a.bot_id=?" + (group ? ' AND c.platform_id=?' : '')
   const args = group ? [account, group] : [account]
@@ -257,7 +254,7 @@ function visibility(db, account, group, view) {
   )
   return { rows, stats }
 }
-export function waterAdmin(db, { account, group, user, profiles }) {
+export function waterAdmin(db: any, { account, group, user, profiles }: any) {
   if (!account || !group || (!user && !profiles)) throw Error('Missing water member scope')
   let changed = 0
   for (const x of profiles || [{ user }]) {

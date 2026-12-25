@@ -4,9 +4,9 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { Database } from '../../../src/storage/sqlite/database.js'
-import { settings } from '../../../src/statistics/service.js'
-import { parseEvent } from '../../../src/statistics/parser.js'
+import { Database } from '../../../lib/storage/sqlite/database.js'
+import { settings } from '../../../lib/statistics/service.js'
+import { parseEvent } from '../../../lib/statistics/parser.js'
 import { messageEvent } from '../fixtures/statistics-events.mjs'
 
 function setup(t) {

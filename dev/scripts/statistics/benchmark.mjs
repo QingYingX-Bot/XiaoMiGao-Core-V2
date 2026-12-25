@@ -1,7 +1,7 @@
 // Never opens an instance database. Synthetic fixtures exercise real indexes and query plans.
-import { project } from '../../../src/storage/sqlite/water.js'
-import { Database } from '../../../src/storage/sqlite/database.js'
-import { settings } from '../../../src/statistics/service.js'
+import { project } from '../../../lib/storage/sqlite/water.js'
+import { Database } from '../../../lib/storage/sqlite/database.js'
+import { settings } from '../../../lib/statistics/service.js'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

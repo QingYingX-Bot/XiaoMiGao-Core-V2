@@ -12,20 +12,21 @@ import {
 } from '../../statistics/parser.js'
 import { aggregates } from './rollup.js'
 
-const val = (x) => (x == null ? null : typeof x === 'boolean' ? +x : x)
-const json = (x) => JSON.stringify(x ?? null)
-const usableAvatar = (value) => {
+const val = (x: any) => (x == null ? null : typeof x === 'boolean' ? +x : x)
+const json = (x: any) => JSON.stringify(x ?? null)
+const usableAvatar = (value: any) => {
   if (typeof value !== 'string') return undefined
   const text = value.trim()
   if (!text || text.length > 2048 || /[\u0000-\u001f\u007f]/.test(text)) return undefined
   return text
 }
-const time = (x, now) => {
+const time = (x: any, now: number) => {
   const t = Number(x) ? Number(x) * (Number(x) < 1e11 ? 1000 : 1) : Date.parse(x)
   return Number.isFinite(t) && t > 0 && t <= now + 300000 ? Math.floor(t) : now
 }
+export interface Database { [key: string]: any }
 export class Database {
-  constructor(dir, cfg, readonly = false, parsers = {}) {
+  constructor(dir: any, cfg: any, readonly: any = false, parsers: any = {}) {
     this.cfg = cfg
     this.dir = dir
     this.parsers = parsers
@@ -45,10 +46,10 @@ export class Database {
     if (!readonly) chmodSync(this.file, 0o600)
     this.stmts = new Map()
     this.sql.function('classic_length', classicLength)
-    this.sql.function('build_day', (t) => this.buildFmt.format(t))
-    this.sql.function('local_hour', (t) => this.hour.format(t))
-    this.sql.function('build_hour', (t) => this.buildHour.format(t))
-    this.sql.function('local_day', (t) => this.day(t))
+    this.sql.function('build_day', (t: any) => this.buildFmt.format(t))
+    this.sql.function('local_hour', (t: any) => this.hour.format(t))
+    this.sql.function('build_hour', (t: any) => this.buildHour.format(t))
+    this.sql.function('local_day', (t: any) => this.day(t))
     this.sql.exec(
       'PRAGMA foreign_keys=ON; PRAGMA temp_store=MEMORY; PRAGMA busy_timeout=' +
         Number(cfg.database.busy_timeout_ms),
@@ -70,7 +71,7 @@ export class Database {
       chmodSync(copy, 0o600)
       const source = new DatabaseSync(copy, { readOnly: true })
       try {
-        if (source.prepare('pragma quick_check').get().quick_check !== 'ok')
+        if ((source.prepare('pragma quick_check').get() as any)?.quick_check !== 'ok')
           throw Error('Pre-migration backup failed')
       } finally {
         source.close()
@@ -104,23 +105,23 @@ export class Database {
   day(t = Date.now()) {
     return this.fmt.format(t)
   }
-  stmt(q) {
+  stmt(q: any) {
     if (!this.stmts.has(q)) {
       if (this.stmts.size >= 300) this.stmts.clear()
       this.stmts.set(q, this.sql.prepare(q))
     }
     return this.stmts.get(q)
   }
-  get(q, ...v) {
+  get(q: any, ...v: any[]) {
     return this.stmt(q).get(...v.map(val))
   }
-  all(q, ...v) {
+  all(q: any, ...v: any[]) {
     return this.stmt(q).all(...v.map(val))
   }
-  run(q, ...v) {
+  run(q: any, ...v: any[]) {
     return this.stmt(q).run(...v.map(val))
   }
-  tx(work) {
+  tx(work: any) {
     this.sql.exec('BEGIN IMMEDIATE')
     try {
       const result = work()
@@ -131,14 +132,14 @@ export class Database {
       throw e
     }
   }
-  add(table, data) {
+  add(table: any, data: any) {
     const row = { ...data, created_at: Date.now(), updated_at: Date.now() }
     return this.run(
       'INSERT INTO ' + table + ' (' + Object.keys(row) + ') VALUES (' + Object.keys(row).map(() => '?') + ')',
       ...Object.values(row),
     ).lastInsertRowid
   }
-  patch(table, id, data) {
+  patch(table: any, id: any, data: any) {
     const row = { ...data, updated_at: Date.now() }
     this.run(
       'UPDATE ' + table + ' SET ' + Object.keys(row).map((k) => k + '=?') + ' WHERE id=?',
@@ -146,7 +147,7 @@ export class Database {
       id,
     )
   }
-  entity(table, keys, fields, at, source = 'unknown') {
+  entity(table: any, keys: any, fields: any, at: any, source: any = 'unknown') {
     const old = this.get(
       'SELECT * FROM ' +
         table +
@@ -176,13 +177,13 @@ export class Database {
     this.patch(table, old.id, { ...edit, last_seen_at: at })
     return old.id
   }
-  parseStored(payload, source) {
+  parseStored(payload: any, source: any) {
     if (payload?.normalized) return payload
     const parser = this.parsers?.[String(source || '')]
     if (parser?.parsePayload) return parser.parsePayload(payload)
     throw Error('Missing statistics parser for source: ' + source)
   }
-  identity(account, conv, a, at, source = 'unknown') {
+  identity(account: any, conv: any, a: any, at: any, source: any = 'unknown') {
     const id = a?.memberId || a?.userId || a?.id
     if (!id) return null
     const key = {
@@ -228,7 +229,7 @@ export class Database {
       source,
     )
   }
-  context(event, at) {
+  context(event: any, at: any) {
     const account = event.account || {}
     const meta = event.meta || {}
     const adapter = String(event.source || account.adapter || meta.adapter || 'unknown')
@@ -274,7 +275,7 @@ export class Database {
     )
     return { acc, scene, conv, adapter }
   }
-  ingest(e) {
+  ingest(e: any) {
     const event = e?.normalized ? e : (e?.event || e)
     const at = e?.at ?? event?.at ?? event?.receivedAt ?? Date.now()
     const out = e?.out === true || event?.out === true
@@ -315,7 +316,7 @@ export class Database {
           String(mid),
         )
       : this.get('SELECT id FROM messages WHERE dedupe_key=?', dedupe)
-    const receipt = (id, duplicate) =>
+    const receipt = (id: any, duplicate: any) =>
       !out &&
       this.add('message_receipts', {
         request_id: request,
@@ -448,7 +449,7 @@ export class Database {
     )
     return { id }
   }
-  referenceCandidates(conv, id, ref, idx) {
+  referenceCandidates(conv: any, id: any, ref: any, idx: any) {
     if (ref == null && idx == null) return []
     return this.all(
       'SELECT id,sender_identity_id FROM messages WHERE conversation_id=? AND id<>? AND ' +
@@ -459,7 +460,7 @@ export class Database {
       String(ref ?? idx),
     )
   }
-  indexParts(id, event, conv, at) {
+  indexParts(id: any, event: any, conv: any, at: any) {
     const { parts, f, primary, plain, unknown } = parseEvent(event)
     this.patch('messages', id, {
       plain_text: plain,
@@ -586,7 +587,7 @@ export class Database {
     this.add('message_features', { message_id: id, parser_version: parserVersion, ...f, calculated_at: Date.now() })
     return f
   }
-  notice(event, acc, conv, at) {
+  notice(event: any, acc: any, conv: any, at: any) {
     const adapter = event.source || 'unknown'
     const profile = event.profile || event.conversationProfile || {}
     const action = event.action || event.noticeType || event.type
@@ -714,7 +715,7 @@ export class Database {
     const probe = new DatabaseSync(pathToFileURL(file).href + '?immutable=1', { readOnly: true })
     try {
       if (
-        probe.prepare('pragma quick_check').get().quick_check !== 'ok' ||
+        (probe.prepare('pragma quick_check').get() as any)?.quick_check !== 'ok' ||
         probe.prepare('pragma foreign_key_check').get()
       )
         throw Error('Backup validation failed')

@@ -39,7 +39,7 @@ DROP INDEX events_audit_id;
 CREATE INDEX events_audit_id ON events(account_id,json_extract(data_json,'$.auditId')) WHERE event_type IN ('audit.pass','audit.reject');
 PRAGMA user_version=3;`,
 ]
-function fingerprint(sql) {
+function fingerprint(sql: any) {
   return JSON.stringify(
     sql
       .prepare(
@@ -48,7 +48,7 @@ function fingerprint(sql) {
       .all(),
   )
 }
-export function migrate(db, readonly) {
+export function migrate(db: any, readonly: any) {
   const v = db.get('pragma user_version').user_version
   if (v > changes.length || (readonly && !v)) throw Error('Unsupported statistics schema')
   const expected = new DatabaseSync(':memory:')

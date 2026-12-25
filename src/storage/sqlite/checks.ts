@@ -6,7 +6,7 @@ export const sums =
   'text_chars content_weight image_count gif_count emoji_count face_count voice_count voice_duration_ms video_count file_count link_count card_count mention_count reply_count forward_count'.split(
     ' ',
   )
-export const predicate = (p) =>
+export const predicate = (p: any) =>
   [
     '((' +
       "m.direction='in' AND m.sender_kind IN ('human'" +
@@ -20,7 +20,7 @@ export const predicate = (p) =>
     p.include_blacklisted ? '1' : "m.processing_state<>'blacklist'",
   ].join(' AND ')
 
-export function repairActivity(g, account, day) {
+export function repairActivity(this: any, g: any, account: any, day: any) {
   this.run(
     `UPDATE account_daily SET (active_users,active_groups)=(
  SELECT count(distinct d.sender_identity_id),count(distinct CASE WHEN c.scene='group' THEN c.id END)
@@ -36,10 +36,10 @@ export function repairActivity(g, account, day) {
   )
 }
 
-export function checkTotals(g, policy, building = false) {
+export function checkTotals(this: any, g: any, policy: any, building: any = false) {
   const day = building ? 'build_day' : 'local_day'
   const hour = building ? 'build_hour' : 'local_hour'
-  const diff = (table, cols, query) =>
+  const diff = (table: any, cols: any, query: any) =>
     this.get(
       `WITH expected AS (${query}), actual AS
  (SELECT ${cols} FROM ${table} WHERE generation_id=?)
@@ -105,7 +105,7 @@ export function checkTotals(g, policy, building = false) {
   return { member, conversation, dimensions, account, delivery, dispatch }
 }
 
-export function deepCheck() {
+export function deepCheck(this: any) {
   let invalidPayloads = 0,
     invalidFeatures = 0,
     invalidFiles = 0

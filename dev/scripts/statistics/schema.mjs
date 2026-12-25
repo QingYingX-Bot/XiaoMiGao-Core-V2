@@ -1,6 +1,6 @@
 import {DatabaseSync} from 'node:sqlite'
 import fs from 'node:fs'
-import {changes} from '../../../src/storage/sqlite/migrations.js'
+import {changes} from '../../../lib/storage/sqlite/migrations.js'
 const sql=new DatabaseSync(':memory:')
 for (const change of changes)sql.exec(change)
 const labels='账号 会话 用户 分域身份 群成员 资料变更 消息 脱敏快照 分段 附件 提及 引用 特征 分发记录 发送尝试 通知 成员历史 覆盖区间 成员日报 会话日报 账号日报 维度日报 规则版本 汇总版本 重算任务 结构变更 采集进度 接收尝试 解析切换暂存 旧版派生明细 旧版每日重复投递基数'.split(' ')

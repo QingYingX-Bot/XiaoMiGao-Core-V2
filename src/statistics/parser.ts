@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto'
 import { isSensitiveText } from '../core/privacy.js'
 
-export const hash = (data) => createHash('sha256').update(data).digest('hex')
+export const hash = (data: any) => createHash('sha256').update(data).digest('hex')
 export const parserVersion = 2
 const secret = /^(auth_?token|access_?token|refresh_?token|authorization|app_?secret|cookie|password|secret|token|file_info)$/i
 
 /** Normalize camelCase keys without imposing platform-specific field names. */
-export function canonical(value) {
-  function walk(x) {
+export function canonical(value: any) {
+  function walk(x: any): any {
     if (Array.isArray(x)) return x.map(walk)
     if (!x || typeof x !== 'object') return x
     const out = Object.create(null)
@@ -20,9 +20,9 @@ export function canonical(value) {
   return walk(value)
 }
 
-export function snapshot(value) {
-  const chunks = []
-  function scan(node) {
+export function snapshot(value: any) {
+  const chunks: string[] = []
+  function scan(node: any) {
     if (node && typeof node === 'object')
       for (const [key, item] of Object.entries(node)) {
         if (typeof item === 'string' && /^(content|text|raw_?message)$/i.test(key)) chunks.push(item)
@@ -52,7 +52,7 @@ export function snapshot(value) {
   return { raw: JSON.parse(json), redacted: [...redacted] }
 }
 
-export function mediaType(attachment) {
+export function mediaType(attachment: any) {
   const mime = String(attachment?.content_type || attachment?.contentType || '').toLowerCase().split(';')[0]
   if (mime === 'voice' || mime.startsWith('audio/')) return 'voice'
   if (mime === 'image/gif') return 'gif'
@@ -65,7 +65,7 @@ const segmenter = new Intl.Segmenter('zh', { granularity: 'grapheme' })
 const emoji = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u
 const textToken = /<@!?([^>]+)>|<#([^>]+)>|https?:\/\/[^\s<>]+/gu
 
-export function classicLength(text) {
+export function classicLength(text: any) {
   let count = 0
   for (const codepoint of String(text ?? '')) {
     if (!/[\s\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/u.test(codepoint)) count++
@@ -73,7 +73,7 @@ export function classicLength(text) {
   return count
 }
 
-function normalizePartType(type) {
+function normalizePartType(type: any) {
   const value = String(type ?? '').toLowerCase()
   if (['text', 'mention', 'mention_all', 'face', 'animated_face', 'image', 'gif', 'voice', 'video', 'file', 'link', 'channel_link', 'reply', 'forward', 'card', 'embed', 'parallel', 'unknown'].includes(value)) return value
   if (['at', 'at_user'].includes(value)) return 'mention'
@@ -85,7 +85,7 @@ function normalizePartType(type) {
 }
 
 /** Parse an adapter-neutral event or message projection. */
-const scalar = (value) => {
+const scalar = (value: any): any => {
   if (value == null || typeof value === 'string' || typeof value === 'number') return value
   if (typeof value === 'boolean') return +value
   try {
@@ -94,18 +94,18 @@ const scalar = (value) => {
     return String(value)
   }
 }
-export function parseEvent(event, version = parserVersion) {
+export function parseEvent(event: any, version: any = parserVersion) {
   const f = Object.fromEntries(
     'text_chars visible_chars content_weight text_parts emoji_count face_count animated_face_count image_count gif_count voice_count voice_duration_ms video_count video_duration_ms file_count file_bytes link_count mention_count mention_all_count reply_count forward_count card_count unknown_count'
       .split(' ')
       .map((key) => [key, 0]),
   )
-  const parts = []
-  const types = new Set()
+  const parts: any[] = []
+  const types = new Set<any>()
   let plain = ''
   let unknown = false
 
-  function add(type, fields = {}, role = 'body', parent = null) {
+  function add(type: any, fields: any = {}, role: any = 'body', parent: any = null) {
     const part = {
       ...fields,
       platform_type: scalar(fields.platform_type ?? fields.platformType ?? null),
@@ -134,13 +134,13 @@ export function parseEvent(event, version = parserVersion) {
         else f.text_chars++
       }
     } else if (type !== 'reply' || version >= 2) f.content_weight++
-    const counter = {
+    const counter = ({
       mention: 'mention_count', mention_all: 'mention_all_count', face: 'face_count',
       animated_face: 'animated_face_count', image: 'image_count', gif: 'gif_count',
       voice: 'voice_count', video: 'video_count', file: 'file_count', link: 'link_count',
       channel_link: 'link_count', reply: 'reply_count', forward: 'forward_count',
       card: 'card_count', embed: 'card_count', unknown: 'unknown_count', unknown_attachment: 'unknown_count',
-    }[type]
+    } as Record<string, string>)[String(type)]
     if (counter && counter in f) f[counter]++
     if (part.attachment) {
       if (type === 'file') f.file_bytes += Number(part.attachment.size) || 0
@@ -149,7 +149,7 @@ export function parseEvent(event, version = parserVersion) {
     return part
   }
 
-  function visit(input, role = 'body', parent = null, depth = 0) {
+  function visit(input: any, role: any = 'body', parent: any = null, depth: any = 0) {
     if (input == null) return
     if (typeof input === 'string') input = { type: 'text', text: input }
     if (typeof input !== 'object') return add('unknown', {}, role, parent)
@@ -244,7 +244,7 @@ export function parseEvent(event, version = parserVersion) {
   return { parts, f, primary, plain, unknown }
 }
 
-export function period(range = 'month', today) {
+export function period(range: any = 'month', today: any) {
   if (/^\d{4}-\d\d-\d\d$/.test(range)) return [range, range]
   const date = new Date(today + 'T00:00:00Z')
   if (range === 'total') return ['0001-01-01', today]

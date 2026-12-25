@@ -3,7 +3,7 @@
  * Bot 是 Proxy：属性回落链 Bot.x → util.x → bots[x] → Bot[随机uin].x，
  * 并带 uin / adapter 两个云崽约定的特化数组，内置 HTTP / WebSocket 与文件托管。
  */
-import { Statistics } from '../../src/statistics/service.js'
+import { Statistics } from '../statistics/service.js'
 import { createStorage } from '../storage/redis/index.js'
 import express from 'express'
 import compression from 'compression'

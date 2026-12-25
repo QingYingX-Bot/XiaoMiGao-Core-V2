@@ -1,4 +1,6 @@
-import EventListener from '../../../lib/core/events.js'
+import EventListener from '../events.js'
+
+const Bot: any = (globalThis as any).Bot
 
 export default class onlineEvent extends EventListener {
   constructor() {
@@ -13,6 +15,6 @@ export default class onlineEvent extends EventListener {
     const cost = typeof Bot?.getTimeDiff === 'function' ? Bot.getTimeDiff() : ''
     const msg = `──────── 启动完成${cost ? ` · 总耗时 ${cost}` : ''} ────────`
     if (typeof Bot?.makeLog === 'function') Bot.makeLog('mark', msg, 'MiGao')
-    else logger.mark(msg)
+    else (globalThis as any).logger?.mark(msg)
   }
 }

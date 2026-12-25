@@ -11,9 +11,9 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 
-import { saveAttachment } from '../../src/core/attachments.js'
+import { saveAttachment } from '../../lib/core/attachments.js'
 import { runtimePaths } from '../../src/bootstrap/paths.js'
-import { isSensitiveInput } from '../../src/core/privacy.js'
+import { isSensitiveInput } from '../../lib/core/privacy.js'
 
 const safeHistory = msg => typeof msg === 'string' && msg.length <= 2048 && !isSensitiveInput(msg)
 
