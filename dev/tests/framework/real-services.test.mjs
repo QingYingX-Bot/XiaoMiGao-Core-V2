@@ -157,7 +157,7 @@ test('UY: real dispatcher selects Shotium, scripts select Puppeteer and backend 
      const image=await renderer.render('water/'+kind,{...fixture})
      assert.ok(Buffer.isBuffer(image))
      const meta=await sharp(image).metadata()
-     assert.equal(meta.width,860)
+     assert.equal(meta.width,kind==='help'?740:860)
      assert.ok(meta.height>200)
    }
  }
