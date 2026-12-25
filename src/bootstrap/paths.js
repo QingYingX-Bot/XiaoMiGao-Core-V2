@@ -56,7 +56,7 @@ export function pluginData(name, paths = runtimePaths()) {
   return path.join(paths.plugins, ...parts)
 }
 
-export const legacyEntries = ['stdin', 'framework/count-batches', 'messageJson', 'plugins/system/mys-ck.json']
+export const legacyEntries = ['stdin', 'framework/count-batches', 'messageJson']
 export function assertDataLayout(paths = runtimePaths(), {migration = false} = {}) {
   const parent = path.dirname(paths.data)
   if (existsSync(parent)) {

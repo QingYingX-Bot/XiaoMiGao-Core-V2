@@ -31,7 +31,7 @@ export async function stats(args) {
   }
   if (options.from > options.to) throw Error('Invalid date range')
   if (!['status', 'verify', 'backup', 'reparse', 'rebuild', 'rollback'].includes(cmd))
-    throw Error('用法 node migao stats status|verify|backup|reparse|rebuild|rollback')
+    throw Error('用法 node migao.mjs stats status|verify|backup|reparse|rebuild|rollback')
   const paths = runtimePaths()
   assertDataLayout(paths)
   if (readInstance(paths)) throw Error('运行中请通过框架统计服务查询或重算，离线 CLI 不与运行实例并写')

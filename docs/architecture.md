@@ -30,7 +30,7 @@ flowchart TD
 
 详见[运行契约](runtime-contracts.md)和[当前验收](acceptance.md)。
 
-## 四批收尾后的职责补充
+## 职责补充
 
 `src/bootstrap/instance-config.js` 是 CLI 与直接启动共享的 PM2 配置生成器，不在导入时写盘。它只生成缺失文件，安装根与实例 cwd 显式传入。
 
@@ -48,4 +48,4 @@ flowchart TD
 
 核心在 Redis 后、接收业务事件前初始化 Bot.statistics。适配器账号层提交归一化事件，统计服务脱敏，SQLite 工作线程负责写入和汇总。加载器回填分发结果，适配器登记发送结果。水群榜和状态命令通过服务查询。停机时先释放消息来源，再排空统计写入。详见[消息统计](statistics.md)。
 
-Linux 实例通过运行记录、进程启动标识及路径核对身份。使用 node migao doctor 检查本地与守护 PM2 版本。stop 对已停止的实例可重复执行，身份不一致时拒绝操作。内部守护和 PM2 负责拉起子进程，外部管理模式由外部管理器负责重启。不要在共享 PM2 上自动执行 update。
+Linux 实例通过运行记录、进程启动标识及路径核对身份。使用 node migao.mjs doctor 检查本地与守护 PM2 版本。stop 对已停止的实例可重复执行，身份不一致时拒绝操作。内部守护和 PM2 负责拉起子进程，外部管理模式由外部管理器负责重启。不要在共享 PM2 上自动执行 update。

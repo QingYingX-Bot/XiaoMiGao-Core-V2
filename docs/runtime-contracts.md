@@ -70,7 +70,7 @@ Level 同路径复用句柄，set/delete/clear 串行；close 等待全部已进
 
 服务默认并发 2、最多 64 个待处理请求，renderer.yaml 的 concurrency/max_pending 可调整；指定后端优先，失败可继续尝试其他满足能力的后端。每模板输出路径串行，避免 HTML 覆盖串图。请求浅拷贝后传入后端。
 
-Puppeteer 支持脚本，配置外部端点时仅 disconnect；自建浏览器才 close。移除了通过 MAC/Redis 静默共享浏览器的隐式行为。Shotium 使用可选依赖 @pixel.js/shotium 0.15.0，在专用 Node 子进程运行；支持静态模板、PNG/JPEG/WebP、分片，有超时和自有子进程回收。含 script 模板不回落到静态后端。协议依据 [Shotium SDK](https://github.com/sj817/shotium/blob/main/apps/typescript/README.zh.md)，本轮另有真实引擎验证。
+Puppeteer 支持脚本，配置外部端点时仅 disconnect；自建浏览器才 close。移除了通过 MAC/Redis 静默共享浏览器的隐式行为。Shotium 使用可选依赖 @pixel.js/shotium 0.15.0，在专用 Node 子进程运行；支持静态模板、PNG/JPEG/WebP、分片，有超时和自有子进程回收。含 script 模板不回落到静态后端。协议依据 [Shotium SDK](https://github.com/sj817/shotium/blob/main/apps/typescript/README.zh.md)，另有真实引擎验证。
 
 关闭服务拒绝新请求并等待工作，遍历后端释放，最后关闭模板 watcher。任意自定义后端也须满足 RenderBackend 契约；健康状态中的已加载不等于浏览器已启动，首次渲染才实际启动引擎。
 
@@ -81,7 +81,7 @@ Puppeteer 支持脚本，配置外部端点时仅 disconnect；自建浏览器�
 停止实例后备份匹配源码、锁文件、配置和数据；恢复源码快照时不得覆盖用户数据或参考 tmp/JiuLi。Level 归档是只读回退材料；数据库已经接受新写入后，不能简单用旧目录替换新库。计数批次先按上述流程对账。新平台适配应在本框架基线上另行实施。
 
 
-## 四批收尾后的补充契约
+## 补充契约
 
 - CLI 和直接入口使用同一个 `src/bootstrap/instance-config.js` 生成缺失的 PM2 配置，使用安装目录绝对脚本路径、实例 cwd、实例进程名；既有文件不覆盖。历史手写或旧模板配置需要按实例核对 script/cwd/name。
 - CLI 类式/DSL 模板的 `migao` link 指向安装目录，包括默认 example 目录；在生成目录安装其依赖后使用。绝对扩展目录的入口和子文件检查统一从该目录解析。
@@ -95,7 +95,7 @@ Puppeteer 支持脚本，配置外部端点时仅 disconnect；自建浏览器�
 - HTTP 排空超时依然强制关闭连接并移除框架监听。Puppeteer 自动重启共享在途 Promise，关闭期间禁止重新创建；真实截图超时、崩溃恢复、初始化中停止由独立实例验证。
 - 项目直接通过源码更新，不使用 GitHub Actions 或发布包。回归由本地测试命令执行。
 
-## U～Y 渲染运行目录
+## 渲染运行目录
 
 Shotium 的独立 Worker 在后端代码目录的 runtime 内运行，按实例和 session 隔离。HTTP 缓存、系统临时目录和 HTML 都位于 session，默认正常关闭删除整个 session。中间 HTML 使用原位置的 base URL 保持相对资源解析，Puppeteer 输出路径保持兼容。缓存启用状态和 Worker 运行信息进入后端 health。运行目录不进入 Git。
 

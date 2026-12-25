@@ -96,7 +96,7 @@ function portBusyHint(port) {
   return [
     `端口 ${port} 已被占用：已经有一个 MiGao（或其它程序）在运行，本次不再重复启动。`,
     `  查占用：Linux  ss -ltnp | grep :${port}    Windows  netstat -ano | findstr :${port}`,
-    '  已有实例：QQ 里发 #重启；或 node migao attach 接回；pm2 实例用 node migao stop',
+    '  已有实例：QQ 里发 #重启；或 node migao.mjs attach 接回；pm2 实例用 node migao.mjs stop',
     '  插件更新后的自动重启会另起后台实例，更新完请用框架的 #重启',
   ].join('\n')
 }
@@ -233,7 +233,7 @@ async function cmdSession(args = []) {
     if (ret.status === 0) {
       console.log()
       info(`脱离会话：Ctrl+B 然后按 D（进程继续跑）`)
-      info(`重新接上：node migao attach        （历史输出：Ctrl+B 然后按 [）`)
+      info(`重新接上：node migao.mjs attach        （历史输出：Ctrl+B 然后按 [）`)
       info(`会话列表：tmux ls                  结束会话：tmux kill-session -t ${SESSION}`)
     }
     return ret
@@ -242,7 +242,7 @@ async function cmdSession(args = []) {
   if (hasCmd('screen')) {
     info(`进入 screen 会话 ${SESSION}（不存在则新建）…`)
     const ret = run('screen', ['-D', '-R', SESSION, process.execPath, path.join(ROOT, 'app.js'), ...appArgs])
-    if (ret.status === 0) info(`脱离：Ctrl+A 然后按 D · 重新接上：node migao attach`)
+    if (ret.status === 0) info(`脱离：Ctrl+A 然后按 D · 重新接上：node migao.mjs attach`)
     return ret
   }
 
@@ -251,7 +251,7 @@ async function cmdSession(args = []) {
   三个选择：
     1) 装一个（推荐 tmux）：${installHint()}
     2) 前台直接跑：node .（能看到日志也能敲指令，但 SSH 断开就结束）
-    3) 纯后台常驻：node migao s，日志用 node migao l -f 看（没有终端交互，重启请在 QQ 里发 #重启）
+    3) 纯后台常驻：node migao.mjs s，日志用 node migao.mjs l -f 看（没有终端交互，重启请在 QQ 里发 #重启）
 `)
   return { status: 1 }
 }
@@ -263,7 +263,7 @@ function cmdAttach() {
   }
   if (hasCmd('tmux')) {
     const has = spawnCmd('tmux', ['has-session', '-t', SESSION], { stdio: 'ignore' })
-    if (has.status !== 0) fail(`没有名为 ${SESSION} 的会话，先执行：node migao m`)
+    if (has.status !== 0) fail(`没有名为 ${SESSION} 的会话，先执行：node migao.mjs m`)
     info(`接上会话 ${SESSION} …`)
     return run('tmux', ['attach', '-t', SESSION])
   }
@@ -315,7 +315,7 @@ function ensureConfig() {
 /**
  * 把 core.yaml 的 max_old_space_size 注入接下来启动的 bot 进程。
  * Node 不接受运行中改老生代上限，只能靠 NODE_OPTIONS 传给子进程；
- * pm2 模式走 config/pm2.yaml 的 node_args（由 node migao tune 写入）。
+ * pm2 模式走 config/pm2.yaml 的 node_args（由 node migao.mjs tune 写入）。
  */
 function applyNodeOptions() {
   const size = readObject(path.join(configRoot(),'core.yaml')).max_old_space_size ??
@@ -331,7 +331,7 @@ function cmdTune(args = []) {
   const { flags, values } = parseArgs(args, {
     flags: ['--show', '-s', '--revert', '--restore'],
     values: ['--heap', '--idle', '--restart-num'],
-    usage: '用法：node migao tune [--heap 512] [--idle 10] [--restart-num 50] | --show | --revert',
+    usage: '用法：node migao.mjs tune [--heap 512] [--idle 10] [--restart-num 50] | --show | --revert',
   })
 
   if (flags.has('--revert') || flags.has('--restore')) {
@@ -363,8 +363,8 @@ function cmdTune(args = []) {
     console.log(`  config/core.yaml → max_old_space_size : ${fmt(cur.heap)}`)
     console.log(`  config/renderers/puppeteer.yaml → idleTime  : ${fmt(cur.idle)}（分钟，0=不自动关）`)
     console.log(`  config/renderers/puppeteer.yaml → restartNum: ${fmt(cur.restartNum)}（张）`)
-    console.log(`  优化前备份：${hasTuneBackup(CWD) ? '有（node migao tune --revert 可还原）' : '无'}`)
-    info(`推荐值：${TUNE_DEFAULTS.heap} / ${TUNE_DEFAULTS.idle} / ${TUNE_DEFAULTS.restartNum}，执行 node migao tune 应用`)
+    console.log(`  优化前备份：${hasTuneBackup(CWD) ? '有（node migao.mjs tune --revert 可还原）' : '无'}`)
+    info(`推荐值：${TUNE_DEFAULTS.heap} / ${TUNE_DEFAULTS.idle} / ${TUNE_DEFAULTS.restartNum}，执行 node migao.mjs tune 应用`)
     return
   }
 
@@ -377,7 +377,7 @@ function cmdTune(args = []) {
   ok('已应用内存优化：')
   for (const c of changes) console.log(`  ${c}`)
   info(`生效方式：#重启 即可（守护进程按配置注入 --max-old-space-size=${applied.heap}，pm2 模式会重读 config/pm2.yaml）`)
-  info('想还原：node migao tune --revert')
+  info('想还原：node migao.mjs tune --revert')
   info('想再压低运行时缓存占用，可配合定时重启：config/core.yaml → restart_cron')
 }
 
@@ -397,7 +397,7 @@ async function cmdStart(args) {
   assertDataLayout(runtimePaths(CWD))
   const { flags, rest } = parseArgs(args, {
     flags: ['--fg', '-f'],
-    usage: '用法：node migao s [--fg]',
+    usage: '用法：node migao.mjs s [--fg]',
     rest: 1,
   })
   const fg = flags.has('--fg') || flags.has('-f')
@@ -409,7 +409,7 @@ async function cmdStart(args) {
   /** 已有实例在跑时不再另起一份：插件自带的 npm run start 会命中这里 */
   const port = serverPort()
   if (await portBusy(port)) {
-    /** 当前实例是 node . / node migao m 拉起的守护模式：请求它原地重启，日志仍留在原终端 */
+    /** 当前实例是 node . / node migao.mjs m 拉起的守护模式：请求它原地重启，日志仍留在原终端 */
     const pid = Number(process.env.MIGAO_PID || process.env.JIULI_PID)
     if ((process.env.MIGAO_CHILD || process.env.JIULI_CHILD) === '1' && pid && process.platform !== 'win32') {
       try {
@@ -556,7 +556,7 @@ function cmdStatus() {
 }
 
 function cmdCreate(args) {
-  const USAGE = '用法：node migao c <插件名> [--dsl] [--dir]'
+  const USAGE = '用法：node migao.mjs c <插件名> [--dsl] [--dir]'
   const { flags, rest } = parseArgs(args, { flags: ['--dsl', '--dir'], usage: USAGE, rest: 1 })
   const name = rest[0]
   const dsl = flags.has('--dsl')
@@ -663,7 +663,7 @@ function prepareFrameworkLink(directory) {
 
 /** 安装第三方插件：克隆到 plugins/ 下并安装依赖 */
 function cmdAdd(args) {
-  const USAGE = '用法：node migao a <git地址> [--name 目录名]'
+  const USAGE = '用法：node migao.mjs a <git地址> [--name 目录名]'
   const { values, rest } = parseArgs(args, { values: ['--name'], usage: USAGE, rest: 1 })
   const url = rest[0]
   if (!url) fail(USAGE)
@@ -775,7 +775,7 @@ function nearestPackage(dir) {
  * 跑 pnpm i 即可，扫它们只会报出一堆假缺失。
  */
 function cmdDeps(args) {
-  const USAGE = '用法：node migao deps [--dry]'
+  const USAGE = '用法：node migao.mjs deps [--dry]'
   const { flags } = parseArgs(args, { flags: ['--dry'], usage: USAGE })
   const dry = flags.has('--dry')
 
@@ -878,7 +878,7 @@ function cmdDeps(args) {
 }
 
 function cmdHelp() {
-  console.log(`MiGao CLI   （node migao <命令> 或 node migao.mjs <命令>）
+  console.log(`MiGao CLI   （node migao.mjs <命令>；全局安装后可用 migao <命令>）
 
   命令            简写            说明
   ─────────────────────────────────────────────────────────────
@@ -906,10 +906,10 @@ function cmdHelp() {
   等价 npm scripts：pnpm setup / pnpm start / pnpm stop / pnpm rs / pnpm log / pnpm build
 
   服务器上想「进程常驻 + 看实时日志 + 能敲 #重启」，用：
-    node migao data check | migrate [--dry|--apply] | journal  离线数据维护
-    node migao m         启动进 tmux（首次新建，之后接管已有会话）
+    node migao.mjs data check | migrate [--dry|--apply] | journal  离线数据维护
+    node migao.mjs m         启动进 tmux（首次新建，之后接管已有会话）
     Ctrl+B 再按 D        脱离，进程继续跑（SSH 断了也不受影响）
-    node migao attach    重新接上：日志与终端输入都还在
+    node migao.mjs attach    重新接上：日志与终端输入都还在
   会话名默认 MiGao，可用 MIGAO_SESSION 覆盖。`)
 }
 

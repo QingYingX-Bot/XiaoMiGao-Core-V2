@@ -23,7 +23,7 @@
 |扩展|类式与 DSL 插件、热重载、资源释放、配置绑定和隔离状态|
 |构建|本地编译、类型检查、配置检查和文档检查|
 
-真实服务测试通过环境变量启用。未提供 PM2、Redis、Chromium 或 Shotium 测试环境时，相关用例明确显示 skipped，不能把跳过结果当作完整实机验收。
+真实服务测试通过环境变量启用：`MIGAO_TEST_PM2=1`、`MIGAO_TEST_REDIS=<redis-server 路径>`、`MIGAO_TEST_BROWSER=<chrome 路径>`、`MIGAO_TEST_SHOTIUM=1`。未提供对应环境时相关用例明确显示 skipped，不能把跳过结果当作完整实机验收。
 
 ## 当前边界
 

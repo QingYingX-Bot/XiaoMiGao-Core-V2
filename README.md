@@ -55,12 +55,12 @@ node migao.mjs stop
 仅启动空框架时，可以使用独立运行目录：
 
 ```bash
-mkdir -p /qy/Bot/instances/migao-dev/plugins
-export MIGAO_RUNTIME_DIR=/qy/Bot/instances/migao-dev
+mkdir -p /path/to/instances/migao-dev/plugins
+export MIGAO_RUNTIME_DIR=/path/to/instances/migao-dev
 export MIGAO_PROCESS_NAME=MiGao-dev
 export MIGAO_REDIS=memory
-node /qy/Bot/XiaoMiGao-Core-V2/migao.mjs init
-node /qy/Bot/XiaoMiGao-Core-V2/migao.mjs start
+node /path/to/XiaoMiGao-Core-V2/migao.mjs init
+node /path/to/XiaoMiGao-Core-V2/migao.mjs start
 ```
 
 多实例必须分别配置运行目录、进程名称、HTTP 端口和 Redis 数据库。`MIGAO_CONFIG_DIR`、`MIGAO_PLUGINS_DIR` 可以覆盖配置和扩展目录。旧 `XMG_*`、`JIULI_*` 变量保留为低优先级回退。
@@ -152,7 +152,7 @@ npm test
 npm run docs:check
 ```
 
-`npm test` 只运行框架类型检查、框架测试和框架文档检查。真实服务测试通过环境变量启用，未启用时明确显示 skipped。
+`npm test` 只运行框架类型检查、框架测试和框架文档检查。真实服务测试默认跳过，可用环境变量启用：`MIGAO_TEST_PM2=1`（隔离 PM2）、`MIGAO_TEST_REDIS=<redis-server 路径>`、`MIGAO_TEST_BROWSER=<chrome 路径>`、`MIGAO_TEST_SHOTIUM=1`。未启用时明确显示 skipped。
 
 `npm run bench:stats` 用合成数据跑统计库索引基准，不打开实例数据库。
 

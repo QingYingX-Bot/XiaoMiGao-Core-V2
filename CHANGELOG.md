@@ -40,6 +40,10 @@
 - 移除未使用的旧协议适配器（ComWeChat/GSUIDCore/OPQBot/Milky/Satori/OneBotv11）及 `defaults/adapters/`、`defaults/storage.yaml`、`plugins/system/mys-ck-compat.js`；依赖去掉 `sequelize` 与 `sqlite3`（含 pnpm sqlite3 override 与镜像配置）。
 - 清理历史验证日志 `docs/v2/validation`、根目录冗余 `migao` 包装脚本；依赖移除框架未引用的 `@zxing/library`、`image-size`、`jsqr`、`strip-ansi`、`log4js`、`fluent-ffmpeg`、`es-toolkit`、`https-proxy-agent`；`deps.ts` 只保留外部命令探测与提示。
 
+### 文档
+
+- 文档与入口一致性：`node migao` 提示和示例统一为 `node migao.mjs`；README 去本机绝对路径；去掉测试编号/阶段措辞（Z 编号、四批、U～Y、本轮）；补充真实服务测试环境变量说明。
+
 ### 修复
 
 - 同步上游 JiuLi 4.5.2 / 4.5.3 安全修复：鉴权路径与 WebSocket Origin、主人身份与验证码绑定、OneBot 连接绑定、`#添加` 路径穿越与媒体下载限制、本地退出接口收紧。

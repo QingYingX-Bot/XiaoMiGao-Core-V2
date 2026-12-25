@@ -64,7 +64,6 @@ function plan() {
   move('stdin', 'adapters/stdin')
   move('framework/count-batches', 'framework/statistics/pending')
   move('messageJson', 'plugins/keywords')
-  move('plugins/system/mys-ck.json', 'plugins/mys-compat/mys-ck.json')
   for (const { name, module } of migrations) {
     const existsData = name => exists(here(name))
     const result = module.plan?.({ root, data, run, paths, exists: existsData, list: dir => existsData(dir) ? fs.readdirSync(here(dir)) : [] }) || {}

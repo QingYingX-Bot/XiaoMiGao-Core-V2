@@ -36,7 +36,6 @@ test('offline move preserves pending, bindings, old uin, metadata and unknown da
     'stdin/history':'adapters/stdin/history',
     'framework/count-batches/b.json':'framework/statistics/pending/b.json',
     'messageJson/x':'plugins/keywords/x',
-    'plugins/system/mys-ck.json':'plugins/mys-compat/mys-ck.json',
     'db/unknown':'db/unknown'
   }
   for (const source in entries) write('data/'+source,source)

@@ -3,12 +3,12 @@
 先备份，再在同一实例中选择一种入口。线上仅主人可用 #水群备份、#水群校验、#水群重算、#水群重解析、#水群健康。离线命令检查实例锁，已有实例运行时会拒绝并写。
 
 ```bash
-node migao stats backup
-node migao stats verify
-node migao stats verify --deep
-node migao stats rebuild
-node migao stats reparse --group ID --from 2026-01-01 --to 2026-01-31
-node migao stats rollback
+node migao.mjs stats backup
+node migao.mjs stats verify
+node migao.mjs stats verify --deep
+node migao.mjs stats rebuild
+node migao.mjs stats reparse --group ID --from 2026-01-01 --to 2026-01-31
+node migao.mjs stats rollback
 ```
 
 - rebuild 读取现有特征，按配置规则和日界线构建新汇总。重算分页时仍可接收新消息，末尾追到最新消息 ID，复查中途变化的过滤状态、总数及分会话分日收发数。校验通过后事务切换，旧版本标为 retired。
