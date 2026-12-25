@@ -43,7 +43,7 @@ test('commandStats aggregates handled commands and permission outcomes', (t) => 
     request: 'cmd-2',
   })
   const result = db.commandStats({ account: '456', from: '0001-01-01', to: db.day(), limit: 10 })
-  assert.equal(db.version, 4)
+  assert.equal(db.version, 5)
   assert.equal(result.total, 1)
   assert.equal(result.uniqueCommands, 1)
   assert.deepEqual({ ...result.commands[0] }, {

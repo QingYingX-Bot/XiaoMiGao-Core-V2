@@ -43,6 +43,37 @@ ALTER TABLE message_processing ADD COLUMN command_text TEXT;
 CREATE INDEX processing_command ON message_processing(result, command_text, finished_at);
 CREATE INDEX processing_plugin ON message_processing(plugin_name, command_name);
 PRAGMA user_version=4;`,
+  `
+CREATE TABLE render_events(
+  id INTEGER PRIMARY KEY,
+  ts INTEGER NOT NULL,
+  day TEXT NOT NULL,
+  hour INTEGER NOT NULL,
+  template_key TEXT NOT NULL,
+  plugin_key TEXT NOT NULL,
+  source TEXT NOT NULL,
+  backend TEXT,
+  format TEXT NOT NULL,
+  ok INTEGER NOT NULL,
+  error_code TEXT,
+  pages INTEGER NOT NULL DEFAULT 1,
+  split INTEGER NOT NULL DEFAULT 0,
+  cache_hit INTEGER NOT NULL DEFAULT 0,
+  input_bytes INTEGER NOT NULL DEFAULT 0,
+  output_bytes INTEGER NOT NULL DEFAULT 0,
+  duration_ms INTEGER NOT NULL,
+  queue_ms INTEGER,
+  prepare_ms INTEGER,
+  backend_ms INTEGER,
+  encode_ms INTEGER,
+  is_probe INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER,
+  updated_at INTEGER
+);
+CREATE INDEX render_event_day ON render_events(day, ts);
+CREATE INDEX render_event_template ON render_events(template_key, day);
+CREATE INDEX render_event_plugin ON render_events(plugin_key, day);
+PRAGMA user_version=5;`,
 ]
 function fingerprint(sql: any) {
   return JSON.stringify(

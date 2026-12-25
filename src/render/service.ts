@@ -172,20 +172,30 @@ export class RendererLoader {
   render(name: string, data: any): Promise<any> {
     if (this.stopping) return Promise.reject(new Error('Renderer is stopping'))
     if (this.inFlight.size >= (this.options.maxPending ?? cfg.renderer?.max_pending ?? 64)) return Promise.reject(new Error('Renderer overloaded'))
-    const work = this.schedule(name, data)
+    const queuedAt = Date.now()
+    const work = this.schedule(name, data, queuedAt)
     this.inFlight.add(work)
     void work.finally(() => this.inFlight.delete(work)).catch(() => {})
     return work
   }
 
-  private async schedule(name: string, data: any) {
+  private async schedule(name: string, data: any, queuedAt: number) {
     if (this.active >= (this.options.concurrency ?? cfg.renderer?.concurrency ?? 2)) await new Promise<void>(resolve => this.waiting.push(resolve))
     else this.active++
-    try { return await this.renderRequest(name, { ...data }) }
+    try { return await this.renderRequest(name, { ...data }, queuedAt) }
     finally { const next = this.waiting.shift(); if (next) next(); else this.active-- }
   }
 
-  private async renderRequest(name: string, data: any): Promise<any> {
+  private recordRender(sample: any) {
+    const stats = (globalThis as any).Bot?.statistics
+    if (!stats || typeof stats.renderEvent !== 'function') return
+    void Promise.resolve(stats.renderEvent(sample)).catch(() => {})
+  }
+
+  private async renderRequest(name: string, data: any, queuedAt = Date.now()): Promise<any> {
+    const started = queuedAt
+    const activeStarted = Date.now()
+    const queueMs = Math.max(0, activeStarted - queuedAt)
     if (this.stopping) throw new Error('Renderer is stopping')
     if (!this.loaded) await this.load()
     const { default: Renderer } = await import('./Renderer.js')
@@ -195,15 +205,84 @@ export class RendererLoader {
     const preferred = data.renderer ?? cfg.renderer?.name
     const list = String(html).includes('</script>') ? this.script_renderers : this.noscript_renderers
     const candidates = preferred && this.renderers.has(preferred) ? [this.renderers.get(preferred)!, ...list.filter(i => i.id !== preferred)] : list
+    const pluginKey = data.sourcePlugin || String(name).split('/')[0] || 'unknown'
+    const inputBytes = Buffer.byteLength(String(data.documentHtml ?? html ?? ''))
+    let lastError = ''
+    let prepareMs = 0
     for (const i of candidates)
       try {
         if (/<script\b/i.test(String(html)) && i.support_script === false) continue
-        const res = await i.render(name, data)
-        if (res) return res
+        prepareMs = 0
+        const backendData = { ...data, __onDealTpl: (ms: number) => { prepareMs = ms } }
+        const backendStart = Date.now()
+        const res = await i.render(name, backendData)
+        const backendMs = Date.now() - backendStart
+        if (res) {
+          const totalMs = Date.now() - started
+          const images = Array.isArray(res) ? res : [res]
+          const outputBytes = images.reduce((n: number, x: any) => n + (Buffer.isBuffer(x) ? x.length : 0), 0)
+          const pages = Math.max(1, images.length)
+          const format = data.multiPage && i.id === 'puppeteer' ? 'jpeg' : data.imgType || (i.id === 'puppeteer' ? 'jpeg' : 'png')
+          const timing = (i as any).lastStats?.timing
+          const detail = [
+            `排队 ${queueMs}ms`,
+            `模板 ${prepareMs}ms`,
+            `后端 ${backendMs}ms`,
+            ...(timing ? [`布局 ${Math.round(Number(timing.render) || 0)}ms`, `光栅 ${Math.round(Number(timing.raster) || 0)}ms`, `编码 ${Math.round(Number(timing.encode) || 0)}ms`] : []),
+          ]
+          const size = outputBytes >= 1024 ? `${(outputBytes / 1024).toFixed(1)} KiB` : `${outputBytes} B`
+          util.makeLog(
+            'debug',
+            `渲染完成 · ${name} · ${i.id} · ${pages > 1 ? `${pages} 张 · ` : ''}${size} · 总 ${totalMs}ms（${detail.join(' · ')}）`,
+            'Render',
+          )
+          this.recordRender({
+            ok: true,
+            templateKey: String(name),
+            pluginKey,
+            source: data.source || 'plugin',
+            backend: i.id,
+            format,
+            pages,
+            split: pages > 1,
+            cacheHit: false,
+            inputBytes,
+            outputBytes,
+            durationMs: totalMs,
+            queueMs,
+            prepareMs,
+            backendMs,
+            encodeMs: timing?.encode,
+            isProbe: /^_?probe(\/|$)|-debug-|^probe$/i.test(String(name)),
+            ts: Date.now(),
+          })
+          return res
+        }
       } catch (err) {
+        lastError = (err as any)?.message || String(err)
         this.failures.set(i.id, (this.failures.get(i.id) ?? 0) + 1)
-        util.makeLog('error', `渲染后端 ${i.id} 渲染出错 · ${(err as any)?.message || err}`, 'Render')
+        util.makeLog('error', `渲染后端 ${i.id} 渲染出错 · ${lastError}`, 'Render')
       }
+    this.recordRender({
+      ok: false,
+      templateKey: String(name),
+      pluginKey,
+      source: data.source || 'plugin',
+      backend: candidates[0]?.id || 'none',
+      format: data.imgType || 'png',
+      pages: 0,
+      split: false,
+      cacheHit: false,
+      inputBytes,
+      outputBytes: 0,
+      durationMs: Date.now() - started,
+      queueMs,
+      prepareMs,
+      errorCode: 'render_failed',
+      isProbe: /^_?probe(\/|$)|-debug-|^probe$/i.test(String(name)),
+      ts: Date.now(),
+    })
+    if (lastError) util.makeLog('error', `渲染失败 · ${name} · ${lastError}`, 'Render')
     return false
   }
 
@@ -260,10 +339,21 @@ export class RendererLoader {
     return Boolean(this.backend?.browser)
   }
 
-  /** 重启浏览器（下次截图时重新拉起） */
-  async restart(force = true) {
+  /** 重启渲染后端（#渲染重启）；name 为空时重启全部已加载后端 */
+  async restart(forceOrName: boolean | string = true) {
     if (this.stopping) throw new Error('Renderer service stopped')
-    return this.backend?.restart?.(force)
+    if (!this.loaded) await this.load()
+    const name = typeof forceOrName === 'string' ? forceOrName : undefined
+    const force = typeof forceOrName === 'boolean' ? forceOrName : true
+    const targets = name ? [this.renderers.get(name)].filter(Boolean) : [...this.renderers.values()]
+    if (!targets.length) throw new Error(name ? `未找到渲染后端 ${name}` : '没有可用的渲染后端')
+    const restarted: string[] = []
+    for (const backend of targets as any[]) {
+      if (typeof backend.restart !== 'function') throw new Error(`渲染后端 ${backend.id} 不支持重启`)
+      await backend.restart(force)
+      restarted.push(backend.id)
+    }
+    return restarted
   }
 
   private stopping?: Promise<void>

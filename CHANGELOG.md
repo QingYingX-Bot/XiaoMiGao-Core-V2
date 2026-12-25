@@ -10,7 +10,10 @@
 - `#帮助` 改为固定 740px 宽帮助图（2 列 × 340px，卡片间距 12px，外边距 24px），按身份过滤公开/主人分组，失败回落文字；`#水群帮助` 使用同一套帮助数据与模板。
 - `#状态` 改为 `systeminformation` 状态面板（系统/主机/CPU/内存/Swap/磁盘/网络/Redis/进程 Top 6），TTL 10 秒，Shotium/Puppeteer 渲染，失败回落文字。
 - 新增 `#命令统计 [日|周|月|年|总] [N|all]`：统计最终命中的命令调用次数、插件分布、调用趋势与失败/无权限/未识别数量。
-- `message_processing` 增加 `command_text` 与查询索引（SQLite schema v4）。
+- 新增 `#渲染统计 [日|周|月|年|总] [N|all]` 与 `#渲染重启`：记录模板、插件、后端、格式、耗时、字节与失败归因。
+- `message_processing` 增加 `command_text` 与查询索引（SQLite schema v4）；新增 `render_events` 渲染明细表（SQLite schema v5）。
+- 渲染日志拆分 `HTML 已生成` / `渲染完成` / `发送` 阶段，记录排队、模板、后端、布局、光栅、编码耗时；Shotium Worker 返回引擎统计。
+- 慢插件统计排除 `reply` 发送耗时，避免图片上传慢误报为插件慢。
 
 ### 变更
 

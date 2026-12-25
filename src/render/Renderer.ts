@@ -96,6 +96,7 @@ export default class Renderer {
   }
 
   static dealTpl(name: string, data: any): string | false {
+    const started = Date.now()
     const html = this.readTpl(data.tplFile)
     if (!html) return false
 
@@ -111,7 +112,9 @@ export default class Renderer {
     this.createDir(path.dirname(savePath))
     fs.writeFileSync(savePath, tmpHtml)
 
-    util.makeLog('debug', `模板已渲染 · ${data.tplFile} → ${savePath}`, 'Render')
+    const cost = Date.now() - started
+    data.__onDealTpl?.(cost)
+    util.makeLog('debug', `HTML 已生成 · ${data.tplFile} → ${savePath} · ${cost}ms`, 'Render')
     return savePath
   }
 

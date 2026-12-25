@@ -408,6 +408,15 @@ export class Statistics {
   commands(o: any) {
     return this.query('commandStats', o)
   }
+  /** 渲染明细写入：best-effort，不阻塞渲染，也不走恢复日志 */
+  renderEvent(data: any) {
+    if (!this.config.enabled || !this.worker || this.dead) return Promise.resolve()
+    return this.call('renderEvent', data).catch(() => {})
+  }
+  /** 渲染统计查询（明细表直接聚合，不做缓存以免看到旧数据） */
+  renderStats(o: any) {
+    return this.call('renderStats', o)
+  }
   group(o: any) {
     return this.rank(o)
   }

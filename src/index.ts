@@ -66,7 +66,8 @@ export class MiGaoPlugin extends BasePlugin {
    */
   async render(tpl: string, data: any = {}, opts: RenderOptions = {}) {
     const plugin = this.__key || this.name
-    if (this.e?.runtime?.render) return this.e.runtime.render(plugin, tpl, data, { retType: 'base64', ...opts })
+    const payload = { ...data, sourcePlugin: data?.sourcePlugin ?? this.name }
+    if (this.e?.runtime?.render) return this.e.runtime.render(plugin, tpl, payload, { retType: 'base64', ...opts })
 
     /** 未经分发（如定时任务）时的兜底渲染 */
     const { default: renderService } = await import('./render/index.js')
@@ -74,7 +75,7 @@ export class MiGaoPlugin extends BasePlugin {
     const resources = pluginResources(plugin, paths.join('/') + '.html')
     const tplData = {
       sys: { scale: 1 },
-      ...data,
+      ...payload,
       _plugin: plugin,
       _htmlPath: paths.join('/'),
       pluResPath: resources.url,

@@ -1127,4 +1127,128 @@ export const aggregates: Record<string, any> = {
     )
     return { from: start, to: end, ...head, commands, plugins, outcomes, series }
   },
+  /** 记录一次渲染明细（只保存模板、后端、耗时与字节数，不保存页面内容） */
+  recordRenderEvent(data: any = {}) {
+    const now = Number(data.ts) || Date.now()
+    const str = (v: any, max: number) => String(v ?? '').slice(0, max) || null
+    return this.add('render_events', {
+      ts: now,
+      day: this.day(now),
+      hour: Number(this.hour.format(now)),
+      template_key: str(data.templateKey, 300) || 'unknown',
+      plugin_key: str(data.pluginKey, 200) || 'unknown',
+      source: str(data.source, 40) || 'plugin',
+      backend: str(data.backend, 80),
+      format: str(data.format, 20) || 'unknown',
+      ok: data.ok ? 1 : 0,
+      error_code: data.ok ? null : str(data.errorCode, 80) || 'unknown',
+      pages: Math.max(1, Number(data.pages) || 1),
+      split: data.split ? 1 : 0,
+      cache_hit: data.cacheHit ? 1 : 0,
+      input_bytes: Math.max(0, Number(data.inputBytes) || 0),
+      output_bytes: Math.max(0, Number(data.outputBytes) || 0),
+      duration_ms: Math.max(0, Number(data.durationMs) || 0),
+      queue_ms: data.queueMs == null ? null : Math.max(0, Number(data.queueMs) || 0),
+      prepare_ms: data.prepareMs == null ? null : Math.max(0, Number(data.prepareMs) || 0),
+      backend_ms: data.backendMs == null ? null : Math.max(0, Number(data.backendMs) || 0),
+      encode_ms: data.encodeMs == null ? null : Math.max(0, Number(data.encodeMs) || 0),
+      is_probe: data.isProbe ? 1 : 0,
+      created_at: now,
+    })
+  },
+  /** 渲染统计区间查询：汇总、趋势、模板/插件/后端/格式排行与错误归因 */
+  renderStats({ from = '0001-01-01', to, limit = 10, includeProbe = false, plugin, template }: any = {}) {
+    const end = to || this.day()
+    const start = from || '0001-01-01'
+    const lim = Math.max(1, Math.min(200, Number(limit) || 10))
+    let where = ' WHERE day BETWEEN ? AND ?'
+    const args: any[] = [start, end]
+    if (!includeProbe) where += ' AND is_probe=0'
+    if (plugin) {
+      where += ' AND plugin_key=?'
+      args.push(String(plugin))
+    }
+    if (template) {
+      where += ' AND template_key=?'
+      args.push(String(template))
+    }
+    const rows = this.all(
+      'SELECT ts,day,hour,template_key,plugin_key,source,backend,format,ok,error_code,pages,split,cache_hit,input_bytes,output_bytes,duration_ms,queue_ms,prepare_ms,backend_ms,encode_ms' +
+        ' FROM render_events' +
+        where +
+        ' ORDER BY ts ASC',
+      ...args,
+    )
+    const pct = (arr: number[], p: number) => {
+      if (!arr.length) return 0
+      const sorted = [...arr].sort((a, b) => a - b)
+      return sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(p * sorted.length) - 1))]
+    }
+    const summaryOf = (list: any[]) => {
+      const durations = list.map((r) => Number(r.duration_ms) || 0)
+      const ok = list.filter((r) => r.ok).length
+      return {
+        count: list.length,
+        ok,
+        fail: list.length - ok,
+        successRate: list.length ? (ok / list.length) * 100 : 0,
+        avgMs: durations.length ? durations.reduce((a, b) => a + b, 0) / durations.length : 0,
+        p50Ms: pct(durations, 0.5),
+        p95Ms: pct(durations, 0.95),
+        maxMs: durations.length ? Math.max(...durations) : 0,
+        inputBytes: list.reduce((n, r) => n + (Number(r.input_bytes) || 0), 0),
+        outputBytes: list.reduce((n, r) => n + (Number(r.output_bytes) || 0), 0),
+      }
+    }
+    const summary = summaryOf(rows)
+    const days = new Map<string, any[]>()
+    for (const row of rows) {
+      const key = String(row.day)
+      const list = days.get(key)
+      if (list) list.push(row)
+      else days.set(key, [row])
+    }
+    const series = [...days.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([day, list]) => ({ day, ...summaryOf(list) }))
+    const ranking = (keyOf: (r: any) => string) => {
+      const map = new Map<string, any[]>()
+      for (const row of rows) {
+        const key = keyOf(row) || 'unknown'
+        const list = map.get(key)
+        if (list) list.push(row)
+        else map.set(key, [row])
+      }
+      const total = rows.length || 1
+      return [...map.entries()]
+        .map(([key, list]) => ({ key, ...summaryOf(list), share: list.length / total }))
+        .sort((a, b) => b.count - a.count || b.avgMs - a.avgMs || a.key.localeCompare(b.key))
+        .slice(0, lim)
+    }
+    const templates = ranking((r) => String(r.template_key)).map((item) => ({
+      ...item,
+      plugin: rows.find((r: any) => r.template_key === item.key)?.plugin_key || 'unknown',
+    }))
+    const plugins = ranking((r) => String(r.plugin_key))
+    const backends = ranking((r) => String(r.backend || 'unknown'))
+    const formats = [...rows.reduce((map: Map<string, any>, row: any) => {
+      const key = String(row.format || 'unknown')
+      const item = map.get(key) || { format: key, count: 0, outputBytes: 0 }
+      item.count++
+      item.outputBytes += Number(row.output_bytes) || 0
+      map.set(key, item)
+      return map
+    }, new Map<string, any>()).values()]
+      .map((item) => ({ ...item, avgBytes: item.count ? item.outputBytes / item.count : 0 }))
+      .sort((a, b) => b.count - a.count || a.format.localeCompare(b.format))
+    const errors = [...rows.filter((r: any) => !r.ok).reduce((map: Map<string, any>, row: any) => {
+      const code = String(row.error_code || 'unknown')
+      const item = map.get(code) || { code, count: 0, lastAt: 0 }
+      item.count++
+      item.lastAt = Math.max(item.lastAt, Number(row.ts) || 0)
+      map.set(code, item)
+      return map
+    }, new Map<string, any>()).values()].sort((a, b) => b.count - a.count)
+    return { from: start, to: end, summary, series, templates, plugins, backends, formats, errors }
+  },
 }

@@ -898,7 +898,7 @@ class PluginsLoader {
   }
 
   private async dispatchEvent(e: MiGaoEvent) {
-
+    e.__sendMs = 0
     if (!this.checkBlack(e)) { e.__statReason='blacklist';return }
     const groupCfg = cfg.getGroup(e.self_id, e.group_id)
     const allowed = this.checkLimit(e, groupCfg)
@@ -1156,16 +1156,22 @@ class PluginsLoader {
                * 无条件传会把 `fnc(e, isYesterday = false)` 这类插件的布尔开关顶成真值。
                */
               const args: any[] = fn?.length >= 2 ? [e, (v.reg as RegExp).exec(String(e.msg)) || undefined] : [e]
+              const sendBefore = Number(e.__sendMs) || 0
               const res = fn && (await this.runOwned(i.key, () => fn(...args)))
               const cost = Date.now() - startTime
-              const slowThreshold = metrics.record(i, cost, util.describeScene(e))
+              const sendMs = Math.max(0, (Number(e.__sendMs) || 0) - sendBefore)
+              const handlerCost = Math.max(0, cost - sendMs)
+              const slowThreshold = metrics.record(i, handlerCost, util.describeScene(e))
+              const costText = sendMs > 0
+                ? `处理 ${util.colorCost(handlerCost)} · 发送 ${util.colorCost(sendMs)} · 总计 ${util.colorCost(cost)}`
+                : util.colorCost(cost)
 
               if (res === false) {
                 util.makeLog(
                   v.log === false ? 'debug' : 'mark',
                   badge
-                    ? `${logger.gray(' 跳过 ')} ${logger.greenBright.bold(i.name)} ${logger.gray('· 返回 false，继续匹配 ·')} ${util.colorCost(cost)}`
-                    : `${logger.greenBright.bold(i.name)} · 返回 false，继续匹配后续规则 · ${util.colorCost(cost)}`,
+                    ? `${logger.gray(' 跳过 ')} ${logger.greenBright.bold(i.name)} ${logger.gray('· 返回 false，继续匹配 ·')} ${util.colorCost(handlerCost)}`
+                    : `${logger.greenBright.bold(i.name)} · 返回 false，继续匹配后续规则 · ${util.colorCost(handlerCost)}`,
                   'Plugin',
                 )
                 continue
@@ -1179,19 +1185,19 @@ class PluginsLoader {
                 if (slowThreshold)
                   util.makeLog(
                     v.log === false ? 'debug' : 'warn',
-                    `${logger.bgYellowBright.black.bold(' 过慢 ')} ${logger.yellowBright.bold(i.name)} ${logger.gray('·')} ${util.colorCost(cost)} ${logger.gray(`(阈值 ${slowThreshold}ms) ·`)} ${util.describeScene(e, true)}`,
+                    `${logger.bgYellowBright.black.bold(' 过慢 ')} ${logger.yellowBright.bold(i.name)} ${logger.gray('·')} ${costText} ${logger.gray(`(阈值 ${slowThreshold}ms) ·`)} ${util.describeScene(e, true)}`,
                     'Plugin',
                   )
                 else
                   util.makeLog(
                     v.log === false ? 'debug' : 'mark',
-                    `${logger.greenBright.bold(' 完成 ')} ${logger.greenBright.bold(i.name)} ${logger.gray('·')} ${util.colorCost(cost)} ${logger.gray('·')} ${util.describeScene(e, true)}`,
+                    `${logger.greenBright.bold(' 完成 ')} ${logger.greenBright.bold(i.name)} ${logger.gray('·')} ${costText} ${logger.gray('·')} ${util.describeScene(e, true)}`,
                     'Plugin',
                   )
               } else {
                 util.makeLog(
                   v.log === false ? 'debug' : 'mark',
-                  `完成 ${logger.green.bold(i.name)} · ${util.colorCost(cost)} · ${util.describeScene(e)}`,
+                  `完成 ${logger.green.bold(i.name)} · ${costText} · ${util.describeScene(e)}`,
                   'Plugin',
                 )
               }
@@ -1558,12 +1564,13 @@ class PluginsLoader {
           ? ` · 由 ${logger.green.bold(e.logPlugin)}`
           : ''
       const cost = Date.now() - sendStart
+      e.__sendMs = (Number(e.__sendMs) || 0) + cost
       const failReason = failed ? util.truncate(describeSendError(res), 120) : ''
       util.makeLog(
         failed ? (muted ? 'debug' : 'error') : 'info',
         badge
-          ? `${failed ? logger.bgRedBright.whiteBright.bold(' 失败 ') : logger.bgCyanBright.black.bold(' 发送 ')} ${target} ${logger.gray('»')} ${logger.whiteBright(content)}${byPlugin} ${logger.gray('·')} ${util.colorCost(cost)}${failed ? ` ${logger.redBright(`· 失败: ${failReason}`)}` : ''}`
-          : `发 ${failed ? '✖' : '▶'} ${target} · ${logger.yellow(content)}${byPlugin} · ${util.colorCost(cost)}${
+          ? `${failed ? logger.bgRedBright.whiteBright.bold(' 失败 ') : logger.bgCyanBright.black.bold(' 发送 ')} ${target} ${logger.gray('»')} ${logger.whiteBright(content)}${byPlugin} ${logger.gray('·')} 发送 ${util.colorCost(cost)}${failed ? ` ${logger.redBright(`· 失败: ${failReason}`)}` : ''}`
+          : `发 ${failed ? '✖' : '▶'} ${target} · ${logger.yellow(content)}${byPlugin} · 发送 ${util.colorCost(cost)}${
               failed ? ` · 发送失败：${failReason}` : ''
             }`,
         'Msg',

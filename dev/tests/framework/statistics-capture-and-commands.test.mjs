@@ -128,7 +128,7 @@ test('Z115–140 real SQLite worker, persistence, group isolation, profile chang
   }
   const db = new DatabaseSync(join(dir, 'statistics.sqlite'), { readOnly: true })
   try {
-    assert.equal(db.prepare("select count(*) n from sqlite_master where type='table'").get().n, 31)
+    assert.equal(db.prepare("select count(*) n from sqlite_master where type='table'").get().n, 32)
     assert.equal(db.prepare('select count(*) n from message_deliveries').get().n, 3)
     assert.equal(db.prepare('select count(*) n from message_attachments').get().n, 1)
     assert.equal(

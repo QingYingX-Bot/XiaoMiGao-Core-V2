@@ -84,6 +84,8 @@ export const SYSTEM_HELP_SECTIONS = [
       { command: '#更新日志', args: '[插件名]', desc: '查看更新提交记录' },
       { command: '#撤回', desc: '撤回触发消息与机器人回复' },
       { command: '#命令统计', args: '[日|周|月|年|总] [N|all]', desc: '查看命令调用次数排行（仅主人）' },
+      { command: '#渲染统计', args: '[日|周|月|年|总] [N|all]', desc: '查看渲染次数、成功率、耗时与模板排行（仅主人）' },
+      { command: '#渲染重启', desc: '重启渲染后端（仅主人）' },
     ],
   },
   {

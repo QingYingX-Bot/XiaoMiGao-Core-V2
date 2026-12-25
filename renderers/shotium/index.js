@@ -68,8 +68,36 @@ export class ShotiumBackend {
         const timer=setTimeout(()=>{this.pending.delete(id);reject(new Error('Shotium render deadline exceeded'));void stopChild(child).catch(()=>{})},(this.config.timeout ?? 15000)+2000)
         this.pending.set(id,{resolve,reject,timer,child})
         child.send({id,options,multiPage:!!data.multiPage},error=>{if(error){clearTimeout(timer);this.pending.delete(id);reject(error)}})
-      }).then(result=>{if(this.config.debug?.enabled){for(const [i,img] of (Array.isArray(result)?result:[result]).entries())fs.writeFileSync(path.join(this.paths.output,`${Date.now()}-${id}-${i}.${data.imgType||'png'}`),img)}return result}).finally(()=>{if(!this.config.html?.retain)fs.rmSync(file,{force:true})})
+      }).then(payload=>{
+        const result=Array.isArray(payload)?payload:(payload?.images ?? payload?.image ?? payload)
+        if(payload && !Array.isArray(payload) && payload.stats) this.lastStats=payload.stats
+        if(this.config.debug?.enabled){for(const [i,img] of (Array.isArray(result)?result:[result]).entries())fs.writeFileSync(path.join(this.paths.output,`${Date.now()}-${id}-${i}.${data.imgType||'png'}`),img)}
+        return result
+      }).finally(()=>{if(!this.config.html?.retain)fs.rmSync(file,{force:true})})
     })
+  }
+  async restart() {
+    if (this.closed) throw new Error('Shotium disposed')
+    for (const [id,item] of this.pending) {
+      clearTimeout(item.timer)
+      item.reject(new Error('Shotium restarting'))
+      this.pending.delete(id)
+    }
+    const child = this.child
+    if (child?.connected) {
+      try { child.send({stop:true}) } catch {}
+    }
+    if (workerAlive(child)) await stopChild(child, 1200, 500)
+    const old = this.paths
+    this.child = undefined
+    this.engine = null
+    this.starts = []
+    this.paths = paths(this.config)
+    if (old && old.session !== this.paths.session && !this.config.html?.retain) {
+      try { fs.rmSync(old.session, { recursive: true, force: true }) } catch {}
+    }
+    this.start()
+    return true
   }
   async dispose() {
     this.closed = true
