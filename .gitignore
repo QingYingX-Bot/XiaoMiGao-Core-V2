@@ -1,24 +1,26 @@
 node_modules/
 pnpm-lock.yaml.bak
 
-# TypeScript 编译产物
+# 编译产物
 /lib/
+
+# 旧布局的日志/临时/运行目录（升级期可能仍存在于实例根）
 /run/
-/runtime/
+logs/
+temp/
 
 # 运行时数据
-logs/
+/runtime/
 data/
-temp/
-.redis-data/
 
-# ---- 插件与配置策略（与 TRSS-Yunzai 一致）----
-# 内置模块随框架分发。外部插件独立管理。
+# ---- 插件与配置策略 ----
+# 内置模块随框架分发，外部插件独立管理，不入库
 /plugins/*
 !/plugins/README.md
 !/plugins/system
 !/plugins/other
 !/plugins/adapter
+!/plugins/message-stats
 !/plugins/compat
 plugins/compat/node_modules/
 
@@ -26,43 +28,15 @@ plugins/compat/node_modules/
 /config/*
 
 renderers/*/config.yaml
+/renderers/puppeteer/runtime/
+/renderers/shotium/runtime/
 
-# 冒烟测试夹具（test/fixtures 在运行时复制到此目录）
-plugins/_test-fixtures/
-
-# 编辑器
+# 编辑器与日志
 .idea/
 .vscode/
 *.log
-test/.commit-msg
 
-# Python 运行产生的字节码
-__pycache__/
-*.pyc
-
-# docs 只放讲述框架本身的文档；生态调研报告留在本地参考，不入库
-docs/research/
-
-# 测试/调试临时产物
-test/.tmp-*
-test/tmp-*.mjs
-
-# 测试脚本不入库（开发者在本地保留即可）
-test/
-
-# 测试用隔离插件目录
-.tmp-plugins/
-test/.restart-result
-test/.supervisor-result
-
-# 测试用的隔离目录
-.tmp-plugins*/
-
-/renderers/shotium/runtime/
+# 本地备份与迁移锁
 /.migao-config-backup-*/
-/renderers/puppeteer/runtime/
-
 /.migao-data-backup-*/
 /data.migration-lock/
-
-!/plugins/message-stats/

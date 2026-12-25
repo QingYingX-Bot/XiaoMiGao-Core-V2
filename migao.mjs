@@ -10,7 +10,7 @@
  *   node migao.mjs build|status
  */
 import { readInstance } from './src/bootstrap/instance-guard.js'
-import { needsBuild, writeCompatForwards } from './src/build/build.js'
+import { needsBuild, writeCompatForwards, cleanLib } from './src/build/build.js'
 import { runtimePaths, assertDataLayout } from './src/bootstrap/paths.js'
 import { frameworkDependencyHint } from './src/bootstrap/plugin-paths.js'
 import { assertMigrated, configRoot, defaultRoot, sections, readObject } from './src/bootstrap/config-layout.js'
@@ -288,6 +288,7 @@ function ensureBuild({ auto = true } = {}) {
   if (!srcNewerThanBuild() && fs.existsSync(path.join(ROOT, 'lib', 'core'))) return true
   if (!auto) return false
   info('正在编译内核（tsc）…')
+  cleanLib(ROOT)
   const ret = run(process.execPath, [path.join(ROOT,'node_modules/typescript/bin/tsc')], { cwd: ROOT })
   if (ret.status !== 0) fail('编译失败，请检查 src/ 下的 TypeScript 错误')
   writeCompatForwards(ROOT)
@@ -526,6 +527,7 @@ function cmdLog(args) {
 
 function cmdBuild() {
   ensureDeps()
+  cleanLib(ROOT)
   const ret = run(process.execPath, [path.join(ROOT,'node_modules/typescript/bin/tsc')], { cwd: ROOT })
   if (ret.status !== 0) fail('编译失败')
   writeCompatForwards(ROOT)
@@ -683,7 +685,7 @@ function cmdAdd(args) {
 
   if (!ensureDeps({ auto: false }) && !fs.existsSync(path.join(ROOT, 'node_modules'))) fail('请先执行 pnpm install')
   info('安装依赖（pnpm install）…')
-  const inst = run('pnpm', ['install'], { cwd: target })
+  const inst = run('pnpm', ['install', '--ignore-workspace'], { cwd: target })
   if (inst.status !== 0) {
     fail(`依赖安装失败，请在 ${target} 执行 pnpm install；修复前不要加载该插件`)
   } else ok('依赖安装完成')
@@ -851,8 +853,8 @@ function cmdDeps(args) {
       dir,
       specs,
       hasPkg,
-      args: ['--dir', dir, 'add', ...specs],
-      text: `pnpm --dir ${JSON.stringify(dir)} add ${specs.join(' ')}`,
+      args: ['--dir', dir, 'add', '--ignore-workspace', ...specs],
+      text: `pnpm --dir ${JSON.stringify(dir)} add --ignore-workspace ${specs.join(' ')}`,
     })
   }
 

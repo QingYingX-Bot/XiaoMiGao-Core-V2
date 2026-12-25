@@ -114,7 +114,7 @@ export default class Install extends MiGaoPlugin {
 
       if (await Bot.fsStat(`${dir}/package.json`)) {
         await this.reply('正在安装依赖')
-        const pkg = await this.exec('pnpm install', name)
+        const pkg = await this.exec('pnpm install --ignore-workspace', name)
         if (pkg.error)
           return this.reply(`依赖安装失败，请手动执行 pnpm install\n${Bot.String(pkg.stderr || pkg.error)}`)
       }

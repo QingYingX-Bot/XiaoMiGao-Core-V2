@@ -386,7 +386,9 @@ export default class Update extends MiGaoPlugin {
   }
 
   async updatePackage(plugin = '') {
-    const ret = await this.exec('pnpm install --frozen-lockfile --ignore-scripts', plugin)
+    const dir = this.directory(plugin)
+    const locked = await Bot.fsStat(path.join(dir, 'pnpm-lock.yaml'))
+    const ret = await this.exec(`pnpm install --ignore-workspace --ignore-scripts${locked ? ' --frozen-lockfile' : ''}`, plugin)
     if (ret.error) await this.reply(`「${plugin || 'MiGao'}」依赖安装失败，已阻止重启。`)
     return !ret.error
   }

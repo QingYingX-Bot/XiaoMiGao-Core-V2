@@ -92,6 +92,11 @@ function pruneEmptyDirs(dir) {
   }
 }
 
+/** 清空 lib/：删除或改名源码后 tsc 不会清理旧产物，构建前统一重建 */
+export function cleanLib(root) {
+  fs.rmSync(path.join(root, 'lib'), { recursive: true, force: true })
+}
+
 // Only TypeScript participates in emission. Handwritten CLI files run directly.
 export function needsBuild(root) {
   if (needsCompatForwards(root)) return true

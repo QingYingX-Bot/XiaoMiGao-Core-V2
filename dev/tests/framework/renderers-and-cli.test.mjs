@@ -41,7 +41,7 @@ test('both real renderers load image assets from custom plugin roots with spaces
 test('external dependency scans preserve declared versions and local paths',t=>{
  const root=temp(t),external=temp(t),dir=path.join(external,'example');fs.mkdirSync(dir)
  fs.writeFileSync(path.join(dir,'package.json'),JSON.stringify({dependencies:{'audit-missing':'1.2.3','audit-local':'link:../library'}}));fs.writeFileSync(path.join(dir,'test.js'),"import a from 'audit-missing'; import b from 'audit-local'")
- const r=cli(root,['deps','--dry'],{MIGAO_PLUGINS_DIR:external});assert.equal(r.status,0,r.stderr);assert.match(r.stdout,/audit-missing@1\.2\.3/);assert.ok(r.stdout.includes('audit-local@link:'+path.join(external,'library')));assert.match(r.stdout,/--dir/)
+ const r=cli(root,['deps','--dry'],{MIGAO_PLUGINS_DIR:external});assert.equal(r.status,0,r.stderr);assert.match(r.stdout,/audit-missing@1\.2\.3/);assert.ok(r.stdout.includes('audit-local@link:'+path.join(external,'library')));assert.match(r.stdout,/--dir/);assert.match(r.stdout,/--ignore-workspace/)
 })
 test('CLI install failure returns nonzero and never announces automatic loading',t=>{
  const root=temp(t),bin=path.join(root,'bin');fs.mkdirSync(bin)

@@ -19,7 +19,7 @@
 
 默认插件目录为实例的 `plugins/`。`MIGAO_PLUGINS_DIR` 可指定其他目录，相对路径以实例运行目录为基准；CLI 创建、安装、列举、依赖扫描和运行时加载使用相同目录。
 推荐用 `pnpm migao add <git地址>` 安装（克隆 + 自动装依赖），依赖安装成功且实例开启文件监听时自动加载，否则手动重载。
-手动给第三方插件装依赖时注意：根 `pnpm-workspace.yaml` 是 `packages: []`，直接在插件目录执行 `pnpm install` 会因为“不在工作区”而静默不装；请加 `--ignore-workspace`，或在该插件目录放一份自己的 `pnpm-workspace.yaml`（`packages: []`，需要原生构建或依赖覆盖时再写 `onlyBuiltDependencies` / `overrides`）。
+第三方插件装依赖：根 `pnpm-workspace.yaml` 是 `packages: []`，直接在插件目录执行 `pnpm install` 会因为“不在工作区”而静默不装。CLI（`migao add`/`deps`）和内置安装/更新命令已自动带 `--ignore-workspace`；手动安装时请同样加 `--ignore-workspace`，或在插件目录放一份自己的 `pnpm-workspace.yaml`（`packages: []`，需要原生构建或依赖覆盖时再写 `onlyBuiltDependencies` / `overrides`）。
 
 个人代码建议放在所选插件目录的 `example/`；修改前自行备份，避免更新时发生冲突。
 

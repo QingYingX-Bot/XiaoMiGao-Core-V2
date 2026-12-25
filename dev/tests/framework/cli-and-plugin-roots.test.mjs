@@ -57,7 +57,7 @@ test('CLI installation uses the custom plugin root and installs in the cloned pa
   for(const name of ['git','pnpm'])fs.chmodSync(path.join(bin,name),0o755)
   const result=cli(root,['add','https://example.invalid/fixture.git'],{MIGAO_PLUGINS_DIR:'extensions',MIGAO_TEST_TRACE:trace,PATH:bin+path.delimiter+process.env.PATH})
   assert.equal(result.status,0,result.stderr)
-  assert.deepEqual(JSON.parse(fs.readFileSync(trace,'utf8')),{cwd:path.join(root,'extensions/fixture'),args:['install']})
+  assert.deepEqual(JSON.parse(fs.readFileSync(trace,'utf8')),{cwd:path.join(root,'extensions/fixture'),args:['install','--ignore-workspace']})
   assert.equal(fs.existsSync(path.join(root,'plugins')),false)
 })
 test('invalid renderer factories dispose resources even when cleanup throws; valid backends survive',async t=>{

@@ -27,14 +27,15 @@
     "restart": "node migao.mjs rs",
     "rs": "node migao.mjs rs",
     "log": "node migao.mjs log",
-    "build": "tsc && node dev/scripts/build-compat-lib.mjs",
+    "build": "node dev/scripts/clean-lib.mjs && tsc && node dev/scripts/build-compat-lib.mjs",
     "watch": "tsc --watch",
     "typecheck": "tsc --noEmit",
     "test": "npm run typecheck && npm run test:framework && npm run docs:check",
     "test:framework": "npm run build && node --test --test-concurrency=5 dev/tests/framework/*.test.mjs",
     "docs:config": "node dev/scripts/config-reference.mjs",
     "docs:check": "node dev/scripts/config-reference.mjs --check && node dev/scripts/statistics/schema.mjs --check",
-    "migao": "node migao.mjs"
+    "migao": "node migao.mjs",
+    "bench:stats": "node dev/scripts/statistics/benchmark.mjs"
   },
   "imports": {
     "#miao": "./plugins/miao-plugin/components/index.js",
@@ -88,5 +89,6 @@
   "homepage": "https://github.com/QingYingX-Bot/XiaoMiGao-Core-V2",
   "optionalDependencies": {
     "@pixel.js/shotium": "0.15.0"
-  }
+  },
+  "license": "GPL-3.0"
 }

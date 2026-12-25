@@ -84,5 +84,5 @@ test('Z88 built-in installation honors the external plugin root',async t=>{
   instance.restart=()=>{}
   await instance.install()
   assert.equal(commands[0][0].at(-1),path.join(root,'external plugins/fixture'))
-  assert.deepEqual(commands[1],['pnpm install','fixture'])
+  assert.deepEqual(commands[1],['pnpm install --ignore-workspace','fixture'])
 })

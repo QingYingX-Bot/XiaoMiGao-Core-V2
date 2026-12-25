@@ -18,6 +18,7 @@
     "allowSyntheticDefaultImports": true,
     "resolveJsonModule": true,
     "forceConsistentCasingInFileNames": true,
+    "noEmitOnError": true,
     "useDefineForClassFields": false,
     "types": ["node"]
   },
