@@ -53,7 +53,7 @@ for (const mode of ['external', 'internal', ...Array.from({length:8},(_,i)=>'cyc
   assert.equal(health.state,'ready')
   assert.equal(health.runtime.accounts,2)
   if(mode === 'external') {
-    const response=await fetch(`http://127.0.0.1:${ready.port}/exit`)
+    const response=await fetch(`http://127.0.0.1:${ready.port}/exit`,{method:'POST',headers:{'x-migao-exit':'1'}})
     assert.equal(response.status,202)
   } else if(mode === 'cycle-0') {
     fs.writeFileSync(join(root,'config/server.yaml'),`port: ${ready.port}\n`)

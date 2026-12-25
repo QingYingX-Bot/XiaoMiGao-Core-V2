@@ -15,7 +15,7 @@ MiGao 是一个**个人自用项目**，目标是让本机机器人框架稳定�
 - 统一 Puppeteer 与 Shotium 渲染服务，管理队列、后端选择、模板缓存和进程清理。
 - 改进日志场景显示、长标识缩短、引用预览和敏感输入过滤。
 - 保留 `jiuli` 导入别名和必要的旧配置读取入口，不继续扩大通用兼容范围。
-- 增加本地类型检查、框架回归、文档检查和本地交付打包流程。
+- 增加本地类型检查、框架回归和文档检查。
 - 版本号独立为 `1.0.0`，移除云崽版本伪装；云崽兼容层迁至 `plugins/compat/yunzai`。
 
 变更记录见 [CHANGELOG.md](CHANGELOG.md)，上游 JiuLi 历史见 [CHANGELOG.JL.md](CHANGELOG.JL.md)。
@@ -119,7 +119,7 @@ export default class Example extends MiGaoPlugin {
 - Shotium 在独立 Worker 中渲染静态 HTML/CSS，支持 PNG、JPEG、WebP 和长图分片。
 - 含脚本模板不会静默降级到静态后端。
 - 外部浏览器只断开连接，框架创建的浏览器才会关闭。
-- 渲染运行目录和临时文件不进入 Git 和发布包。
+- 渲染运行目录和临时文件不进入 Git。
 
 ## 消息归档、统计与水群榜
 
@@ -137,25 +137,18 @@ export default class Example extends MiGaoPlugin {
 
 默认私聊日志显示正文，可通过 `config/statistics.yaml` 的 `logging.private_content` 关闭。主人验证码、常见凭据、敏感设置口令和带签名媒体链接会进入脱敏流程。普通聊天中自行输入的个人信息仍可能进入日志，请限制日志和终端访问。
 
-## 开发、验证与本地交付
+## 开发与验证
 
 ```bash
 npm run build
 npm run typecheck
 npm test
 npm run docs:check
-npm run package:release /absolute/path/to/new-release-directory
 ```
 
 `npm test` 只运行框架类型检查、框架测试和框架文档检查。真实服务测试通过环境变量启用，未启用时明确显示 skipped。
 
-本地交付脚本直接向空目录编译，不修改工作区 `lib/`，不推送也不部署。发布目录不包含 `dev/`、实例配置、运行数据或渲染器 runtime。部署时使用：
-
-```bash
-pnpm install --prod --frozen-lockfile --ignore-scripts
-```
-
-项目不使用 GitHub Actions，不自动发布。停止实例并备份配置、数据和匹配的源码与锁文件后再升级。
+项目不使用 GitHub Actions 或发布包，直接通过源码更新。停止实例并备份配置、数据和匹配的源码与锁文件后再升级。
 
 ## 来源与许可
 

@@ -1,5 +1,6 @@
 import fs from 'node:fs'
-import { MiGaoPlugin } from 'migao'
+import path from 'node:path'
+import { MiGaoPlugin, cfg } from 'migao'
 
 /**
  * #版本
@@ -17,11 +18,7 @@ export default class Version extends MiGaoPlugin {
   }
 
   static realVersion() {
-    try {
-      return JSON.parse(fs.readFileSync('package.json', 'utf8')).version
-    } catch {
-      return '0.0.0'
-    }
+    return cfg.package?.real_version || cfg.package?.version || '0.0.0'
   }
 
   /** git 提交信息缓存（避免每次 #版本 都起一个 git 子进程） */
@@ -30,15 +27,17 @@ export default class Version extends MiGaoPlugin {
   /** 直接读 .git 目录拿提交（比起 git 子进程快得多，读不到再回退） */
   readGitHead() {
     try {
-      const head = fs.readFileSync('.git/HEAD', 'utf8').trim()
+      const root = Bot.host?.installRoot || process.cwd()
+      const git = path.join(root, '.git')
+      const head = fs.readFileSync(path.join(git, 'HEAD'), 'utf8').trim()
       let hash = head
       if (head.startsWith('ref:')) {
         const ref = head.slice(4).trim()
         try {
-          hash = fs.readFileSync(`.git/${ref}`, 'utf8').trim()
+          hash = fs.readFileSync(path.join(git, ref), 'utf8').trim()
         } catch {
           /** 可能已被打包进 packed-refs */
-          const packed = fs.readFileSync('.git/packed-refs', 'utf8')
+          const packed = fs.readFileSync(path.join(git, 'packed-refs'), 'utf8')
           const line = packed.split('\n').find(l => l.endsWith(` ${ref}`))
           hash = line ? line.split(' ')[0] : ''
         }
@@ -55,7 +54,7 @@ export default class Version extends MiGaoPlugin {
     /** 优先直读 .git；读不到（如打包仓库）再回退到 git 命令 */
     let value = this.readGitHead()
     if (!value) {
-      const ret = await Bot.exec('git log -1 --pretty=format:"%h %s"', { quiet: true })
+      const ret = await Bot.exec('git log -1 --pretty=format:"%h %s"', { quiet: true, cwd: Bot.host?.installRoot || process.cwd() })
       value = ret.error ? '' : ret.stdout
     }
     Version.commitCache = { value, at: now }
@@ -68,7 +67,7 @@ export default class Version extends MiGaoPlugin {
   }
 
   async version() {
-    const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
+    const pkg = cfg.package || {}
     const commit = await this.gitCommit()
     const msg = [
       `MiGao v${Version.realVersion()}`,

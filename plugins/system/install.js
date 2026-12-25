@@ -89,13 +89,15 @@ export default class Install extends MiGaoPlugin {
     if (!key) return this.list()
 
     /** 直接给地址时按地址装，否则查名单 */
-    const fromUrl = /^(https?:\/\/|git@)/.test(key) || key.endsWith('.git')
-    const url = fromUrl ? key : list[short[key] || key]
+    const fromUrl = /^(?:https?:\/\/|ssh:\/\/|git@)/.test(key)
+    const alias = Object.hasOwn(short, key) ? short[key] : key
+    const url = fromUrl ? key : Object.hasOwn(list, alias) ? list[alias] : null
     if (!url)
       return this.reply(`没有「${key}」这个插件\n发送 #安装插件 看可安装列表，或 #安装插件 <git 地址>`)
 
-    const name = fromUrl ? this.dirName(url) : short[key] || key
-    if (!name || name.startsWith('.') || name !== path.basename(name)) return this.reply('插件目录名无效')
+    const name = fromUrl ? this.dirName(url) : alias
+    if (!/^[\p{L}\p{N}_][\p{L}\p{N}_.-]*$/u.test(name) || name.endsWith('.') || /[\s\\\x00-\x1f]/.test(url))
+      return this.reply('插件地址或目录名不合法')
     const dir = path.join(pluginRoot(), name)
     if (await Bot.fsStat(dir)) return this.reply(`「${name}」已存在，发送 #更新${name} 可更新`)
 

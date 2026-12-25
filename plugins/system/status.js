@@ -1,19 +1,12 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import moment from 'moment'
-import { MiGaoPlugin } from 'migao'
+import { MiGaoPlugin, cfg } from 'migao'
 import { PluginsLoader, renderService } from 'migao/core'
 
 /** 框架版本 */
-let realVersion
 function getRealVersion() {
-  if (realVersion) return realVersion
-  try {
-    realVersion = JSON.parse(fs.readFileSync('package.json', 'utf8')).version
-  } catch {
-    realVersion = '0.0.0'
-  }
-  return realVersion
+  return cfg.package?.real_version || cfg.package?.version || '0.0.0'
 }
 
 const mb = n => `${(n / 1024 / 1024).toFixed(1)}MB`

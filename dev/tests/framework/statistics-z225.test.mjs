@@ -203,6 +203,7 @@ test('Z210 native owner challenge is local, one-use and scoped to the requesting
   const replies = []
   m.reply = (x) => replies.push(x)
   m.setContext = () => {}
+  m.getContext = () => true
   m.finish = () => {}
   m.getTargetQQ = () => undefined
   let saved = 0

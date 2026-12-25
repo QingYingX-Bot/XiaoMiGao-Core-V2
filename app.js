@@ -40,7 +40,11 @@ switch (process.env.app_type || process.argv[2]) {
     const cfg = (await import('./lib/core/config/index.js')).default
     const url = `http://127.0.0.1:${cfg.server.port}`
     try {
-      const response = await fetch(url + '/exit', { headers: cfg.server.auth || undefined, signal: AbortSignal.timeout(5000) })
+      const response = await fetch(url + '/exit', {
+        method: 'POST',
+        headers: { ...(cfg.server.auth || {}), 'x-migao-exit': '1' },
+        signal: AbortSignal.timeout(5000),
+      })
       if (response.status !== 202) throw new Error('Stop request rejected: ' + response.status)
       const deadline = Date.now() + 30000
       let stopped = false

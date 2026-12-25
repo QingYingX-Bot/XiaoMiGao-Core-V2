@@ -1,7 +1,10 @@
 import { ulid } from 'ulid'
 import { MiGaoPlugin, cfg } from 'migao'
 
-const code = new Map()
+const pending = new Map()
+const lifetime = 120
+const keyOf = e => JSON.stringify([String(e.self_id), String(e.user_id)])
+
 /**
  * #设置主人 / #新增主人        同一条规则：不带目标时走验证码流程（任何人都能发起）
  *                              带 @用户 或 QQ 号时由主人直接写入配置
@@ -23,6 +26,7 @@ export default class Master extends MiGaoPlugin {
   }
 
   code() {
+    if (!cfg.isMasterEvent(this.e)) return false
     return this.reply('验证码仅在本机交互终端显示，无法通过聊天获取。')
   }
 
@@ -34,8 +38,8 @@ export default class Master extends MiGaoPlugin {
       const list = key => settings[key] == null ? [] : [].concat(settings[key])
       const master = list('master'), global = list('masterQQ')
       if (remove) {
-        if (!master.some(v => [entry,id].includes(String(v)))) throw Error('该用户不在主人列表里')
-        const remaining = master.filter(v => ![entry,id].includes(String(v)))
+        if (!master.some(v => [entry, id].includes(String(v)))) throw Error('该用户不在主人列表里')
+        const remaining = master.filter(v => ![entry, id].includes(String(v)))
         if (!remaining.length) throw Error('至少要保留一个主人')
         settings.master = remaining
         settings.masterQQ = global.filter(v => String(v) !== id)
@@ -75,30 +79,38 @@ export default class Master extends MiGaoPlugin {
 
   /** 不带目标 → 验证码流程；带 @/QQ 号 → 主人直接添加 */
   master() {
+    if (!cfg.hasValidIdentity(this.e)) return false
     const qq = this.getTargetQQ()
     if (qq) {
-      if (!this.e.isMaster) return this.reply('只有主人可以直接添加，请发送 #设置主人 走验证码流程', true)
+      if (!cfg.isMasterEvent(this.e)) return this.reply('只有主人可以直接添加，请发送 #设置主人 走验证码流程', true)
       return this.addMaster(qq)
     }
-    if (this.e.isMaster) return this.reply(`[${this.e.user_id}] 已经为主人`, true)
+    if (cfg.isMasterEvent(this.e)) return this.reply(`[${this.e.user_id}] 已经为主人`, true)
 
     if (!process.stderr.isTTY) return this.reply('请由已有主人添加，或使用本机账号管理工具。')
-    const key = JSON.stringify([this.e.self_id, this.e.user_id])
-    const value = 'MIGAO-VERIFY-' + ulid()
-    const entry = { value, expires: Date.now() + 120000 }
-    code.set(key, entry)
-    setTimeout(() => { if (code.get(key) === entry) code.delete(key) }, 120000).unref()
+    const key = keyOf(this.e)
+    const entry = {
+      bot: String(this.e.self_id),
+      user: String(this.e.user_id),
+      value: 'MIGAO-VERIFY-' + ulid(),
+      group: String(this.e.group_id ?? ''),
+      expires: Date.now() + lifetime * 1000,
+    }
+    pending.set(key, entry)
+    setTimeout(() => { if (pending.get(key) === entry) pending.delete(key) }, lifetime * 1000).unref()
     // No logger, chat reply or persistent command history may carry the challenge.
-    process.stderr.write('\n[MiGao] ' + key.replace(/[\x00-\x1f\x7f]/g,'') + ' 设置主人验证码（两分钟有效） ' + value + '\n')
-    this.setContext('verify')
+    process.stderr.write('\n[MiGao] ' + key.replace(/[\x00-\x1f\x7f]/g, '') + ' 设置主人验证码（两分钟有效） ' + entry.value + '\n')
+    this.setContext('verify', false, lifetime)
     return this.reply(`[${this.e.user_id}] 请输入验证码`, true)
   }
 
   async verify() {
-    const key = JSON.stringify([this.e.self_id, this.e.user_id])
-    const entry = code.get(key)
-    const verified = entry && Date.now() < entry.expires && this.e.msg?.trim().toUpperCase() === entry.value
-    code.delete(key)
+    if (!cfg.hasValidIdentity(this.e)) return 'continue'
+    const key = keyOf(this.e)
+    const entry = pending.get(key)
+    if (!entry || entry.group !== String(this.e.group_id ?? '') || !this.getContext('verify')) return 'continue'
+    const verified = entry.expires > Date.now() && this.e.msg?.trim().toUpperCase() === entry.value.toUpperCase()
+    pending.delete(key)
     this.finish('verify')
     if (verified) {
       try {

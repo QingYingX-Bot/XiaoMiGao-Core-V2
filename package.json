@@ -34,7 +34,6 @@
     "test:framework": "npm run build && node --test --test-concurrency=5 dev/tests/framework/*.test.mjs",
     "docs:config": "node dev/scripts/config-reference.mjs",
     "docs:check": "node dev/scripts/config-reference.mjs --check && node dev/scripts/statistics/schema.mjs --check",
-    "package:release": "node dev/scripts/package-release.mjs",
     "migao": "node migao.mjs"
   },
   "imports": {

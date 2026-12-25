@@ -105,15 +105,20 @@ test('module graph reload refreshes nested files independently for two extension
 })
 test('permissions, before interception and rule errors preserve next-event processing',async()=>{
  const l=new PluginsLoader();l.pushCount=()=>{};l.checkBlack=()=>true;l.checkLimit=()=>true;l.dealEvent=e=>{e.only_reply_at=true};l.reply=()=>{};l.setLimit=()=>{}
- let calls=0
- class P extends Plugin {constructor(){super({name:'permissions',event:'message',rule:[{reg:'^x$',fnc:'run',permission:'master'}]})}run(){calls++;if(calls===1)throw Error('fixture failure');return true}}
- await l.loadPlugin({name:'p',path:'p'},P);l.buildEventIndex()
- const event=()=>({post_type:'message',message_type:'private',self_id:'a',user_id:'u',msg:'x',message:[],reply:()=>false})
- await l.deal(event());assert.equal(calls,0)
- await l.deal({...event(),isMaster:true});await l.deal({...event(),isMaster:true});assert.equal(calls,2)
- P.prototype.beforeMessage=()=>false
- await l.deal({...event(),isMaster:true});assert.equal(calls,2)
- await l.stop()
+ cfg.updatePermissions(s=>{s.master=['a:u'];s.masterQQ=['u']})
+ try {
+  let calls=0
+  class P extends Plugin {constructor(){super({name:'permissions',event:'message',rule:[{reg:'^x$',fnc:'run',permission:'master'}]})}run(){calls++;if(calls===1)throw Error('fixture failure');return true}}
+  await l.loadPlugin({name:'p',path:'p'},P);l.buildEventIndex()
+  const event=()=>({post_type:'message',message_type:'private',self_id:'a',user_id:'u',msg:'x',message:[],reply:()=>false})
+  await l.deal(event());assert.equal(calls,0)
+  await l.deal({...event(),isMaster:true});await l.deal({...event(),isMaster:true});assert.equal(calls,2)
+  P.prototype.beforeMessage=()=>false
+  await l.deal({...event(),isMaster:true});assert.equal(calls,2)
+  await l.stop()
+ } finally {
+  cfg.updatePermissions(s=>{s.master=['stdin:stdin'];s.masterQQ=['stdin']})
+ }
 })
 test('reply wrapper does not mutate shared arrays or count failed sends',async()=>{
  const l=new PluginsLoader();let counts=0;const sent=[]

@@ -1,3 +1,6 @@
+# 未配置 auth 时默认只放行本机回环与内网直连；带转发头的请求按公网处理
+# public 路径按完整路径段匹配；请把协议端 WebSocket 路径保留在鉴权范围内，不要加入 public
+# 带 Origin 的 WebSocket 连接不享受本机/内网免鉴权，协议端请配置相同的 server.auth 令牌
 url: http://localhost:1721
 port: 1721
 redirect: https://github.com/QingYingX-Bot/XiaoMiGao-Core-V2

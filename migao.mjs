@@ -524,7 +524,7 @@ function cmdLog(args) {
 }
 
 function cmdBuild() {
-  if (Object.hasOwn(JSON.parse(fs.readFileSync(path.join(ROOT,'package.json'),'utf8')),'migaoBuild')) fail('请在源码目录构建，再重新部署完整发布目录')
+  if (Object.hasOwn(JSON.parse(fs.readFileSync(path.join(ROOT,'package.json'),'utf8')),'migaoBuild')) fail('当前是预编译包目录，请在源码目录构建')
   ensureDeps()
   const ret = run(process.execPath, [path.join(ROOT,'node_modules/typescript/bin/tsc')], { cwd: ROOT })
   if (ret.status !== 0) fail('编译失败')

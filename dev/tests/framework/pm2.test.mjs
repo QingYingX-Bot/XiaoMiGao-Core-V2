@@ -41,7 +41,7 @@ test('isolated PM2 CLI creates configuration, restarts one instance and leaves t
  let changed=false
  for(let i=0;i<100;i++){const current=(await list()).find(p=>p.name===first.name);if(current?.pid&&current.pid!==oldPid){changed=true;break}await sleep(100)}
  assert.equal(changed,true);await ready(first.port);await ready(instances[1].port)
- assert.equal((await fetch(`http://127.0.0.1:${first.port}/exit`)).status,202)
+ assert.equal((await fetch(`http://127.0.0.1:${first.port}/exit`,{method:'POST',headers:{'x-migao-exit':'1'}})).status,202)
  for(let i=0;i<100;i++){if(!(await list()).some(p=>p.name===first.name))break;await sleep(100)}
  await ready(instances[1].port)
  assert.deepEqual((await list()).map(p=>p.name),['migao-b'])

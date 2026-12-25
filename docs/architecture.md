@@ -38,11 +38,11 @@ flowchart TD
 
 扩展执行归属以实际回调为单位；卸载失败保留隔离状态。Level 在执行嵌套写入时校验引用仍属于当前父项；渲染服务在全部后端加载完成后才发布 ready，模板缓存容量独立于文件监听开关。
 
-本地发布使用 `pnpm package:release` 生成交付目录，不依赖 GitHub Actions。当前验收与恢复边界见 [验收汇总](acceptance.md)。历史 A～J、K～T 报告保留原始证据。
+项目直接通过源码更新，不使用 GitHub Actions 或发布包。当前验收与恢复边界见 [验收汇总](acceptance.md)。历史 A～J、K～T 报告保留原始证据。
 
 ## 开发与运行边界
 
-启动和配置共用 src/bootstrap，CLI 命令和模板归入 src/cli。开发工作区使用 dev/scripts、dev/tests 和 dev/snapshots，生产交付省略 dev。框架在 Redis 初始化后提供 Bot.storage，具体见[非统计缓存契约](redis.md)。适配器活动账号持有的数据库句柄由插件管理，断开时在事件排空和驱动关闭后释放。
+启动和配置共用 src/bootstrap，CLI 命令和模板归入 src/cli。开发工作区使用 dev/scripts 和 dev/tests。框架在 Redis 初始化后提供 Bot.storage，具体见[非统计缓存契约](redis.md)。适配器活动账号持有的数据库句柄由插件管理，断开时在事件排空和驱动关闭后释放。
 
 ## 消息归档链路
 

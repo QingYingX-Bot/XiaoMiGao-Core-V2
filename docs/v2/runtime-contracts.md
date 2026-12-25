@@ -93,11 +93,11 @@ Puppeteer 支持脚本，配置外部端点时仅 disconnect；自建浏览器�
 - 模板缓存独立限制为最多 256 项，与 file_watch 开关无关；关闭监听时不承诺自动感知文件修改。渲染加载完成才置 ready，并发首请求共享加载结果。
 - getRenderer(name) 保留后端属性及方法接收者、同步返回约定；render 仍进入服务调度，其他异步方法纳入排空，停止后拒绝方法调用。直接使用裸后端属于底层接口，由调用方承担生命周期管理。
 - HTTP 排空超时依然强制关闭连接并移除框架监听。Puppeteer 自动重启共享在途 Promise，关闭期间禁止重新创建；真实截图超时、崩溃恢复、初始化中停止由独立实例验证。
-- 发布由本地 `pnpm package:release` 生成交付目录，回归由本地测试命令执行。项目不使用 GitHub Actions，不自动推送 `release` 分支。
+- 项目直接通过源码更新，不使用 GitHub Actions 或发布包。回归由本地测试命令执行。
 
 ## U～Y 渲染运行目录
 
-Shotium 的独立 Worker 在后端代码目录的 runtime 内运行，按实例和 session 隔离。HTTP 缓存、系统临时目录和 HTML 都位于 session，默认正常关闭删除整个 session。中间 HTML 使用原位置的 base URL 保持相对资源解析，Puppeteer 输出路径保持兼容。缓存启用状态和 Worker 运行信息进入后端 health。运行目录不进入 Git 和发布包。
+Shotium 的独立 Worker 在后端代码目录的 runtime 内运行，按实例和 session 隔离。HTTP 缓存、系统临时目录和 HTML 都位于 session，默认正常关闭删除整个 session。中间 HTML 使用原位置的 base URL 保持相对资源解析，Puppeteer 输出路径保持兼容。缓存启用状态和 Worker 运行信息进入后端 health。运行目录不进入 Git。
 
 渲染后端动态导入与工厂调用共享每后端默认 10 秒初始化预算（RendererLoader 构造参数 initTimeoutMs 优先，其次为 config/renderer.yaml 的 init_timeout_ms）；工厂可通过第二参数 {signal} 响应停止和超时。迟到导入不调用工厂，迟到对象尝试清理；异步超时不能中断同步 JS 或撤销模块顶层副作用。相关边界由框架回归覆盖。
 

@@ -1,6 +1,6 @@
 # MiGao 自用配置指南
 
-安装目录的 `defaults/` 随代码更新。运行目录的 `config/` 保存实例值，已从源码管理与发布包中排除。实例可以只写需要覆盖的字段。旧实例迁移保留显式值，包括恰好等于默认值的设置。
+安装目录的 `defaults/` 随代码更新。运行目录的 `config/` 保存实例值，已从源码管理中排除。实例可以只写需要覆盖的字段。旧实例迁移保留显式值，包括恰好等于默认值的设置。
 
 ## 按用途找文件
 
@@ -23,6 +23,8 @@
 |config/plugins/名称.yaml|框架 makeConfig 管理的普通插件配置|按需写入，独立插件自管文件不自动移动|
 
 内置入口由 `plugins.yaml` 选择。`builtin_adapters` 默认 [stdin, mock]，mock 还需要 `MIGAO_MOCK=1`。`disabled_system` 默认 [add, mys-ck-compat]。两者均按区分大小写的文件名填写，省略 .js，数组整体替换，修改后重启。独立安装的插件不受内置名单限制。数据目录变量和旧版升级见[离线迁移指南](storage-layout.md)。
+
+`config/compat.yaml → yunzai.ecosystem_preload` 与 `package.json` 的 `#miao` 映射用于外部安装的 `plugins/miao-plugin`；未安装 miao-plugin 时预加载会被忽略。
 
 `MIGAO_RUNTIME_DIR` 指定实例工作目录。相对运行目录从启动命令所在目录解析一次，CLI 和直接入口向子进程传递绝对路径。`MIGAO_CONFIG_DIR` 指向完整的配置根，优先于旧变量 `JIULI_CONFIG_DIR`。相对路径按实例目录解析。使用自定义目录时，将表内的 config 替换成该目录。离线管理、直接启动、PM2、tune 和插件管理使用同一套路径。已有 PM2 文件保持原样，切换实例路径时请核对 cwd、script、进程名和环境。新生成的 PM2 文件从 defaults/pm2.yaml 取模板。
 

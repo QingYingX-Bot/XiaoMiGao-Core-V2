@@ -15,7 +15,7 @@
 
 import fs from 'node:fs'
 import { createInterface } from 'node:readline'
-import { MiGaoPlugin } from 'migao'
+import { MiGaoPlugin, cfg } from 'migao'
 
 /** 已发送消息记录 */
 const SENT = []
@@ -74,13 +74,7 @@ function retainRecord(list, record) {
 const UIN = 'mock'
 
 /** 框架版本：状态图等插件读 bot.version，mock 没有协议端版本，直接显示 MiGao 的 */
-const FRAMEWORK_VERSION = (() => {
-  try {
-    return JSON.parse(fs.readFileSync('package.json', 'utf8')).version
-  } catch {
-    return '0.0.0'
-  }
-})()
+const FRAMEWORK_VERSION = cfg.package?.version || '0.0.0'
 
 /**
  * 机器人头像：用随仓库分发的 plugins/adapter/mock-avatar.jpg，转成 data URI。

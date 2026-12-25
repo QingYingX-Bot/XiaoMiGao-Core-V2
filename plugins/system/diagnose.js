@@ -22,10 +22,7 @@ export default class Diagnose extends MiGaoPlugin {
     const lines = []
 
     /** 运行环境 */
-    let realVersion = '?'
-    try {
-      realVersion = JSON.parse(await (await import('node:fs/promises')).readFile('package.json', 'utf8')).version
-    } catch {}
+    const realVersion = cfg.package?.real_version || cfg.package?.version || '?'
     lines.push(
       `【运行】MiGao v${realVersion}`,
       `运行时长 ${Bot.getTimeDiff()} · 内存 ${(process.memoryUsage().rss / 1024 / 1024).toFixed(1)}MB · Node ${process.version} ${process.platform}/${process.arch}`,

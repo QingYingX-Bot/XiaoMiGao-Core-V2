@@ -54,7 +54,7 @@
 - data、run、logs、temp 和 cache 不得覆盖实例或安装根的 src、lib、defaults、dev、docs、resources、renderers、node_modules、.git、.github。已存在的符号链接按真实路径检查。
 - 账号断开关闭六个正式库。需要从旧 UIN 库导入时，按顺序申请归属，单次复制成功或失败后关闭归属库和旧库。原始目录保留。
 - 终端历史在 readline 历史事件、分发及落盘时过滤。只识别常见凭据格式，不能保证隐藏终端回显，请勿直接向 stdin 发送秘密。
-- 发布包在打包时对 src、lib、tsconfig.json 生成内容摘要。重新检出时无需保留时间戳。摘要用于发现构建漂移，来源可信性仍依赖交付渠道。
+- 构建摘要对 src、lib、tsconfig.json 生成内容摘要。重新检出时无需保留时间戳；摘要用于发现构建漂移。
 
 ## 更新、迁移及文件响应（Z85～Z89）
 
