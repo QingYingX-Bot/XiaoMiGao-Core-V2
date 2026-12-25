@@ -50,6 +50,9 @@ importers:
       sharp:
         specifier: ^0.33.2
         version: 0.33.5
+      systeminformation:
+        specifier: 6.4.0
+        version: 6.4.0
       ulid:
         specifier: ^3.0.2
         version: 3.0.2
@@ -1188,6 +1191,12 @@ packages:
   supports-color@7.2.0:
     resolution: {integrity: sha512-qpCAvRl9stuOHveKsn7HncJRvv501qIacKzQlO/+Lwxc9+0q2wLyv4Dfvt80/DPn2pqOBsJdDiogXGR9+OvwRw==}
     engines: {node: '>=8'}
+
+  systeminformation@6.4.0:
+    resolution: {integrity: sha512-ub9YlkChdn5LA3TMi5KguKPFxzEq6MqeBTyUqBO26of7WCpMQwYrhLsPojB7jYQv6XGllMCB/nM8OFAthCVgog==}
+    engines: {node: '>=20.0.0'}
+    os: [darwin, linux, win32, freebsd, openbsd, netbsd, sunos, android]
+    hasBin: true
 
   to-regex-range@5.0.1:
     resolution: {integrity: sha512-65P7iz6X5yEr1cwcgvQxbbIw7Uk3gOy5dIdtZ4rDveLqhrdJP+Li/Hx6tyK0NEb+2GCyneCMJiGqrADCSNk8sQ==}
@@ -2466,6 +2475,8 @@ snapshots:
   supports-color@7.2.0:
     dependencies:
       has-flag: 4.0.0
+
+  systeminformation@6.4.0: {}
 
   to-regex-range@5.0.1:
     dependencies:

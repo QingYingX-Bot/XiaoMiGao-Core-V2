@@ -3,6 +3,8 @@ import os from 'node:os'
 import moment from 'moment'
 import { MiGaoPlugin, cfg } from 'migao'
 import { PluginsLoader, renderService, MemoryRedis, SYSTEM_DEPS, depPath } from 'migao/core'
+import { wrapHtml } from './message-stats/classic/templates.mjs'
+import { getStatusSnapshot, buildStatusHtml } from './status-data.mjs'
 
 /** 框架版本 */
 function getRealVersion() {
@@ -56,6 +58,19 @@ export default class Status extends MiGaoPlugin {
   }
 
   async status() {
+    try {
+      const snapshot = await getStatusSnapshot({ Bot, cfg, PluginsLoader, renderService, MemoryRedis })
+      const renderers = [...renderService.renderers.keys()]
+      const renderer = renderers.includes('shotium') ? 'Shotium' : renderers[0] || '—'
+      const html = buildStatusHtml(snapshot, { renderer })
+      const img = await this.render('status', {
+        selector: '#container',
+        documentHtml: wrapHtml(html, ''),
+        imgType: 'png',
+        saveId: 'status',
+      })
+      if (img) return this.reply(img)
+    } catch {}
     return this.reply(await this.summary())
   }
 

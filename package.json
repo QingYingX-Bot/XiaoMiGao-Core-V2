@@ -52,6 +52,7 @@
     "puppeteer": "*",
     "redis": "^4.7.1",
     "sharp": "^0.33.2",
+    "systeminformation": "6.4.0",
     "ulid": "^3.0.2",
     "ws": "^8.21.3",
     "yaml": "^2.9.0"
