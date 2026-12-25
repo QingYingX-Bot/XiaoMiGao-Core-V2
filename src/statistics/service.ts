@@ -405,6 +405,9 @@ export class Statistics {
   rank(o: any) {
     return this.query('rank', o)
   }
+  commands(o: any) {
+    return this.query('commandStats', o)
+  }
   group(o: any) {
     return this.rank(o)
   }

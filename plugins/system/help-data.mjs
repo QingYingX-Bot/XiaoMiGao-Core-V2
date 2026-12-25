@@ -83,6 +83,7 @@ export const SYSTEM_HELP_SECTIONS = [
       { command: '#重启更新', desc: '更新后重启实例' },
       { command: '#更新日志', args: '[插件名]', desc: '查看更新提交记录' },
       { command: '#撤回', desc: '撤回触发消息与机器人回复' },
+      { command: '#命令统计', args: '[日|周|月|年|总] [N|all]', desc: '查看命令调用次数排行（仅主人）' },
     ],
   },
   {

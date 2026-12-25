@@ -1,6 +1,6 @@
 # 专用 SQLite 字典
 
-版本 3，共 31 张表。由 dev/scripts/statistics/schema.mjs 从实际迁移链生成。平台 ID 用文本，业务时间戳用毫秒，day 按激活时区分日。
+版本 4，共 31 张表。由 dev/scripts/statistics/schema.mjs 从实际迁移链生成。平台 ID 用文本，业务时间戳用毫秒，day 按激活时区分日。
 
 消息主表和脱敏快照用于回放。接收尝试和发送尝试分别保存重复投递及请求结果。派生明细与汇总随规则重算。legacy_duplicates 只保存本项目第一版库已知的每日历史重复数，原始接收时间无法恢复。
 
@@ -364,6 +364,7 @@
 |created_at|INTEGER|可空|
 |updated_at|INTEGER|可空|
 |request_id|TEXT|可空|
+|command_text|TEXT|可空|
 
 ## message_deliveries · 发送尝试
 

@@ -887,7 +887,9 @@ class PluginsLoader {
     const task = this.dispatchEvent(e).finally(async () => {
       if (e.__statId) await (globalThis as any).Bot?.statistics?.process({
         id:e.__statId, result:e.__dispatchFailed?'failed':e.__handled?'handled':'ignored',
-        reason:e.__statReason,plugin:e.__statPlugin,command:e.__statCommand,master:!!e.isMaster,ms:Date.now()-started
+        reason:e.__statReason,plugin:e.__statPlugin,command:e.__statCommand,
+        rule:e.__statRule,permission:e.__statPermission,commandText:e.__statCommandText,
+        master:!!e.isMaster,ms:Date.now()-started
       })
     })
     this.inFlight.add(task)
@@ -902,6 +904,7 @@ class PluginsLoader {
     const allowed = this.checkLimit(e, groupCfg)
     if (/MIGAO-VERIFY-/i.test(String(e.raw_message ?? '') + (Array.isArray(e.message) ? e.message.map((x:any)=>x?.text||'').join('') : ''))) e.__privateLog = true
     this.dealEvent(e, groupCfg)
+    e.__statCommandText = this.commandToken(e)
     /** 被「只响应主人」静默跳过：不包 reply、不挂 runtime、不打收发日志 */
     if (e.__skipDeal) { e.__statReason='scope';return }
     if (allowed && e.only_reply_at) this.setLimit(e, groupCfg)
@@ -1135,9 +1138,14 @@ class PluginsLoader {
               'Plugin',
             )
 
-          if (!(await this.filtPermission(e, v)))
+          if (!(await this.filtPermission(e, v))) {
+            e.__statReason = 'permission'
+            e.__statPlugin = i.name
+            e.__statCommand = fncName
+            e.__statRule = regStr
+            e.__statPermission = v.permission ?? 'all'
             util.makeLog('info', `${i.name} · 权限不足（需要 ${v.permission}）`, 'Plugin')
-          else
+          } else
             try {
               const startTime = Date.now()
               /** 绑定到插件实例，保持与云崽一致的 this 语义 */
@@ -1148,8 +1156,6 @@ class PluginsLoader {
                * 无条件传会把 `fnc(e, isYesterday = false)` 这类插件的布尔开关顶成真值。
                */
               const args: any[] = fn?.length >= 2 ? [e, (v.reg as RegExp).exec(String(e.msg)) || undefined] : [e]
-              e.__statPlugin=i.name
-              e.__statCommand=typeof v.fnc==='string'?v.fnc:'rule'
               const res = fn && (await this.runOwned(i.key, () => fn(...args)))
               const cost = Date.now() - startTime
               const slowThreshold = metrics.record(i, cost, util.describeScene(e))
@@ -1164,6 +1170,10 @@ class PluginsLoader {
                 )
                 continue
               }
+              e.__statPlugin = i.name
+              e.__statCommand = fncName
+              e.__statRule = regStr
+              e.__statPermission = v.permission ?? 'all'
               e.__handled = true
               if (badge) {
                 if (slowThreshold)
@@ -1195,6 +1205,10 @@ class PluginsLoader {
                 ),
                 'Plugin',
               )
+              e.__statPlugin = i.name
+              e.__statCommand = fncName
+              e.__statRule = regStr
+              e.__statPermission = v.permission ?? 'all'
               e.__dispatchFailed = true
               util.makeLog('debug', [`${i.name} 出错堆栈`, err], 'Plugin')
             }
@@ -1294,6 +1308,14 @@ class PluginsLoader {
    * 插件本来就不回话，再补一句"没有响应"反而像机器人坏了。前缀可在
    * `core.yaml → no_handler_tip_prefix` 里改（逗号分隔多个，写 `*` 表示不限制前缀）。
    */
+  /** 只提取命令首段作为统计 token，不记录参数与聊天内容 */
+  private commandToken(e: MiGaoEvent): string | undefined {
+    const raw = String(e.msg ?? e.raw_message ?? '').trim()
+    if (!raw || !/^[#/]/.test(raw)) return undefined
+    const token = raw.split(/\s+/)[0].replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 64)
+    return token || undefined
+  }
+
   private looksLikeCommand(msg: unknown): boolean {
     const raw = String(msg ?? '')
     const conf = (cfg.bot as any).no_handler_tip_prefix

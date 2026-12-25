@@ -200,7 +200,7 @@ export const aggregates: Record<string, any> = {
     }
     return out
   },
-  process({ id, result, plugin, master, reason, ms, command, request }: any) {
+  process({ id, result, plugin, master, reason, ms, command, commandText, rule, permission, request }: any) {
     if (!id || (request && this.get('SELECT 1 FROM message_processing WHERE request_id=?', request))) return
     const m = this.get('select * from messages where id=?', id)
     if (!m) return
@@ -213,7 +213,10 @@ export const aggregates: Record<string, any> = {
       result,
       filter_reason: reason,
       plugin_name: plugin,
+      rule_name: rule,
       command_name: command,
+      permission,
+      command_text: commandText,
       is_master: master,
       duration_ms: ms,
       finished_at: Date.now(),
@@ -1055,5 +1058,73 @@ export const aggregates: Record<string, any> = {
       for (const row of rows) row.chars += corrections.get(row.account_id + ':' + row.platform_id) || 0
     }
     return { ...head, rows }
+  },
+  /** 命令调用统计：只统计带命令前缀的最终分发结果，不返回聊天正文 */
+  commandStats({ account, scene, from = '0001-01-01', to, limit = 10, plugin }: any = {}) {
+    const end = to || this.day()
+    const start = from || '0001-01-01'
+    const lim = Math.max(1, Math.min(200, Number(limit) || 10))
+    let base =
+      ' FROM message_processing p JOIN messages m ON m.id=p.message_id' +
+      ' JOIN conversations c ON c.id=m.conversation_id JOIN accounts a ON a.id=m.account_id' +
+      ' WHERE local_day(m.event_at) BETWEEN ? AND ?'
+    const args = [start, end]
+    if (account) {
+      base += ' AND a.bot_id=?'
+      args.push(String(account))
+    }
+    if (scene) {
+      base += ' AND c.scene=?'
+      args.push(String(scene))
+    }
+    if (plugin) {
+      base += ' AND p.plugin_name=?'
+      args.push(String(plugin))
+    }
+    const handled = base + " AND p.result='handled' AND p.command_text IS NOT NULL AND p.command_text<>''"
+    const head = this.get(
+      'SELECT count(distinct p.message_id) total,count(distinct p.command_text) uniqueCommands,' +
+        "count(distinct p.plugin_name) uniquePlugins,count(distinct m.sender_identity_id) FILTER (WHERE m.direction='in') users" +
+        handled,
+      ...args,
+    )
+    const commands = this.all(
+      'SELECT p.command_text command,p.plugin_name plugin,p.command_name handler,' +
+        "count(distinct p.message_id) count,count(distinct m.sender_identity_id) FILTER (WHERE m.direction='in') users" +
+        handled +
+        ' GROUP BY 1,2,3 ORDER BY count DESC,command LIMIT ?',
+      ...args,
+      lim,
+    )
+    const plugins = this.all(
+      "SELECT coalesce(p.plugin_name,'未知') plugin,count(distinct p.message_id) count" +
+        handled +
+        ' GROUP BY 1 ORDER BY count DESC,plugin LIMIT ?',
+      ...args,
+      lim,
+    )
+    const outcomeRows = this.all(
+      'SELECT p.result result,p.filter_reason reason,count(distinct p.message_id) count' +
+        base +
+        ' AND (p.command_text IS NOT NULL OR p.plugin_name IS NOT NULL) GROUP BY 1,2',
+      ...args,
+    )
+    const outcomes = { handled: 0, failed: 0, permission: 0, unknown: 0 }
+    for (const row of outcomeRows) {
+      if (row.result === 'handled') outcomes.handled += row.count
+      else if (row.result === 'failed') outcomes.failed += row.count
+      else if (row.reason === 'permission') outcomes.permission += row.count
+    }
+    outcomes.unknown = this.get(
+      "SELECT count(distinct p.message_id) n" +
+        base +
+        " AND p.result='ignored' AND p.filter_reason IS NULL AND p.plugin_name IS NULL AND p.command_text IS NOT NULL",
+      ...args,
+    ).n
+    const series = this.all(
+      'SELECT local_day(m.event_at) day,count(distinct p.message_id) count' + handled + ' GROUP BY 1 ORDER BY 1',
+      ...args,
+    )
+    return { from: start, to: end, ...head, commands, plugins, outcomes, series }
   },
 }

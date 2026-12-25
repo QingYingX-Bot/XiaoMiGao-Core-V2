@@ -68,7 +68,7 @@ test('Z172/190 migrate a v1 fixture, reject schema drift and leave offline reads
   for (const args of [['status'], ['verify', '--deep']]) {
     const r = JSON.parse(execFileSync(process.execPath, ['migao.mjs', 'stats', ...args], { env, encoding: 'utf8' }))
     assert.equal(r.readonly, true)
-    assert.equal(r.schema, 3)
+    assert.equal(r.schema, 4)
   }
   assert.deepEqual(readFileSync(file), before)
   assert.deepEqual(readdirSync(dir).sort(), ['backups', 'statistics.sqlite'])

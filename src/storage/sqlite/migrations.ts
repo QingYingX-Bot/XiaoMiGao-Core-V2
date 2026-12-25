@@ -38,6 +38,11 @@ CREATE INDEX member_lookup ON members(conversation_id,member_external_id);
 DROP INDEX events_audit_id;
 CREATE INDEX events_audit_id ON events(account_id,json_extract(data_json,'$.auditId')) WHERE event_type IN ('audit.pass','audit.reject');
 PRAGMA user_version=3;`,
+  `
+ALTER TABLE message_processing ADD COLUMN command_text TEXT;
+CREATE INDEX processing_command ON message_processing(result, command_text, finished_at);
+CREATE INDEX processing_plugin ON message_processing(plugin_name, command_name);
+PRAGMA user_version=4;`,
 ]
 function fingerprint(sql: any) {
   return JSON.stringify(

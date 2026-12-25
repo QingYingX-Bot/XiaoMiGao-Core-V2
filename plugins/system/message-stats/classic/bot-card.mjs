@@ -74,16 +74,16 @@ export function botMessageCard(data) {
     if (data.emptyNote) {
         return html `<main data-xmg-template="bot.message.card" style="${pageShell()}">
   <div style="${cardShell()}">
-    ${header({ eyebrow: 'Bot Message Stats', title: data.title, sub: data.subtitle })}
+    ${header({ eyebrow: data.eyebrow ?? 'Bot Message Stats', title: data.title, sub: data.subtitle })}
     ${statRow(data.metrics)}
-    ${section({ body: emptyState({ title: data.emptyNote, hint: '配置的起点还没到，不是统计坏了' }) })}
+    ${section({ body: emptyState({ title: data.emptyNote, hint: data.emptyHint ?? '配置的起点还没到，不是统计坏了' }) })}
     ${data.privateStats ? section({ title: data.privateStats.title ?? '私聊消息', body: miniStats(data.privateStats.items), borderTop: true }) : ''}
     ${footNote(data.rangeNote)}
   </div>
 </main>`;
     }
-    const segments = limitRows(nonEmptyRows(data.segments), data.segmentLimit ?? 6);
-    const platforms = nonEmptyRows(data.platforms);
+    const segments = limitRows(nonEmptyRows(data.segments ?? []), data.segmentLimit ?? 6);
+    const platforms = nonEmptyRows(data.platforms ?? []);
     const blocks = [];
     if (data.privateStats)
         blocks.push(section({ title: data.privateStats.title ?? '私聊消息', body: miniStats(data.privateStats.items), borderTop: blocks.length > 0 }));
@@ -100,7 +100,7 @@ export function botMessageCard(data) {
     }
     return html `<main data-xmg-template="bot.message.card" style="${pageShell()}">
   <div style="${cardShell()}">
-    ${header({ eyebrow: 'Bot Message Stats', title: data.title, sub: data.subtitle })}
+    ${header({ eyebrow: data.eyebrow ?? 'Bot Message Stats', title: data.title, sub: data.subtitle })}
     ${statRow(data.metrics)}
     ${blocks.join('')}
     ${footNote(data.rangeNote)}
