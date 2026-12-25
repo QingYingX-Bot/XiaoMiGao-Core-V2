@@ -76,21 +76,19 @@ export function writeCompatForwards(root) {
     if (!entry.isFile() || !entry.name.endsWith('.js')) continue
     const target = path.join(entry.parentPath, entry.name)
     if (keep.has(target)) continue
-    if (fs.readFileSync(target, 'utf8').split('\n', 1)[0].includes(forwardMark)) {
-      fs.rmSync(target)
-      removeEmptyParents(path.dirname(target), lib)
-    }
+    if (fs.readFileSync(target, 'utf8').split('\n', 1)[0].includes(forwardMark)) fs.rmSync(target)
   }
+  pruneEmptyDirs(lib)
   return written
 }
 
-/** 转发文件删除后顺带清理留下的空目录（只清 lib 内部，不删 lib 本身） */
-function removeEmptyParents(dir, stop) {
-  let current = dir
-  while (current.startsWith(stop + path.sep)) {
-    if (fs.readdirSync(current).length) return
-    fs.rmdirSync(current)
-    current = path.dirname(current)
+/** 清掉 lib 内的空目录（含上一轮删转发留下的空壳）；不删 lib 本身 */
+function pruneEmptyDirs(dir) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue
+    const child = path.join(dir, entry.name)
+    pruneEmptyDirs(child)
+    if (!fs.readdirSync(child).length) fs.rmdirSync(child)
   }
 }
 
