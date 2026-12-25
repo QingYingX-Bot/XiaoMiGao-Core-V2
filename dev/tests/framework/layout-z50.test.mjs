@@ -92,7 +92,7 @@ test('builtin gates apply to scan and direct reload without filtering independen
   const cwd=process.cwd()
   process.chdir(root)
   t.after(()=>process.chdir(cwd))
-  for(const f of ['adapter/stdin','adapter/OneBotv11','system/add','system/mys-ck-compat','custom/index'])write('plugins/'+f+'.js')
+  for(const f of ['adapter/stdin','adapter/OneBotv11','system/add','system/mys-ck-compat','other/update','custom/index'])write('plugins/'+f+'.js')
   const {default:cfg}=await import('../../../lib/core/config/index.js')
   const {PluginsLoader}=await import('../../../lib/core/loader.js')
   t.after(()=>cfg.close())

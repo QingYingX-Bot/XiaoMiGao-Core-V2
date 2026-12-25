@@ -17,6 +17,7 @@ temp/
 /plugins/*
 !/plugins/README.md
 !/plugins/system
+!/plugins/other
 !/plugins/adapter
 !/plugins/compat
 plugins/compat/node_modules/

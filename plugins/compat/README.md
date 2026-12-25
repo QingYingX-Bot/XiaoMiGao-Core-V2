@@ -11,7 +11,6 @@ plugins/compat/
     config/       配置、日志、Redis、初始化转发
     listener/     事件监听器转发
     modules/      旧包名模块：jiuli / md5 / node-fetch / oicq
-    other/        安装、重启、日志、更新、版本转发
     plugins/      插件基类、配置、handler、loader、runtime 转发
     puppeteer/    云崽 puppeteer 接口转发
     renderer/     art-template 渲染器转发
@@ -19,6 +18,7 @@ plugins/compat/
 ```
 
 根 `package.json` 通过 link 依赖引用 `plugins/compat/yunzai/modules/{jiuli,md5,node-fetch,oicq}`。
+云崽的 `../../other/{install,restart,sendLog,update,version}.js` 旧路径别名不在这里，由 `plugins/other/` 提供（转发到 `plugins/system/`，加载器跳过该目录）。
 本目录根下没有 `index.js`，不会被当作生态兼容插件加载；`yunzai/` 由适配器、系统插件和旧云崽插件按路径引用。
 
 ## 旧路径转发（lib/）
