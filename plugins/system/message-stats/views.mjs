@@ -80,6 +80,26 @@ function displayOf(ctx) {
   const display = ctx.services.messageStats?.display
   return { ...DEFAULT_DISPLAY, ...(display ?? {}) }
 }
+const EMPTY_OVERVIEW = Object.freeze({
+  recvAll: 0,
+  sendAll: 0,
+  recv: 0,
+  send: 0,
+  users: 0,
+  groups: 0,
+  groupUsers: 0,
+  privateUsers: 0,
+  identities: 0,
+})
+async function safeOverview(ctx, options) {
+  if (typeof ctx.services.overview !== 'function') return null
+  try {
+    return { ...EMPTY_OVERVIEW, ...(await ctx.services.overview(options)) }
+  } catch {
+    return { ...EMPTY_OVERVIEW }
+  }
+}
+const totalMessagesOf = (item) => Number(item?.recvAll ?? 0) + Number(item?.sendAll ?? 0)
 async function replyRank(ctx, spec) {
   const store = ctx.services.store
   if (!store) return ctx.reply('消息统计存储尚未就绪')
@@ -232,7 +252,8 @@ async function replyGroupStats(ctx) {
   const todayRange = parseRange('今天')
   const monthRange = parseRange('本月')
   const scope = { ...(targetId ? { targetId } : {}), floor, hideLeftMembers: hideLeft }
-  const [trendResult, todayResult, monthResult] = await Promise.all([
+  const privateScope = { scene: 'private', ...(ctx.scene === 'private' && ctx.userId ? { user: ctx.userId } : {}) }
+  const [trendResult, todayResult, monthResult, privateToday, privateMonth, privateTotal] = await Promise.all([
     queryMessageStats(store, {
       from: trendRange.from,
       to: trendRange.to,
@@ -256,6 +277,9 @@ async function replyGroupStats(ctx) {
       topN: 1,
       ...scope,
     }),
+    safeOverview(ctx, { ...privateScope, range: 'today' }),
+    safeOverview(ctx, { ...privateScope, range: 'month' }),
+    safeOverview(ctx, { ...privateScope, range: 'total' }),
   ])
   const byDay = new Map(trendResult.series.map((point) => [String(point.bucket), point.msgCount]))
   const labels = []
@@ -269,12 +293,25 @@ async function replyGroupStats(ctx) {
     value: -1,
     index: 0,
   })
-  const scopeLabel = targetId ? chatNameOf(ctx.event) || '本群' : '全部群'
-  const empty = !trendResult.summary.msgCount
+  const scopeLabel = targetId ? chatNameOf(ctx.event) || '本群' : '群聊'
+  const hasPrivate = privateTotal !== null
+  const privateAny = hasPrivate && Boolean(totalMessagesOf(privateTotal) || privateTotal.privateUsers)
+  const empty = !trendResult.summary.msgCount && !privateAny
   const emptyNote = empty
     ? isEmptyBecauseNotStarted(floor)
       ? notStartedText(floor)
       : '这段时间没有可统计的消息'
+    : undefined
+  const privateStats = hasPrivate
+    ? {
+        title: ctx.scene === 'private' ? '当前私聊' : '私聊消息',
+        items: [
+          { label: '今日 收/发', value: `${fmt(privateToday.recvAll)} / ${fmt(privateToday.sendAll)}` },
+          { label: '本月 收/发', value: `${fmt(privateMonth.recvAll)} / ${fmt(privateMonth.sendAll)}` },
+          { label: '累计 收/发', value: `${fmt(privateTotal.recvAll)} / ${fmt(privateTotal.sendAll)}` },
+          { label: '私聊用户', value: fmt(privateTotal.privateUsers) },
+        ],
+      }
     : undefined
   const html = botMessageCard({
     title: `${scopeLabel}统计`,
@@ -297,7 +334,8 @@ async function replyGroupStats(ctx) {
       count: item.msgCount,
       pct: item.share * 100,
     })),
-    trend: empty
+    privateStats,
+    trend: empty || !trendResult.summary.msgCount
       ? undefined
       : {
           title: `近 ${trendDays} 天趋势`,
@@ -315,6 +353,15 @@ async function replyGroupStats(ctx) {
       `消息 ${fmt(trendResult.summary.msgCount)} 条 · ${fmt(trendResult.summary.activeUsers)} 人发言`,
       `今日活跃 ${fmt(todayResult.summary.activeUsers)} 人 · 本月活跃 ${fmt(monthResult.summary.activeUsers)} 人`,
       peak.value > 0 ? `近 ${trendDays} 天峰值 ${labels[peak.index]} · ${fmt(peak.value)} 条` : '',
+      ...(hasPrivate
+        ? [
+            '',
+            `${ctx.scene === 'private' ? '当前私聊' : '私聊消息'}`,
+            `今日 收 ${fmt(privateToday.recvAll)} · 发 ${fmt(privateToday.sendAll)}`,
+            `本月 收 ${fmt(privateMonth.recvAll)} · 发 ${fmt(privateMonth.sendAll)}`,
+            `累计 收 ${fmt(privateTotal.recvAll)} · 发 ${fmt(privateTotal.sendAll)} · 私聊用户 ${fmt(privateTotal.privateUsers)}`,
+          ]
+        : []),
       '',
       ...(visibilityLine(trendResult) ? [visibilityLine(trendResult)] : []),
       rangeLine(floor),
@@ -539,15 +586,18 @@ async function replyGlobalStats(ctx) {
   const numeric = Number(args.find((arg) => /^\d+$/.test(arg)))
   const requested = Number.isFinite(numeric) && numeric > 0 ? numeric : Number(display.globalTopN) || 10
   const limit = all ? 500 : Math.max(1, Math.min(500, requested))
-  const result = await queryMessageStats(store, {
-    from: range.from,
-    to: range.to,
-    granularity: 'total',
-    floor,
-    hideLeftMembers: hideLeft,
-    topN: 500,
-    scene: 'group',
-  })
+  const [result, globalOverview] = await Promise.all([
+    queryMessageStats(store, {
+      from: range.from,
+      to: range.to,
+      granularity: 'total',
+      floor,
+      hideLeftMembers: hideLeft,
+      topN: 500,
+      scene: 'group',
+    }),
+    safeOverview(ctx, { range: 'total' }),
+  ])
   const names = store.names
   const groupTargets = result.targets.filter((target) => names.has(String(target.key)))
   const groupMessages = result.summary.msgCount
@@ -559,25 +609,26 @@ async function replyGlobalStats(ctx) {
     count: target.msgCount,
     pct: (target.msgCount / denominator) * 100,
   }))
-  const empty = !groupMessages
+  const overview = globalOverview ?? EMPTY_OVERVIEW
+  const hasOverview = Boolean(globalOverview && (overview.recvAll || overview.sendAll || overview.users || overview.groups))
+  const empty = !groupMessages && !hasOverview
   const emptyNote = empty
     ? isEmptyBecauseNotStarted(floor)
       ? notStartedText(floor)
       : '这段时间没有可统计的消息'
     : undefined
   const html = botMessageCard({
-    title: '全局统计',
-    subtitle: `${truncated ? `前 ${shown.length} 个群（共 ${groupTargets.length} 个）` : `全部 ${groupTargets.length} 个群`} · ${range.from} ~ ${range.to}`,
+    title: '机器人全局统计',
+    subtitle: `全部群聊 + 私聊 · ${range.from} ~ ${range.to}`,
     metrics: empty
       ? []
       : [
-          { label: '消息总量', value: fmt(groupMessages) },
-          { label: '统计群数', value: fmt(groupTargets.length) },
-          {
-            label: '群均条数',
-            value: Math.round(groupMessages / groupTargets.length).toLocaleString('zh-CN'),
-          },
-          { label: '覆盖天数', value: `${daySpan(range)} 天` },
+          { label: '总接收', value: fmt(overview.recvAll) },
+          { label: '总发送', value: fmt(overview.sendAll) },
+          { label: '用户数', value: fmt(overview.users) },
+          { label: '群数', value: fmt(overview.groups) },
+          { label: '群用户', value: fmt(overview.groupUsers) },
+          { label: '私聊用户', value: fmt(overview.privateUsers) },
         ],
     segments: result.segments.map((item) => ({
       label: segmentLabel(item.key),
@@ -589,16 +640,21 @@ async function replyGlobalStats(ctx) {
       count: item.msgCount,
       pct: item.share * 100,
     })),
+    segmentsTitle: '群聊发言类型',
+    platformsTitle: '平台分布',
     groups: groups.length ? groups : undefined,
+    groupsTitle: `群聊水群排行${truncated ? `（前 ${shown.length} / 共 ${groupTargets.length}）` : `（${groupTargets.length} 个群）`}`,
     rangeNote: rangeLine(floor),
     emptyNote,
   })
   await replyHtmlOrText(ctx, display, 'bot.message.card', html, () =>
     [
-      `全局统计 · ${range.from} ~ ${range.to}`,
+      `机器人全局统计 · ${range.from} ~ ${range.to}`,
       '',
-      `消息总量 ${fmt(groupMessages)} 条 · ${fmt(groupTargets.length)} 个群`,
+      `总接收 ${fmt(overview.recvAll)} 条 · 总发送 ${fmt(overview.sendAll)} 条`,
+      `用户 ${fmt(overview.users)} · 群 ${fmt(overview.groups)} · 群用户 ${fmt(overview.groupUsers)} · 私聊用户 ${fmt(overview.privateUsers)}`,
       '',
+      `群聊水群消息 ${fmt(groupMessages)} 条 · ${fmt(groupTargets.length)} 个群`,
       ...groups.map((group, index) => `${index + 1}. ${group.label} · ${fmt(group.count)} 条`),
       truncated ? `…（共 ${groupTargets.length} 个群，用 #水群总统计 all 看全部）` : '',
       '',
@@ -800,9 +856,9 @@ function helpSections() {
     {
       title: '统计与信息',
       rows: [
-        { command: '#水群统计', note: '本群概览 + 近 7 天趋势' },
+        { command: '#水群统计', note: '本群概览 + 近 7 天趋势 + 私聊概览' },
         { command: '#水群信息', note: '数据最早日 / 群组数 / 用户数' },
-        { command: '#水群总统计', note: '全局聚合 + 群排行 · 参数 N', alias: '别名 #总水群统计' },
+        { command: '#水群总统计', note: '机器人全局（群聊 + 私聊）+ 群排行 · 参数 N', alias: '别名 #总水群统计' },
         { command: '#统计范围', note: '数据起点 / 配置下界' },
         { command: '#水群可见性', note: '查看退群隐藏记录 · 本群 / 历史' },
         { command: '#水群帮助', note: '显示这份清单' },

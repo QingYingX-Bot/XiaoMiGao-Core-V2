@@ -126,6 +126,7 @@ test('Z201–204 commands use actual aggregates, cross-group personal periods an
     statistics: {
       config: cfg,
       rank: (o) => db.rank(o),
+      overview: () => ({ recvAll: 12, sendAll: 3, recv: 1, send: 0, users: 1, groups: 0, groupUsers: 0, privateUsers: 1, identities: 1 }),
       trend: (o) => db.rank({ ...o, mode: 'trend', range: 7 }),
     },
   }
@@ -149,7 +150,10 @@ test('Z201–204 commands use actual aggregates, cross-group personal periods an
   assert.equal(html.split('（你）').length, 2)
   assert.match(html, /4 字/)
   assert.match(await show('水群榜'), /月榜 · 本群/)
-  assert.match(await show('水群统计'), /bot.message.card/)
+  const groupStatsHtml = await show('水群统计')
+  assert.match(groupStatsHtml, /bot.message.card/)
+  assert.match(groupStatsHtml, /私聊消息/)
+  assert.match(groupStatsHtml, /私聊用户/)
   assert.match(await show('水群查询'), /bot.message.detail/)
   assert.match(await show('水群信息'), /记录用户数：2 人/)
   db.ingest(messageEvent('bot1', {
@@ -172,7 +176,9 @@ test('Z201–204 commands use actual aggregates, cross-group personal periods an
   assert.match(await show('水群机器人 群'), /机器人发言 · 群排行/)
   assert.match(await show('水群帮助'), /bot.message.help/)
   assert.match(await show('水群查询群列表'), /活跃群列表/)
-  assert.match(await show('水群总统计'), /全局统计/)
+  const globalStatsHtml = await show('水群总统计')
+  assert.match(globalStatsHtml, /机器人全局统计/)
+  assert.match(globalStatsHtml, /总接收/)
   assert.match(await show('水群总榜', { isMaster: false }), /总榜 · 全部群/)
   cfg.ranking.format = 'text'
   assert.match(await show('我的水群'), /发言 2 条/)

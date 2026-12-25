@@ -1,7 +1,7 @@
 // XiaoMiGao · templates/message-stats/bot-card.ts
 import { escapeHtml, html } from './templates.mjs';
 import { cardShell, pageShell, rankColor, T } from './tokens.mjs';
-import { emptyState, footNote, formatCount, header, lineChart, progressRow, section, statRow } from './components.mjs';
+import { emptyState, footNote, formatCount, header, lineChart, miniStats, progressRow, section, statRow } from './components.mjs';
 const e = (v) => escapeHtml(v);
 function bar(pct, height = 4) {
     const safe = Math.max(0, Math.min(100, Number(pct) || 0));
@@ -77,6 +77,7 @@ export function botMessageCard(data) {
     ${header({ eyebrow: 'Bot Message Stats', title: data.title, sub: data.subtitle })}
     ${statRow(data.metrics)}
     ${section({ body: emptyState({ title: data.emptyNote, hint: '配置的起点还没到，不是统计坏了' }) })}
+    ${data.privateStats ? section({ title: data.privateStats.title ?? '私聊消息', body: miniStats(data.privateStats.items), borderTop: true }) : ''}
     ${footNote(data.rangeNote)}
   </div>
 </main>`;
@@ -84,16 +85,18 @@ export function botMessageCard(data) {
     const segments = limitRows(nonEmptyRows(data.segments), data.segmentLimit ?? 6);
     const platforms = nonEmptyRows(data.platforms);
     const blocks = [];
+    if (data.privateStats)
+        blocks.push(section({ title: data.privateStats.title ?? '私聊消息', body: miniStats(data.privateStats.items), borderTop: blocks.length > 0 }));
     if (data.trend)
-        blocks.push(section({ title: data.trend.title ?? '活跃趋势', body: trendBody(data.trend) }));
+        blocks.push(section({ title: data.trend.title ?? '活跃趋势', body: trendBody(data.trend), borderTop: blocks.length > 0 }));
     if (data.groups?.length) {
-        blocks.push(section({ title: '群排行', body: groupList(data.groups), borderTop: blocks.length > 0 }));
+        blocks.push(section({ title: data.groupsTitle ?? '群排行', body: groupList(data.groups), borderTop: blocks.length > 0 }));
     }
     if (segments.length) {
-        blocks.push(section({ title: '发言类型分布', body: distribution(segments, 260), borderTop: blocks.length > 0 }));
+        blocks.push(section({ title: data.segmentsTitle ?? '发言类型分布', body: distribution(segments, 260), borderTop: blocks.length > 0 }));
     }
     if (platforms.length > 1) {
-        blocks.push(section({ title: '平台分布', body: distribution(platforms), borderTop: true }));
+        blocks.push(section({ title: data.platformsTitle ?? '平台分布', body: distribution(platforms), borderTop: blocks.length > 0 }));
     }
     return html `<main data-xmg-template="bot.message.card" style="${pageShell()}">
   <div style="${cardShell()}">

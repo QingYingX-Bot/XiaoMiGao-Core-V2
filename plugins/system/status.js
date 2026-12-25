@@ -38,10 +38,9 @@ function osName() {
 }
 
 /**
- * #状态 / #统计
+ * #状态
  *
- * 默认给主人一屏概要；带参数时查明细：
- *   #状态 用户 10001 · #状态 群 123456 · #状态 日期 20260914 · #状态 消息 image
+ * 仅主人可用；只输出运行状态概要，消息统计已并入 #水群统计 / #水群总统计。
  */
 export default class Status extends MiGaoPlugin {
   constructor() {
@@ -50,19 +49,13 @@ export default class Status extends MiGaoPlugin {
       dsc: '#状态 #插件速度',
       event: 'message',
       rule: [
-        { reg: '^#(状态|统计(?!范围))', fnc: 'status' },
+        { reg: '^#状态$', fnc: 'status', permission: 'master' },
         { reg: '^#插件(加载|速度|耗时)', fnc: 'pluginSpeed', permission: 'master' },
       ],
     })
   }
 
   async status() {
-    const arg = String(this.e.msg).replace(/^#(状态|统计(?!范围))/, '').trim()
-    /** 非主人或带参数：只给消息统计 */
-    if (arg || !this.e.isMaster) {
-      const cmd = arg ? this.parseArgs(arg) : { 用户: this.e.user_id, 群: this.e.group_id }
-      return this.reply(await this.getCount(cmd))
-    }
     return this.reply(await this.summary())
   }
 
@@ -102,33 +95,6 @@ export default class Status extends MiGaoPlugin {
     return this.reply(
       Bot.makeForwardArray(lines.join('\n'), { user_id: Bot.uin[0] ?? '10000', nickname: '插件加载耗时' }),
     )
-  }
-
-  parseArgs(arg) {
-    const cmd = {}
-    let key = ''
-    for (const i of arg.split(' ')) {
-      if (key) {
-        cmd[key] = i
-        key = ''
-      } else key = i
-    }
-    return cmd
-  }
-
-  async getCount(cmd) {
-    if (!Bot.statistics?.config.enabled) return '消息统计未开启'
-    const e=this.e
-    const raw=id=>id==null?undefined:String(id).replace(/^\d+:/,'')
-    const group=e.isMaster?raw(cmd['群']):e.statisticsIdentity?.group||raw(e.group_id)
-    const user=e.isMaster?raw(cmd['用户']):e.statisticsIdentity?.user||raw(e.user_id)
-    const date=String(cmd['日期']||'').replace(/\D/g,'')
-    const range=date?moment(date,['YYYYMMDD','MMDD','DD'],true).format('YYYY-MM-DD'):'total'
-    if(date&&!/^\d{4}-/.test(range))return '日期格式错误'
-    const type = cmd['消息']
-    const scene = !e.isMaster && !group ? (e.platform === 'guild-private' ? 'guild_direct' : 'private') : undefined
-    const r = await Bot.statistics.overview({ account: e.isMaster ? cmd['机器人'] : e.self_id, group, user, range, type, scene })
-    return ['消息统计 '+(date||'累计'),'接收 '+r.recvAll+' · 发送 '+r.sendAll,'用户 '+r.users+' · 群 '+r.groups,'群用户 '+r.groupUsers+' · 私聊用户 '+r.privateUsers+' · 身份记录 '+r.identities].join('\n')
   }
 }
 

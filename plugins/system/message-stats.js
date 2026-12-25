@@ -102,6 +102,11 @@ export default class MessageStats extends MiGaoPlugin {
       return this.reply('已刷新 ' + (await admin({ group, profiles })) + ' 位成员')
     }
     const config = stats.config.ranking
+    /** 私聊/全局概览走消息库 overview；测试桩没有该方法时返回 null 由视图按空数据渲染 */
+    const overview = async (options = {}) => {
+      if (typeof stats.overview !== 'function') return null
+      return stats.overview({ ...options, account: options.account ?? account })
+    }
     const store = {
       admin,
       avatars: new Map(),
@@ -133,6 +138,7 @@ export default class MessageStats extends MiGaoPlugin {
         },
         services: {
           store,
+          overview,
           messageStats: {
             hideLeftMembers: stats.config.policy?.hide_left_members,
             display: {

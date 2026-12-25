@@ -56,6 +56,16 @@ export function statRow(items) {
       </div>`).join('')}
     </div>`;
 }
+export function miniStats(items) {
+    if (!items?.length)
+        return '';
+    return `<div style="display:flex;gap:14px;flex-wrap:wrap">
+      ${items.map(m => `<div style="flex:1 1 150px;min-width:150px;padding:18px 14px;border-radius:12px;background:rgba(15,23,42,.03);text-align:center">
+        <div style="font-size:24px;font-weight:700;color:${T.ink};font-variant-numeric:tabular-nums;line-height:1.25">${e(m.value)}</div>
+        <div style="font-size:13px;font-weight:600;color:${T.sub};margin-top:6px;letter-spacing:.2px">${e(m.label)}</div>
+      </div>`).join('')}
+    </div>`;
+}
 export function statInline(items) {
     if (!items.length)
         return '';
