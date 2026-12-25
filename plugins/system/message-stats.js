@@ -21,7 +21,12 @@ export default class MessageStats extends MiGaoPlugin {
       priority: 300,
       rule: [
         {
-          reg: /^[#/](水群可见性|水群刷新昵称|水群清理缓存|水群(日|周|月|年|总)?榜|昨日水群榜|上月水群榜|水群统计|水群信息|我的水群|水群查询群列表|水群查询|水群总统计|总水群统计|机器人发言|机器人群排行|水群机器人|统计范围|水群帮助)(?:\s.*)?$/,
+          reg: /^[#/](水群可见性|水群刷新昵称|水群清理缓存)(?:\s.*)?$/,
+          fnc: 'show',
+          permission: 'master',
+        },
+        {
+          reg: /^[#/](水群(日|周|月|年|总)?榜|昨日水群榜|上月水群榜|水群统计|水群信息|我的水群|水群查询群列表|水群查询|水群总统计|总水群统计|机器人发言|机器人群排行|水群机器人|统计范围|水群帮助)(?:\s.*)?$/,
           fnc: 'show',
         },
         { reg: /^[#/]水群(校验|重算|重解析|备份|健康)$/, permission: 'master', fnc: 'manage' },
@@ -131,6 +136,8 @@ export default class MessageStats extends MiGaoPlugin {
         scene: group ? 'group' : 'private',
         targetId: group,
         isMaster: e.isMaster,
+        isOwner: e.member?.is_owner === true,
+        isAdmin: e.member?.is_admin === true,
         args,
         event: {
           group_name: clean(e.group_name || e.group?.group_name),

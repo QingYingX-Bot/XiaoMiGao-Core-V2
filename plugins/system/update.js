@@ -31,7 +31,7 @@ export default class Update extends MiGaoPlugin {
       event: 'message',
       priority: -Infinity,
       rule: [
-        { reg: '^#更新日志\\s*(.*)$', fnc: 'updateLog' },
+        { reg: '^#更新日志\\s*(.*)$', fnc: 'updateLog', permission: 'master' },
         { reg: '^#全部(安?静)?(强制)?更新$', fnc: 'updateAll', permission: 'master', log: false },
         { reg: '^#重启更新$', fnc: 'update', permission: 'master', log: false },
         /**

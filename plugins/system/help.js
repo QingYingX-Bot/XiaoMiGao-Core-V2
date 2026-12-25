@@ -1,15 +1,27 @@
 import { MiGaoPlugin } from 'migao'
 import { PluginsLoader } from 'migao/core'
+import { wrapHtml } from './message-stats/classic/templates.mjs'
+import {
+  SYSTEM_HELP_SECTIONS,
+  buildHelpHtml,
+  buildHelpText,
+  viewerOf,
+  visibleHelpSections,
+} from './help-data.mjs'
 
 /**
- * #米糕帮助 / #插件列表
- * 内置指令说明 + 已加载插件与指令一览（转发消息）
+ * #帮助 / #米糕帮助 / #插件列表
+ *
+ * 帮助图统一走共享模板 resources/help.html：
+ *   - 公开分组所有成员可见
+ *   - 主人分组仅机器人主人可见
+ *   - 出图失败回落同数据的文字版
  */
 export default class Help extends MiGaoPlugin {
   constructor() {
     super({
       name: '帮助',
-      dsc: '#米糕帮助',
+      dsc: '#帮助 #米糕帮助',
       event: 'message',
       /**
        * 普通优先级：用户的帮助/菜单插件能抢在它前面接手 #帮助。
@@ -19,34 +31,29 @@ export default class Help extends MiGaoPlugin {
       rule: [
         { reg: '^#(米糕|MiGao|migao|玖璃|JiuLi|jiuli)(帮助|菜单)$', fnc: 'help' },
         { reg: '^#帮助$', fnc: 'help' },
-        { reg: '^#(插件列表|功能列表|指令列表)$', fnc: 'pluginList' },
+        { reg: '^#(插件列表|功能列表|指令列表)$', fnc: 'pluginList', permission: 'master' },
       ],
     })
   }
 
   async help() {
-    const text = [
-      'MiGao 指令说明',
-      '【#米糕帮助】本说明（#帮助 可能被你的菜单插件接管）',
-      '【#插件列表】查看已加载插件与指令',
-      '【#状态】运行状态（仅主人）',
-      '【#水群统计】本群水群统计 + 私聊概览',
-      '【#水群总统计】机器人全局统计（群聊 + 私聊）+ 群排行',
-      '【#诊断】排查"机器人为什么没响应"（适配器/在线账号/最近收发）',
-      '【#设置主人】设置主人账号',
-      '【#日志】查看最近运行日志（#错误日志 / #日志500）',
-      '【#重启】【#关机 / #停机】进程管理（关机后除 #开机 外不响应指令）',
-      '【#更新】拉取框架更新',
-      '【#撤回】撤回触发消息与机器人回复',
-    ].join('\n')
-    const tip = [
-      '使用提示',
-      '· 终端直接输入指令即可（标准输入适配器），或连接协议端后正常聊天触发',
-      '· 群聊默认需要 at 机器人或使用前缀（config/groups.yaml → botAlias / onlyReplyAt）',
-      '· 日志会记录「谁说了什么」与「机器人回了什么」，见 config/logger.yaml → log_msg',
-      '· 插件与适配器放在 plugins/ 目录，支持热重载（平铺 js 文件）',
-    ].join('\n')
-    return this.reply(Bot.makeForwardArray([text, tip]))
+    const viewer = viewerOf(this.e)
+    const sections = visibleHelpSections(SYSTEM_HELP_SECTIONS, viewer)
+    const title = 'MiGao 命令'
+    const footer = '出图失败会回落文字版 · 完整水群命令（含昨日/上月/年榜/信息/总统计/群列表/管理）发送 #水群帮助'
+    const html = buildHelpHtml({ title, sections, viewer, footer })
+
+    try {
+      const img = await this.render('help', {
+        selector: '#container',
+        documentHtml: wrapHtml(html, ''),
+        imgType: 'png',
+        saveId: 'help',
+      })
+      if (img) return this.reply(img)
+    } catch {}
+
+    return this.reply(buildHelpText({ title, sections, viewer, footer }))
   }
 
   async pluginList() {

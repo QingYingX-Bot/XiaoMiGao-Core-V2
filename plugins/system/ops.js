@@ -10,7 +10,7 @@ export class Start extends MiGaoPlugin {
       name: '开机',
       dsc: '#开机',
       event: 'message',
-      rule: [{ reg: /^#开机$/, fnc: 'start' }],
+      rule: [{ reg: /^#开机$/, fnc: 'start', permission: 'master' }],
     })
     if (e) this.e = e
   }
@@ -223,7 +223,7 @@ export class RecallReply extends MiGaoPlugin {
       dsc: '撤回回复消息',
       event: 'message',
       priority: -Infinity,
-      rule: [{ reg: '^#?撤回$', fnc: 'recall' }],
+      rule: [{ reg: '^#?撤回$', fnc: 'recall', permission: 'master' }],
     })
   }
 

@@ -2,9 +2,9 @@
 import { messageRankTemplate } from './classic/bot-rank.mjs'
 import { botMessageCard } from './classic/bot-card.mjs'
 import { botMessageDetail } from './classic/bot-detail.mjs'
-import { botMessageHelp } from './classic/bot-help.mjs'
 import { themeCss } from './classic/tokens.mjs'
 import { parseRange, shiftDays, chinaDayOf } from './range.mjs'
+import { WATER_HELP_SECTIONS, buildHelpHtml, buildHelpText, visibleHelpSections } from '../help-data.mjs'
 const MESSAGE_STATS_TEMPLATE_IDS = { rank: 'bot.message.rank' }
 const chatNameOf = (e) => e.group_name
 const isOwnerContext = (ctx) => ctx.isMaster
@@ -840,84 +840,20 @@ async function replyGroupList(ctx) {
     ].join('\n')
   })
 }
-function helpSections() {
-  return [
-    {
-      title: '榜单',
-      rows: [
-        { command: '#水群总榜', note: '数据最早日 ~ 今天 · 全部群' },
-        { command: '#水群日榜', note: '今天 · 本群' },
-        { command: '#水群周榜', note: '本周一 ~ 今天 · 本群' },
-        { command: '#水群月榜', note: '本月 1 日 ~ 今天 · 本群', alias: '别名 #水群榜' },
-        { command: '#上月水群榜', note: '上月整月 · 本群' },
-        { command: '#水群年榜', note: '今年 1/1 ~ 今天 · 本群' },
-      ],
-    },
-    {
-      title: '统计与信息',
-      rows: [
-        { command: '#水群统计', note: '本群概览 + 近 7 天趋势 + 私聊概览' },
-        { command: '#水群信息', note: '数据最早日 / 群组数 / 用户数' },
-        { command: '#水群总统计', note: '机器人全局（群聊 + 私聊）+ 群排行 · 参数 N', alias: '别名 #总水群统计' },
-        { command: '#统计范围', note: '数据起点 / 配置下界' },
-        { command: '#水群可见性', note: '查看退群隐藏记录 · 本群 / 历史' },
-        { command: '#水群帮助', note: '显示这份清单' },
-      ],
-    },
-    {
-      title: '机器人',
-      rows: [
-        { command: '#水群机器人', args: '周期', note: '机器人自身发言' },
-        { command: '#水群机器人 群', note: '机器人在哪些群发过言' },
-        { command: '#水群机器人 活跃', note: '今日 24 小时分布' },
-      ],
-    },
-    {
-      title: '个人',
-      rows: [
-        { command: '#水群查询', args: '@人', note: '个人周期表 + 消息类型表' },
-        { command: '#水群查询群列表', args: '@人', note: '该用户活跃过的群' },
-      ],
-    },
-    {
-      title: '管理',
-      owner: true,
-      rows: [
-        { command: '#水群可见性 恢复', note: '群标识 成员标识' },
-        { command: '#水群刷新昵称', note: '从适配器拉取最新昵称 / 群名片' },
-        { command: '#水群清理缓存', note: '清空头像缓存' },
-      ],
-    },
-  ]
-}
 async function replyHelp(ctx) {
   const display = displayOf(ctx)
-  const owner = isOwnerContext(ctx)
-  const sections = helpSections().filter((section) => !section.owner || owner)
-  const total = sections.reduce((sum, section) => sum + section.rows.length, 0)
-  const html = botMessageHelp({
-    title: '水群命令',
-    subtitle: `前缀 # 或 / 均可 · 共 ${total} 条`,
-    metrics: [
-      { label: '命令总数', value: String(total) },
-      ...sections
-        .slice(0, 3)
-        .map((section) => ({ label: section.title, value: String(section.rows.length) })),
-    ],
-    sections,
-    rangeNote: '出图失败会回落文字版 · 统计范围见 #统计范围',
-  })
-  await replyHtmlOrText(ctx, display, 'bot.message.help', html, () => {
-    const lines = [`水群命令 · 共 ${total} 条（前缀 # 或 / 均可）`]
-    for (const section of sections) {
-      lines.push('', `【${section.title}】`)
-      for (const row of section.rows) {
-        const tail = [row.args, row.alias, row.note].filter(Boolean).join(' · ')
-        lines.push(`  ${row.command}${tail ? `　${tail}` : ''}`)
-      }
-    }
-    return lines.join('\n')
-  })
+  const viewer = {
+    isMaster: ctx.isMaster === true,
+    isOwner: ctx.isOwner === true,
+    isAdmin: ctx.isAdmin === true,
+  }
+  const sections = visibleHelpSections(WATER_HELP_SECTIONS, viewer)
+  const title = 'MiGao 水群命令'
+  const footer = '出图失败会回落文字版 · 统计范围见 #统计范围'
+  const html = buildHelpHtml({ title, eyebrow: 'MiGao Water Help', sections, viewer, footer })
+  await replyHtmlOrText(ctx, display, 'bot.message.help', html, () =>
+    buildHelpText({ title, sections, viewer, footer }),
+  )
 }
 async function replyScope(ctx) {
   const store = ctx.services.store

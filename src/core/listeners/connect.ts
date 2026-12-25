@@ -20,7 +20,7 @@ export default class connectEvent extends EventListener {
       await e.bot
         .pickFriend(i)
         .sendMsg(
-          `欢迎使用【MiGao v${cfg.package.version}】\n【#帮助】查看指令说明\n【#状态】查看运行状态\n【#日志】查看运行日志\n【#重启】重新启动\n【#更新】拉取 Git 更新\n【#全部更新】更新全部插件\n【#更新日志】查看更新日志\n【#设置主人】设置主人账号\n【#安装插件】查看可安装插件`,
+          `MiGao v${cfg.package.version} 已上线\n发送 #帮助 查看全部命令\n常用：#状态 · #水群统计 · #诊断 · #日志 · #更新`,
         )
   }
 }
