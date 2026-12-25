@@ -111,10 +111,10 @@ async function fetchPublicMedia(raw) {
   throw new Error('媒体重定向次数过多')
 }
 
-function safeMediaName(name) {
+export function safeMediaName(name) {
   const value = String(name ?? '').trim()
   if (!value || value === '.' || value === '..' || value.length > 120) return ''
-  if (/[\\/:*?"<>|^@-^_\u007f]/.test(value)) return ''
+  if (/[\\/:*?"<>|\u0000-\u001f\u007f]/.test(value)) return ''
   return value
 }
 
@@ -311,7 +311,7 @@ export default class Add extends MiGaoPlugin {
   /** 只允许读取/删除 saveFile 写出的相对路径 */
   storedFilePath(relative) {
     if (typeof relative !== 'string') return null
-    if (!/^(?:\d+|global)\/[a-z0-9_-]{1,24}\/(?!\.{1,2}$)[^\\/:*?"<>|^@-^_\u007f]+$/i.test(relative)) return null
+    if (!/^(?:\d+|global)\/[a-z0-9_-]{1,24}\/(?!\.{1,2}$)[^\\/:*?"<>|\u0000-\u001f\u007f]+$/i.test(relative)) return null
     const root = path.resolve(this.path) + path.sep
     if (!path.resolve(this.path + relative).startsWith(root)) return null
     return `${this.path}${relative}`

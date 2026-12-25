@@ -470,7 +470,7 @@ export default class MiGaoBot extends EventEmitter {
     const now = Date.now()
     if (now - this.lastBusyLog > 10000) {
       this.lastBusyLog = now
-      util.makeLog('warn', ['请求到达时服务未就绪', stage, { url: req.originalUrl || req.url }], 'Server')
+      util.makeLog('warn', ['请求到达时服务未就绪', stage, { url: this.urlForLog(req.originalUrl || req.url) }], 'Server')
     }
     if (req.res?.status) {
       try {

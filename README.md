@@ -131,6 +131,12 @@ export default class Example extends MiGaoPlugin {
 
 详见[消息归档](docs/statistics.md)、[水群榜口径](docs/message-ranking.md)和[统计恢复](docs/statistics-recovery.md)。
 
+## 安全与本地接口
+
+- 本地停止接口只接受回环地址的 `POST /exit` 且需携带 `x-migao-exit: 1`；`node app.js stop` 已按此发送。
+- 未配置 `server.auth` 时默认只放行本机/内网直连；带 `X-Forwarded-For` 等转发头按公网处理。带 `Origin` 的 WebSocket 连接不享受本机/内网免鉴权，协议端需配置相同的 `server.auth` 令牌。`public` 路径按完整路径段匹配，不要放入协议端 WebSocket 路径。
+- 主人身份按本机 `permissions.yaml` 重新计算，事件自报的 `isMaster` 不生效；私聊中 `owner` / `admin` 规则不会放行。
+
 ## 日志与隐私
 
 日志支持默认箭头风格和徽章风格。接收、插件完成、过慢提示和发送日志共用场景显示规则，长标识显示首尾，真实号码保持完整。

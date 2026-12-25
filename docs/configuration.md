@@ -73,7 +73,15 @@ node migao.mjs config check
 - 已有 PM2 文件按 MIGAO_PROCESS_NAME 选择唯一应用，脚本真实路径须为本次安装的 app.js。显式解释器须为可执行的 node 或 nodejs，检查工作目录、实例名和配置根，旧 XMG 运行目录与进程名也不能冲突。使用 `node migao.mjs config check` 诊断。没有文件时仍允许首次初始化生成。
 - `node migao.mjs tune` 与 `tune --revert` 支持 JSON 和 YAML。多应用 PM2 备份按进程名区分，回退只修改目标的堆参数和内存阈值。新调优在各份 `.tune-bak` 旁生成 `.sha256` 校验文件。还原时完整目标先恢复。仅剩校验文件或校验失败时保留异常目标，命令返回非零状态。找回正确原件后再执行回退。旧备份无校验文件时仍可读取，无法判断其原始完整性。当前目标完全没有备份和校验记录时保留旧默认值回退行为，清除目标堆上限并恢复默认阈值。不要同时删除备份及其校验文件。core 和 Puppeteer 的调优文件属于整个实例，分离实例应各用自己的配置根。
 
+## 安全与本地接口
+
+- 未配置 `server.auth` 时，默认只信任直连的本机回环和 `trust_local_network` 允许的内网地址；带 `X-Forwarded-For`、`X-Real-IP`、`Forwarded`、`CF-Connecting-IP` 的请求按公网处理并拒绝，除非设置 `allow_remote: true`。
+- `public` 路径按完整路径段匹配；协议端 WebSocket 路径不要加入 `public`。带 `Origin` 的 WebSocket 连接不享受本机/内网免鉴权，协议端需配置与 `server.auth` 相同的令牌。
+- 本地停止接口只接受回环地址的 `POST /exit`，并需携带 `x-migao-exit: 1`；`node app.js stop` 已按此发送。
+- 主人身份按本机 `permissions.yaml` 重新计算，事件自报的 `isMaster` 不生效；私聊中 `owner` / `admin` 规则不会放行。
+
 ## 浏览器选择与目录
+
 
 外部端点优先。启动本地浏览器时依次尝试显式路径、安装目录下的 `renderers/puppeteer/runtime/chrome/chrome-headless-shell`、系统候选以及 Puppeteer 缓存。安装检测和自动选择共用 `lib/browser-discovery.cjs`。自动发现检查可执行权限、链接和脚本开头 16 KiB 内常见的 Snap 调用。显式指定 Snap 只警告。自定义启动器仍需自行验证。
 
