@@ -116,7 +116,7 @@ test('Z65 restart notices have account boundaries',async t=>{
   globalThis.Bot={storage:createStorage(redis),host:{paths:runtimePaths(root,{})}}
   const {cfg}=await import('migao')
   t.after(async()=>{await redis.quit();await cfg.close();globalThis.Bot=previous;process.chdir(cwd)})
-  const {Restart}=await import('../../../plugins/system/restart.js')
+  const {Restart}=await import('../../../plugins/system/ops.js')
   let sent=0
   const restart=new Restart({user_id:'u',self_id:'a'})
   restart.reply=async()=>{}

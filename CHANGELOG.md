@@ -45,6 +45,12 @@
 - 删除无用的内置系统插件：`add.js`（词条/消息管理）、`install.js`（#安装插件）、`version.js`（#版本，信息已并入 #状态/#诊断）、`disablePrivate.js`（旧云崽 ck 私聊白名单）、`botOperate.js`（ICQQ 验证/上下线，ICQQ 接入阶段再恢复）。
 - `plugins.yaml → disabled_system` 默认改为空数组；移除 `permissions.yaml` 的 `disablePrivate`/`disableMsg`/`disableAdopt` 与 `redis.yaml cache` 的 `private_cooldown_ttl`/`keyword_context_ttl`。
 
+### 重构（系统插件合并）
+
+- 合并 `friend.js`/`invite.js`/`quit.js` 为 `plugins/system/access.js`（`AutoFriend` / `Invite` / `AutoQuit`）。
+- 合并 `restart.js`/`reload.js`/`recallReply.js` 为 `plugins/system/ops.js`（`Start` / `Restart` / `Reload` / `RecallReply`），`update.js` 改引该文件。
+- 把 `diagnose.js` 并入 `plugins/system/status.js`（`Status` + `Diagnose` 两个导出类）。
+
 ### 重构（JS/TS 统一）
 
 - 运行期手写 JS 转为 TypeScript 并编译到 `lib/`：`src/statistics/*`、`src/storage/sqlite/*`、`src/core/{privacy,attachments}.ts`、`src/core/listeners/*`；删除手写 `src/statistics/service.d.ts`，补充 `src/bootstrap/plugin-manifests.d.ts`。

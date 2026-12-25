@@ -708,7 +708,7 @@ class PluginsLoader {
         if (timing) timing.importMs = Date.now() - start_time
         const app = module.apps ? { ...module.apps } : module
         /**
-         * 同一个类可能既作 default 又作具名导出（如 system/restart.js 的 Restart），
+         * 同一个类可能既作 default 又作具名导出（如 system/ops.js 的 Restart），
          * 逐个实例化会让它的 init() 跑多次 —— 重复注册事件监听与定时任务。
          */
         const seen = new Set<any>()

@@ -5,7 +5,7 @@ import { pluginRoot } from '../../src/bootstrap/plugin-paths.js'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { MiGaoPlugin, cfg } from 'migao'
-import { Restart } from './restart.js'
+import { Restart } from './ops.js'
 
 /** 同一时间只允许一个更新流程 */
 let updating = false
