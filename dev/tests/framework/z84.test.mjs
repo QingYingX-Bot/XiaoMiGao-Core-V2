@@ -72,7 +72,7 @@ test('Z81 startup, maintenance and management share interrupted migration checks
   }
 })
 
-import {needsBuild,writeCompatForwards} from '../../../src/bootstrap/build.js'
+import {needsBuild,writeCompatForwards} from '../../../src/build/build.js'
 test('Z83 build also emits physical yunzai forwards under lib',t=>{
   const root=fixture(t)
   for(const file of ['src/index.ts','lib/index.js','lib/index.d.ts','tsconfig.json','plugins/compat/yunzai/config/config.js','plugins/compat/yunzai/util.js']){

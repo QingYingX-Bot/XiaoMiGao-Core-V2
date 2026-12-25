@@ -656,7 +656,7 @@ ${stage}`
       counts: await (await import('./loader.js')).default.countStatus(), statistics: await this.statistics?.health(), state: this.lifecycle.state, stage: this.stat.stage,
       runtime: this.context?.status() ?? null,
       extensions: (await import('./loader.js')).default.extensionStatus(),
-      render: (await import('./render/index.js')).default.status(),
+      render: (await import('../render/index.js')).default.status(),
       connections: (await import('./events.js')).listenerLoader.status(),
       storage: (globalThis as any).redis?.isReady ? ((globalThis as any).redis?.constructor?.name === 'MemoryRedis' ? 'memory' : 'connected') : 'closed',
       cleanup: this.lifecycle.issues.map(i => ({ owner: i.owner, resource: i.resource })) }
@@ -858,7 +858,7 @@ ${stage}`
     const { default: PluginsLoader } = await import('./loader.js')
     const { loadEvents, listenerLoader } = await import('./events.js')
     const { initRedisOrFallback, ensureDirs } = await import('./start.js')
-    const { default: renderService } = await import('./render/index.js')
+    const { default: renderService } = await import('../render/index.js')
     const step = (name: string, start: () => Promise<unknown>, stop: () => unknown | Promise<unknown>) => {
       this.stat.stage = name
       return this.lifecycle.step(name, start, stop)

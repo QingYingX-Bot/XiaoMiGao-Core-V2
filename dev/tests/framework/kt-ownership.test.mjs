@@ -67,7 +67,7 @@ test('fresh configuration defaults to Redis DB 9 and preserves an existing DB se
 })
 
 test('tuning writes the instance renderer configuration and accepts CLI generated JSON PM2 files',async()=>{
- const {applyTune,readTune,revertTune}=await import('../../../src/bootstrap/tune.js')
+ const {applyTune,readTune,revertTune}=await import('../../../src/cli/tune.js')
  const root=join(dir,'tune');fs.mkdirSync(join(root,'config'),{recursive:true})
  const original=JSON.stringify({apps:[{name:'MiGao',script:'/installation/app.js'}]})
  fs.writeFileSync(join(root,'config/pm2.yaml'),original)

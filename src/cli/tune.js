@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { appIndex, processName } from './instance-config.js'
+import { appIndex, processName } from '../bootstrap/instance-config.js'
 import { isDeepStrictEqual } from 'node:util'
 /**
  * 一键内存优化的配置读写。
@@ -10,7 +10,7 @@ import { isDeepStrictEqual } from 'node:util'
  *
  * 上限值由 CLI 注入子进程的 NODE_OPTIONS（Node 运行中无法改），见 migao.mjs 的 applyNodeOptions。
  */
-import { assertMigrated, configRoot } from './config-layout.js'
+import { assertMigrated, configRoot } from '../bootstrap/config-layout.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'

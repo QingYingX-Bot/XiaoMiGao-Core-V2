@@ -45,7 +45,7 @@ test('real browser renders templates and disposing a shared backend keeps extern
  const {logger}=await import('../../../lib/core/log.js')
  globalThis.Bot=util;globalThis.logger=logger
  const {default:Puppeteer}=await import('../../../renderers/puppeteer/lib/puppeteer.js')
- const {default:Renderer}=await import('../../../lib/core/render/Renderer.js')
+ const {default:Renderer}=await import('../../../lib/render/Renderer.js')
  const config={chromiumPath:process.env.MIGAO_TEST_BROWSER,idleTime:0,headless:true,pageGotoParams:{timeout:5000,waitUntil:'load'}}
  const owner=new Puppeteer(config);let remote
  t.after(async()=>{await remote?.dispose();await owner.dispose();await Renderer.dispose();await cfg.close();process.chdir(previous);await fs.rm(dir,{recursive:true,force:true})})
@@ -61,7 +61,7 @@ test('real browser renders templates and disposing a shared backend keeps extern
 test('real Shotium worker renders static templates and tiles then exits', {skip:process.env.MIGAO_TEST_SHOTIUM!=='1',timeout:20000},async t=>{
  const previous=process.cwd(),dir=await fs.mkdtemp(join(tmpdir(),'migao-shotium-'));process.chdir(dir)
  const {ShotiumBackend}=await import('../../../renderers/shotium/index.js')
- const {default:Renderer}=await import('../../../lib/core/render/Renderer.js')
+ const {default:Renderer}=await import('../../../lib/render/Renderer.js')
  const backend=new ShotiumBackend({timeout:5000})
  t.after(()=>finishFixture(
    ()=>backend.dispose(), ()=>removeShotiumTestRuntime(backend), ()=>Renderer.dispose(),
@@ -77,7 +77,7 @@ test('real Shotium worker renders static templates and tiles then exits', {skip:
 test('closeout: real browser recovers from render timeout and crash, and initialization stop cannot reopen it',{skip:!process.env.MIGAO_TEST_BROWSER,timeout:45000},async t=>{
  const previous=process.cwd(),dir=await fs.mkdtemp(join(tmpdir(),'migao-browser-fault-'));process.chdir(dir)
  const {default:Puppeteer}=await import('../../../renderers/puppeteer/lib/puppeteer.js')
- const {default:Renderer}=await import('../../../lib/core/render/Renderer.js')
+ const {default:Renderer}=await import('../../../lib/render/Renderer.js')
  const config={chromiumPath:process.env.MIGAO_TEST_BROWSER,idleTime:0,headless:true,pageGotoParams:{timeout:200,waitUntil:'load'}}
  const owner=new Puppeteer(config),late=new Puppeteer(config)
  const {createServer}=await import('node:http');const server=createServer(()=>{})
@@ -102,7 +102,7 @@ test('closeout: real browser recovers from render timeout and crash, and initial
 
 test('closeout: real Shotium worker crash rejects pending work and a fresh worker renders',{skip:process.env.MIGAO_TEST_SHOTIUM!=='1',timeout:20000},async t=>{
  const previous=process.cwd(),dir=await fs.mkdtemp(join(tmpdir(),'migao-shotium-fault-'));process.chdir(dir)
- const {ShotiumBackend}=await import('../../../renderers/shotium/index.js');const {default:Renderer}=await import('../../../lib/core/render/Renderer.js')
+ const {ShotiumBackend}=await import('../../../renderers/shotium/index.js');const {default:Renderer}=await import('../../../lib/render/Renderer.js')
  const backend=new ShotiumBackend({timeout:5000})
  t.after(()=>finishFixture(
    ()=>backend.dispose(), ()=>removeShotiumTestRuntime(backend), ()=>Renderer.dispose(),
@@ -123,7 +123,7 @@ test('UY: real dispatcher selects Shotium, scripts select Puppeteer and backend 
  const {ShotiumBackend}=await import('../../../renderers/shotium/index.js')
  const {default:Puppeteer}=await import('../../../renderers/puppeteer/lib/puppeteer.js')
  const {RendererLoader}=await import('../../../lib/render/service.js')
- const {default:Renderer}=await import('../../../lib/core/render/Renderer.js')
+ const {default:Renderer}=await import('../../../lib/render/Renderer.js')
  const {default:util}=await import('../../../lib/core/util.js');globalThis.Bot=util
  const service=new RendererLoader(),shot=new ShotiumBackend(),browser=new Puppeteer({chromiumPath:process.env.MIGAO_TEST_BROWSER,idleTime:0,headless:true})
  service.loaded=true;service.renderers.set('shotium',shot);service.renderers.set('puppeteer',browser);service.noscript_renderers=[shot,browser];service.script_renderers=[browser,shot]
@@ -171,7 +171,7 @@ test('UY: real dispatcher selects Shotium, scripts select Puppeteer and backend 
 
 test('UY: real worker timeout settles work and limits repeated restart',{skip:process.env.MIGAO_TEST_SHOTIUM!=='1',timeout:20000},async t=>{
  const previous=process.cwd(),dir=await fs.mkdtemp(join(tmpdir(),'migao-uy-timeout-'));process.chdir(dir)
- const {ShotiumBackend}=await import('../../../renderers/shotium/index.js');const {default:Renderer}=await import('../../../lib/core/render/Renderer.js')
+ const {ShotiumBackend}=await import('../../../renderers/shotium/index.js');const {default:Renderer}=await import('../../../lib/render/Renderer.js')
  const backend=new ShotiumBackend({timeout:100,worker:{max_restarts:1,restart_window:60000}})
  t.after(()=>finishFixture(
    ()=>backend.dispose(), ()=>removeShotiumTestRuntime(backend), ()=>Renderer.dispose(),
@@ -192,8 +192,8 @@ test('Z29 production auto selection renders without a chromiumPath override', {s
  const {logger}=await import('../../../lib/core/log.js')
  globalThis.Bot=util;globalThis.logger=logger
  const {default:Puppeteer}=await import('../../../renderers/puppeteer/lib/puppeteer.js')
- const {default:Renderer}=await import('../../../lib/core/render/Renderer.js')
- const {default:discovery}=await import('../../../src/bootstrap/browser-discovery.cjs')
+ const {default:Renderer}=await import('../../../lib/render/Renderer.js')
+ const {default:discovery}=await import('../../../src/build/browser-discovery.cjs')
  const backend=new Puppeteer({idleTime:0,pageGotoParams:{timeout:5000,waitUntil:'load'}})
  t.after(()=>finishFixture(
   ()=>backend.dispose(), ()=>Renderer.dispose(), ()=>process.chdir(previous),

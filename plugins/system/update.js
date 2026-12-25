@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
-import { needsBuild } from '../../src/bootstrap/build.js'
+import { needsBuild } from '../../src/build/build.js'
 import { pluginRoot } from '../../src/bootstrap/plugin-paths.js'
 import fs from 'node:fs/promises'
 import path from 'node:path'

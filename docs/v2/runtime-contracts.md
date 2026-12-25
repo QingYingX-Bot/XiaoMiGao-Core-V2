@@ -14,12 +14,12 @@
 
 |职责|实现|兼容入口|
 |---|---|---|
-|连接尝试状态|src/accounts/connections.ts|core/events.ts|
+|连接尝试状态|src/core/accounts/connections.ts|core/events.ts|
 |账号、事件队列和发送|core/runtime-context.ts|Bot.context / migao 导出|
-|扩展变更串行化|src/runtime/mutations.ts|PluginsLoader|
+|扩展变更串行化|src/core/mutation-queue.ts|PluginsLoader|
 |统计键与可靠提交|src/storage/statistics.ts、count-store.ts|loader.pushCount / core/count-store.ts|
 |内存存储与 Level|src/storage/memory.ts、level.ts|core/redis.ts / util.getMap|
-|渲染队列与后端契约|src/render/service.ts、contracts.ts|core/render、plugins/compat/yunzai/renderer、plugins/compat/yunzai/puppeteer|
+|渲染队列与后端契约|src/render/service.ts、contracts.ts、Renderer.ts|plugins/compat/yunzai/renderer、plugins/compat/yunzai/puppeteer|
 |生命周期与清理|core/lifecycle.ts、resource-scope.ts|Bot.shutdown|
 
 导入 migao 与 jiuli 共享实现，不创建第二套服务。MiGaoPlugin/MiGaoBot/MiGaoEvent 是新名称，旧类型与类名为别名。Bot 保留 HTTP、文件和旧协议对象的门面；不是为拆文件而重新实现旧协议。已有 Yz 统计键及 Xmg 幂等标记前缀保留，防止更名引起数据割裂或重复重放。

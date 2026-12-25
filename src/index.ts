@@ -33,7 +33,7 @@ export { default as segment, getSegment } from './core/segment.js'
 export { default as metrics } from './core/metrics.js'
 export { default as Runtime } from './core/runtime.js'
 export { default as Handler } from './core/handler.js'
-export { default as renderService } from './core/render/index.js'
+export { default as renderService } from './render/index.js'
 export { default as common } from './core/common.js'
 export { default as makeConfig, watcher as configWatcher } from './core/plugin-config.js'
 
@@ -69,7 +69,7 @@ export class MiGaoPlugin extends BasePlugin {
     if (this.e?.runtime?.render) return this.e.runtime.render(plugin, tpl, data, { retType: 'base64', ...opts })
 
     /** 未经分发（如定时任务）时的兜底渲染 */
-    const { default: renderService } = await import('./core/render/index.js')
+    const { default: renderService } = await import('./render/index.js')
     const paths = String(tpl).replace(/\.html$/, '').split('/').filter(Boolean)
     const resources = pluginResources(plugin, paths.join('/') + '.html')
     const tplData = {

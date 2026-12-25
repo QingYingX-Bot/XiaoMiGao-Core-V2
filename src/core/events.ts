@@ -1,5 +1,5 @@
 /** 事件监听器基类与加载器（兼容云崽 plugins/compat/yunzai/listener/listener.js） */
-import { ConnectionRegistry } from '../accounts/connections.js'
+import { ConnectionRegistry } from './accounts/connections.js'
 import fs from 'node:fs/promises'
 import util from './util.js'
 import PluginsLoader from './loader.js'
@@ -46,8 +46,8 @@ export class ListenerLoader {
   releaseAdapter(adapter: any) { return this.connections.release(adapter) }
 
   async load() {
-    util.makeLog('info', '加载事件监听器 src/bootstrap/events/ …', 'Listener')
-    const files = (await fs.readdir(new URL('../../src/bootstrap/events/', import.meta.url))).filter(f => f.endsWith('.js'))
+    util.makeLog('info', '加载事件监听器 src/core/listeners/ …', 'Listener')
+    const files = (await fs.readdir(new URL('../../src/core/listeners/', import.meta.url))).filter(f => f.endsWith('.js'))
     for (const name of ['message.js', 'notice.js', 'request.js'])
       if (!files.includes(name)) throw new Error('Required listener missing: ' + name)
     const eventPromise = files.map(file => this.loadEvent(file))
@@ -79,7 +79,7 @@ export class ListenerLoader {
   async loadEvent(file: string) {
     util.makeLog('debug', [`加载监听事件 ${file}`], 'Listener')
     try {
-      let listener: any = await import(`../../src/bootstrap/events/${file}`)
+      let listener: any = await import(`../../src/core/listeners/${file}`)
       if (this.stopping || !listener.default) return
       listener = new listener.default()
       const Bot = (globalThis as any).Bot

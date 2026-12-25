@@ -189,7 +189,7 @@ export class RendererLoader {
   private async renderRequest(name: string, data: any): Promise<any> {
     if (this.stopping) throw new Error('Renderer is stopping')
     if (!this.loaded) await this.load()
-    const { default: Renderer } = await import('../core/render/Renderer.js')
+    const { default: Renderer } = await import('./Renderer.js')
     if (this.stopping) throw new Error('Renderer is stopping')
     const html = Renderer.readTpl(data.tplFile)
     if (!html) return false
@@ -284,7 +284,7 @@ export class RendererLoader {
         scope.defer(backend.id, () => this.cleanupBackend(backend, backend.id))
       }
       const issues = await scope.close()
-      const { default: Renderer } = await import('../core/render/Renderer.js')
+      const { default: Renderer } = await import('./Renderer.js')
       try { await Renderer.dispose() } catch (error) { drainErrors.push(error) }
       drainErrors.push(...issues.map(i => i.error))
       if (drainErrors.length) throw new AggregateError(drainErrors, 'Renderer cleanup failed')

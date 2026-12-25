@@ -19,6 +19,8 @@
 - 版本号独立为 `1.0.0`，不再沿用上游 JiuLi 的版本号。
 - 云崽兼容转发层从 `src/compat` 迁移到 `plugins/compat/yunzai`，旧包名（`jiuli` / `md5` / `node-fetch` / `oicq`）改为指向新目录。
 - 以 `-s ours` 记录上游 JiuLi `master`（4.5.3）Git 历史关系，源码树保持本地实现（安全修复已手工移植）。
+- 源码结构归位：构建转发与浏览器发现移到 `src/build`，调优移到 `src/cli/tune.js`，附件移到 `src/core/attachments.js`，内置事件监听移到 `src/core/listeners/`，变更队列移到 `src/core/mutation-queue.ts`，连接注册移到 `src/core/accounts/connections.ts`，模板引擎并入 `src/render/Renderer.ts`。
+- 修复 Puppeteer 渲染后端仍导入已删除 `src/compat/renderer/Renderer.js` 导致后端无法加载的问题。
 - 恢复 `plugins/other/` 云崽旧路径别名（转发到 `plugins/system/`，加载器跳过），旧插件 `../../other/update.js` 等导入可用；原 `plugins/compat/yunzai/other` 移除。
 - 构建时在 `lib/` 下生成云崽兼容转发文件（`plugins/compat/yunzai` → `lib/`），旧插件硬编码的 `../../lib/config/config.js`、`../../lib/puppeteer/puppeteer.js` 等物理路径恢复可用；转发缺失或过期时判定构建不完整。
 - 重构启动、停止、信号处理、PM2 生命周期、资源归属和扩展卸载流程。

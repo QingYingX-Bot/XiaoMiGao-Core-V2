@@ -9,7 +9,7 @@ import {createServer} from 'node:http'
 const repo=fileURLToPath(new URL('../../../',import.meta.url)),previous=process.cwd(),root=fs.mkdtempSync(join(tmpdir(),'migao-closeout '))
 process.chdir(root);fs.mkdirSync('config',{recursive:true});fs.writeFileSync('config/plugins.yaml','file_watch: false\nlog_level: off\n')
 const {default:cfg,Cfg}=await import('../../../lib/core/config/index.js')
-const {default:Renderer}=await import('../../../lib/core/render/Renderer.js')
+const {default:Renderer}=await import('../../../lib/render/Renderer.js')
 const {RendererLoader}=await import('../../../lib/render/service.js')
 const {default:Bot}=await import('../../../lib/core/bot.js')
 const {setLog}=await import('../../../lib/core/log.js');setLog('off')

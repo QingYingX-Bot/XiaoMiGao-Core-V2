@@ -7,7 +7,7 @@ import {spawnSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 import {mergeConfig, readObject, writeObject, defaultRoot} from '../../../src/bootstrap/config-layout.js'
 import {Cfg} from '../../../lib/core/config/index.js'
-import {applyTune,revertTune,readTune} from '../../../src/bootstrap/tune.js'
+import {applyTune,revertTune,readTune} from '../../../src/cli/tune.js'
 import {ensurePm2Config} from '../../../src/bootstrap/instance-config.js'
 
 const repo=fileURLToPath(new URL('../../../',import.meta.url))
@@ -284,7 +284,7 @@ test('Z32 selected PM2 entry must be the installation app.js run by Node',async 
  const {cwd}=setup(t)
  const app={name:'MiGao',script:path.join(repo,'app.js'),interpreter:process.execPath}
  checkInstance({apps:[app]},cwd)
- for(const patch of [{script:path.join(repo,'README.md')},{script:path.join(repo,'src/bootstrap/tune.js')},
+ for(const patch of [{script:path.join(repo,'README.md')},{script:path.join(repo,'src/cli/tune.js')},
    {interpreter:'/bin/sh'},{interpreter:'none'},{env:{XMG_RUNTIME_DIR:repo}},{env:{XMG_PROCESS_NAME:'other'}}])
    assert.throws(()=>checkInstance({apps:[{...app,...patch}]},cwd))
 })
@@ -304,7 +304,7 @@ test('Z33 a child inherits an absolute instance directory with either runtime va
 })
 
 test('Z29 skip Snap launchers, symlinks and shell wrappers, accept the next executable',async t=>{
- const {default:discovery}=await import('../../../src/bootstrap/browser-discovery.cjs')
+ const {default:discovery}=await import('../../../src/build/browser-discovery.cjs')
  const {cwd}=setup(t)
  const script=path.join(cwd,'chromium-browser')
  fs.writeFileSync(script,'#!/bin/sh\nexec /snap/bin/chromium "$@"\n',{mode:0o755})

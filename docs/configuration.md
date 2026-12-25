@@ -83,7 +83,7 @@ node migao.mjs config check
 ## 浏览器选择与目录
 
 
-外部端点优先。启动本地浏览器时依次尝试显式路径、安装目录下的 `renderers/puppeteer/runtime/chrome/chrome-headless-shell`、系统候选以及 Puppeteer 缓存。安装检测和自动选择共用 `lib/browser-discovery.cjs`。自动发现检查可执行权限、链接和脚本开头 16 KiB 内常见的 Snap 调用。显式指定 Snap 只警告。自定义启动器仍需自行验证。
+外部端点优先。启动本地浏览器时依次尝试显式路径、安装目录下的 `renderers/puppeteer/runtime/chrome/chrome-headless-shell`、系统候选以及 Puppeteer 缓存。安装检测和自动选择共用 `src/build/browser-discovery.cjs`。自动发现检查可执行权限、链接和脚本开头 16 KiB 内常见的 Snap 调用。显式指定 Snap 只警告。自定义启动器仍需自行验证。
 
 项目内的 Chrome Headless Shell 需要完整的同版本资源目录。更换主机时可直接使用系统安装或另设路径。默认临时用户目录交给 Puppeteer 管理，实例不再递归删除共享的 temp/puppeteer。显式 userDataDir 由操作者负责维护。
 

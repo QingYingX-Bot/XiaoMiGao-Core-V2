@@ -4,7 +4,7 @@ import fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CountStore } from '../../../lib/storage/count-store.js'
-import { ConnectionRegistry } from '../../../lib/accounts/connections.js'
+import { ConnectionRegistry } from '../../../lib/core/accounts/connections.js'
 import { LevelStorage } from '../../../lib/storage/level.js'
 const previous = process.cwd(), root = await fs.mkdtemp(join(tmpdir(), 'migao-kt-'))
 process.chdir(root)
@@ -72,7 +72,7 @@ test('directory sync failure after journal rename does not enqueue the same delt
  assert.equal(total,3);assert.equal(await store.pending(),0)
 })
 test('late callbacks cannot reuse a finished mutation queue reentrancy token',async()=>{
- const {MutationQueue}=await import('../../../lib/runtime/mutations.js'),queue=new MutationQueue(),order=[]
+ const {MutationQueue}=await import('../../../lib/core/mutation-queue.js'),queue=new MutationQueue(),order=[]
  let releaseLate,releaseBusy,late
  const gate=new Promise(r=>releaseLate=r)
  await queue.run('owner',async()=>{late=(async()=>{await gate;await queue.run('owner',async()=>order.push('late'))})()})

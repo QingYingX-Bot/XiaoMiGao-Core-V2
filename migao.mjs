@@ -10,7 +10,7 @@
  *   node migao.mjs build|status
  */
 import { readInstance } from './src/bootstrap/instance-guard.js'
-import { needsBuild, writeCompatForwards } from './src/bootstrap/build.js'
+import { needsBuild, writeCompatForwards } from './src/build/build.js'
 import { runtimePaths, assertDataLayout } from './src/bootstrap/paths.js'
 import { frameworkDependencyHint } from './src/bootstrap/plugin-paths.js'
 import { assertMigrated, configRoot, defaultRoot, sections, readObject } from './src/bootstrap/config-layout.js'
@@ -24,7 +24,7 @@ import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
-import { applyTune, hasTuneBackup, readNumber, readTune, revertTune, TUNE_DEFAULTS } from './src/bootstrap/tune.js'
+import { applyTune, hasTuneBackup, readNumber, readTune, revertTune, TUNE_DEFAULTS } from './src/cli/tune.js'
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url))
 const CWD = runtimeDirectory(ROOT)

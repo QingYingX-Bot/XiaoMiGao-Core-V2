@@ -281,7 +281,7 @@ export default class Runtime {
 
   /** 渲染并发送图片，兼容云崽 e.runtime.render；cfg 见 RenderOptions */
   async render(pluginName: string, path: string, data: any = {}, cfgIn: RenderOptions = {}) {
-    const { default: renderService } = await import('./render/index.js')
+    const { default: renderService } = await import('../render/index.js')
 
     let filePath = path.replace(/\.html$/, '')
     const paths = filePath.split('/').filter(Boolean)

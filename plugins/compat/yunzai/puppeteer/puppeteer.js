@@ -5,7 +5,7 @@
  * 其余渲染器接口（createBrowser 等）转发给当前后端，
  * 免得插件报 `puppeteer.xxx is not a function`。
  */
-import renderService from '../../../../lib/core/render/index.js'
+import renderService from '../../../../lib/render/index.js'
 
 export default new Proxy(renderService, {
   get(target, prop) {

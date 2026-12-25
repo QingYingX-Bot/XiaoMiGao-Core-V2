@@ -1,4 +1,4 @@
-import { runtimePaths } from '../../../src/bootstrap/paths.js'
+import { runtimePaths } from '../../src/bootstrap/paths.js'
 /**
  * 模板渲染器（art-template，兼容云崽）
  * 渲染产物必须落盘 temp/html/：模板内的相对资源路径依赖 html 文件位置。
@@ -9,9 +9,9 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
-import cfg from '../config/index.js'
-import { closeAll } from '../resource-scope.js'
-import util from '../util.js'
+import cfg from '../core/config/index.js'
+import { closeAll } from '../core/resource-scope.js'
+import util from '../core/util.js'
 
 export default class Renderer {
   id: string

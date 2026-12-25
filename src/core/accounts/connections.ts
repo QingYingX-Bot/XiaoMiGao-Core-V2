@@ -1,4 +1,4 @@
-import { within, ResourceScope } from '../core/resource-scope.js'
+import { within, ResourceScope } from '../resource-scope.js'
 interface Attempt {
   state: 'loading' | 'ready' | 'failed' | 'timedOut' | 'stopped'
   load: Promise<unknown>

@@ -15,7 +15,7 @@ async function renderFixture(t){
  const resources=path.join(ext,'fixture/resources');fs.mkdirSync(resources,{recursive:true})
  fs.writeFileSync(path.join(resources,'image.svg'),'<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="red"/></svg>')
  fs.writeFileSync(path.join(resources,'index.html'),'<html><body style="margin:0"><div id="container" style="width:40px;height:40px"><img width="40" height="40" src="{{pluResPath}}image.svg"></div></body></html>')
- const {MiGaoPlugin,Runtime}=await import('../../../lib/index.js'),{default:service}=await import('../../../lib/render/service.js'),{default:cfg}=await import('../../../lib/core/config/index.js'),{default:Renderer}=await import('../../../lib/core/render/Renderer.js')
+ const {MiGaoPlugin,Runtime}=await import('../../../lib/index.js'),{default:service}=await import('../../../lib/render/service.js'),{default:cfg}=await import('../../../lib/core/config/index.js'),{default:Renderer}=await import('../../../lib/render/Renderer.js')
  const {default:util}=await import('../../../lib/core/util.js'),{logger}=await import('../../../lib/core/log.js');const oldBot=globalThis.Bot;globalThis.Bot=util;globalThis.logger=logger
  cfg.config['config.plugins']={file_watch:false};cfg.mergedCache.clear()
  const render=service.render,screenshot=service.screenshot,seen=[]

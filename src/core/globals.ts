@@ -5,7 +5,7 @@ import { pluginRoot } from '../../src/bootstrap/plugin-paths.js'
 import { logger } from './log.js'
 import plugin from './plugin.js'
 import segment, { extendSegment } from './segment.js'
-import Renderer from './render/Renderer.js'
+import Renderer from '../render/Renderer.js'
 
 export async function injectGlobals(bot: any) {
   const g = globalThis as any

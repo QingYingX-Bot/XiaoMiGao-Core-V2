@@ -1,4 +1,4 @@
-const { findBrowser } = require('./src/bootstrap/browser-discovery.cjs')
+const { findBrowser } = require('./src/build/browser-discovery.cjs')
 const executablePath = findBrowser()
 module.exports = executablePath
   ? { skipDownload: true, executablePath }

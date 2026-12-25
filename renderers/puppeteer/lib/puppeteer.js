@@ -7,10 +7,10 @@ import fs from 'node:fs/promises'
 import timers from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import puppeteer from 'puppeteer'
-import Renderer from '../../../src/compat/renderer/Renderer.js'
+import Renderer from '../../../lib/render/Renderer.js'
 
 
-import discovery from '../../../src/bootstrap/browser-discovery.cjs'
+import discovery from '../../../src/build/browser-discovery.cjs'
 export const { isSnapBrowser } = discovery
 
 /** 浏览器可执行文件的常见名字：chromiumPath 写成目录 / .app 时按这些名字往里找 */

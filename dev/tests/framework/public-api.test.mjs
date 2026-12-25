@@ -21,6 +21,12 @@ test('public imports are read only and legacy shims share service identities',as
  for(const name of ['md5','node-fetch','oicq'])assert.ok(await import(name))
  assert.deepEqual(api.segment.text('x'),{type:'text',text:'x'})
 })
+test('renderer backends load through the current source layout',async()=>{
+ const {default:Puppeteer}=await import('../../../renderers/puppeteer/lib/puppeteer.js')
+ const {ShotiumBackend}=await import('../../../renderers/shotium/index.js')
+ assert.equal(typeof Puppeteer,'function')
+ assert.equal(typeof ShotiumBackend,'function')
+})
 test('external TypeScript consumer resolves package and core declarations',()=>{
  fs.mkdirSync(join(root,'node_modules'));fs.symlinkSync(repo,join(root,'node_modules/jiuli'),'dir');fs.symlinkSync(repo,join(root,'node_modules/migao'),'dir')
  fs.writeFileSync(join(root,'package.json'),'{"type":"module"}')

@@ -24,7 +24,7 @@ flowchart TD
 
 连接按尝试记录 loading/ready/failed/timedOut/stopped；账号身份独立使用 source/instance/id。事件和发送在 RuntimeContext 中跟踪，插件资源按 key 和 generation 归属。进程退出先暂停入口，再排空和逆序清理。
 
-源码职责：src/accounts 管连接，src/runtime 管变更队列，src/storage 管提交与存储，src/render 管渲染。src/core 保留生命周期、配置、事件运行时、网络与旧门面；手写 lib 兼容模块仅转发。src/index.ts 和 core/index.ts 导出同一服务。
+源码职责：src/core/accounts 管连接，src/core/mutation-queue.ts 管变更队列，src/storage 管提交与存储，src/render 管渲染（服务、后端契约与模板引擎）。src/core 保留生命周期、配置、事件运行时（含内置监听 src/core/listeners）、网络与旧门面；plugins/compat 仅在 lib 生成转发。src/index.ts 和 core/index.ts 导出同一服务。
 
 框架不实现具体平台的业务协议。适配器插件负责登录、平台事件和发送协议，虚拟账号用于验证框架契约。
 
@@ -42,7 +42,7 @@ flowchart TD
 
 ## 开发与运行边界
 
-启动和配置共用 src/bootstrap，CLI 命令和模板归入 src/cli。开发工作区使用 dev/scripts 和 dev/tests。框架在 Redis 初始化后提供 Bot.storage，具体见[非统计缓存契约](redis.md)。适配器活动账号持有的数据库句柄由插件管理，断开时在事件排空和驱动关闭后释放。
+启动与路径层在 src/bootstrap，构建转发与浏览器发现在 src/build，CLI 命令、调优和模板归入 src/cli。开发工作区使用 dev/scripts 和 dev/tests。框架在 Redis 初始化后提供 Bot.storage，具体见[非统计缓存契约](redis.md)。适配器活动账号持有的数据库句柄由插件管理，断开时在事件排空和驱动关闭后释放。
 
 ## 消息归档链路
 

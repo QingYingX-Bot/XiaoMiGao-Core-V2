@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { MutationQueue } from '../runtime/mutations.js'
+import { MutationQueue } from './mutation-queue.js'
 import { CountStore } from './count-store.js'
 import { conversationKey } from './runtime-context.js'
 import { pathToFileURL, fileURLToPath } from 'node:url'
