@@ -693,7 +693,8 @@ class PluginsLoader {
       const dir = rel(pkgMatch[2] || '').split('/').slice(0, 2).join('/')
       if (name === 'migao' || name === 'jiuli') {
         const directory = path.resolve(this.dir, file.name.split('/')[0])
-        return { text: head + `缺少本机框架依赖 ${name}\n        ` + frameworkDependencyHint(directory, fileURLToPath(new URL('../../', import.meta.url))) + (name === 'jiuli' ? ' 旧插件可改为从 migao 导入，或另外声明同路径的 jiuli 别名。' : ''), pkg: true }
+        const legacy = name === 'jiuli' ? '旧包名 jiuli 已不再提供，请把导入改为 migao。\n        ' : ''
+        return { text: head + legacy + `缺少本机框架依赖 ${name}\n        ` + frameworkDependencyHint(directory, fileURLToPath(new URL('../../', import.meta.url))), pkg: true }
       }
       return {
         text:

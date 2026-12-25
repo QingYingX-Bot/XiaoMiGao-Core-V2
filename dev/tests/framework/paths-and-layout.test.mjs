@@ -112,7 +112,3 @@ test('log paths remain anchored after a fixture restores cwd',async t=>{
   try { process.chdir(root); setLogDir('nested-logs') } finally { process.chdir(previous) }
   assert.equal(runtimeLogPath('date'),join(root,'nested-logs/migao.date.log'))
 })
-test('CommonJS forwarding resolves compiled segment before global injection',async()=>{
-  const {createRequire}=await import('node:module')
-  assert.equal(createRequire(import.meta.url)('oicq').segment.text('hello').text,'hello')
-})

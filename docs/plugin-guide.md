@@ -1,6 +1,6 @@
 # MiGao 扩展开发契约
 
-这里说明框架扩展接口，不表示本轮已经迁移业务插件。新代码从 `migao` 或 `migao/core` 导入；旧 `jiuli` 路径是同一实现的兼容别名。
+这里说明框架扩展接口。新代码从 `migao` 或 `migao/core` 导入；`JiuLi*` 类名/类型别名保留，旧 `jiuli` 包名不再提供。
 
 ```js
 import { MiGaoPlugin } from 'migao'

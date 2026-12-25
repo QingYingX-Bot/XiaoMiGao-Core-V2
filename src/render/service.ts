@@ -13,14 +13,13 @@ import { logger } from '../core/log.js'
 import cfg from '../core/config/index.js'
 import util from '../core/util.js'
 
-/** 优先用兼容层注入的全局 segment，否则回退到 oicq 包 */
+/** 优先用注入的全局 segment，未注入时回退到内核实现 */
 async function getSegment() {
   const g = globalThis as any
   if (g.segment) return g.segment
   try {
-    const spec = 'oicq'
-    const mod: any = await import(spec)
-    return mod.segment
+    const mod: any = await import('../core/segment.js')
+    return mod.default
   } catch {
     return undefined
   }

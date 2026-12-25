@@ -43,11 +43,11 @@ test('Level migration retains originals on failure and persists recursive maps w
   const reopened = await storage.getMap(dir)
   assert.equal(reopened.get('nested').get('deep').get('value'), 9); await reopened.close()
 })
-test('MiGao public API and legacy package retain identical service objects', async()=>{
-  const current = await import('migao'), old = await import('jiuli')
-  assert.equal(current.MiGaoPlugin, old.JiuLiPlugin)
-  assert.equal(current.renderService, old.renderService)
-  assert.equal((await import('migao/core')).MiGaoBot, (await import('jiuli/core')).JiuLiBot)
+test('MiGao public API and legacy class aliases share service objects', async()=>{
+  const current = await import('migao'), core = await import('migao/core')
+  assert.equal(current.MiGaoPlugin, current.JiuLiPlugin)
+  assert.equal(current.renderService, core.renderService)
+  assert.equal(core.MiGaoBot, core.JiuLiBot)
 })
 test('renderer admission is bounded and drains all queued work', async()=>{
   const { RendererLoader } = await import('../../../lib/render/service.js')

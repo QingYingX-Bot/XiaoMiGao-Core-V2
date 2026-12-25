@@ -7,18 +7,17 @@ import {pathToFileURL,fileURLToPath} from 'node:url'
 import {execFileSync} from 'node:child_process'
 const repo=fileURLToPath(new URL('../../../',import.meta.url)),root=fs.mkdtempSync(join(tmpdir(),'xmg-api-')),previous=process.cwd()
 process.chdir(root)
-const api=await import('jiuli'),core=await import('jiuli/core')
+const api=await import('migao'),core=await import('migao/core')
 after(async()=>{await core.cfg.close();await core.renderService.stop();process.chdir(previous);fs.rmSync(root,{recursive:true,force:true})})
 test('public imports are read only and legacy shims share service identities',async()=>{
  assert.deepEqual(fs.readdirSync(root),[])
  assert.equal(api.cfg,core.cfg);assert.equal(api.renderService,core.renderService)
- assert.equal((await import('../../../plugins/compat/yunzai/config/config.js')).default,core.cfg)
- assert.equal((await import('../../../plugins/compat/yunzai/plugins/plugin.js')).default,core.BasePlugin)
  assert.equal((await import('../../../lib/config/config.js')).default,core.cfg)
- assert.equal((await import('../../../lib/plugins/plugin.js')).default,core.BasePlugin)
+ assert.equal((await import('../../../lib/common/common.js')).default,api.common)
+ assert.equal((await import('../../../lib/renderer/loader.js')).default,core.renderService)
+ assert.equal((await import('../../../lib/plugins/config.js')).default,api.makeConfig)
  const {createRequire}=await import('node:module')
  assert.ok(createRequire(join(repo,'dev/tests/fixtures/commands.js')).resolve('migao'))
- for(const name of ['md5','node-fetch','oicq'])assert.ok(await import(name))
  assert.deepEqual(api.segment.text('x'),{type:'text',text:'x'})
 })
 test('renderer backends load through the current source layout',async()=>{
@@ -28,11 +27,11 @@ test('renderer backends load through the current source layout',async()=>{
  assert.equal(typeof ShotiumBackend,'function')
 })
 test('external TypeScript consumer resolves package and core declarations',()=>{
- fs.mkdirSync(join(root,'node_modules'));fs.symlinkSync(repo,join(root,'node_modules/jiuli'),'dir');fs.symlinkSync(repo,join(root,'node_modules/migao'),'dir')
+ fs.mkdirSync(join(root,'node_modules'));fs.symlinkSync(repo,join(root,'node_modules/migao'),'dir')
  fs.writeFileSync(join(root,'package.json'),'{"type":"module"}')
  const file=join(root,'consumer.mts')
- fs.writeFileSync(file,`import {JiuLiPlugin,definePlugin,command,RuntimeContext,type AccountRef} from 'jiuli';
-import {BasePlugin,cfg} from 'jiuli/core';
+ fs.writeFileSync(file,`import {JiuLiPlugin,definePlugin,command,RuntimeContext,type AccountRef} from 'migao';
+import {BasePlugin,cfg} from 'migao/core';
 const account:AccountRef={source:'test',instance:'1',id:'001'};
 class Native extends JiuLiPlugin {};
 const dsl=definePlugin({name:'test',apps:[command(/^test$/,async e=>{await e.reply('ok')})]});

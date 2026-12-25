@@ -73,9 +73,9 @@ test('Z81 startup, maintenance and management share interrupted migration checks
 })
 
 import {needsBuild,writeCompatForwards} from '../../../src/build/build.js'
-test('Z83 build also emits physical yunzai forwards under lib',t=>{
+test('build emits the legacy physical forwards under lib',t=>{
   const root=fixture(t)
-  for(const file of ['src/index.ts','lib/index.js','lib/index.d.ts','tsconfig.json','plugins/compat/yunzai/config/config.js','plugins/compat/yunzai/util.js']){
+  for(const file of ['src/index.ts','lib/index.js','lib/index.d.ts','tsconfig.json']){
     const target=path.join(root,file)
     fs.mkdirSync(path.dirname(target),{recursive:true})
     fs.writeFileSync(target,'{}')
@@ -83,17 +83,19 @@ test('Z83 build also emits physical yunzai forwards under lib',t=>{
   const future=new Date(Date.now()+60000)
   fs.utimesSync(path.join(root,'lib/index.js'),future,future)
   assert.equal(needsBuild(root),true)
-  assert.equal(writeCompatForwards(root),2)
+  assert.equal(writeCompatForwards(root),4)
   assert.equal(needsBuild(root),false)
   assert.equal(writeCompatForwards(root),0)
-  const config=fs.readFileSync(path.join(root,'lib/config/config.js'),'utf8')
-  assert.match(config,/from '\.\.\/\.\.\/plugins\/compat\/yunzai\/config\/config\.js'/)
-  assert.match(fs.readFileSync(path.join(root,'lib/util.js'),'utf8'),/from '\.\.\/plugins\/compat\/yunzai\/util\.js'/)
+  const read=file=>fs.readFileSync(path.join(root,file),'utf8')
+  assert.match(read('lib/config/config.js'),/from '\.\.\/core\/config\/index\.js'/)
+  assert.match(read('lib/common/common.js'),/from '\.\.\/core\/common\.js'/)
+  assert.match(read('lib/renderer/loader.js'),/from '\.\.\/render\/index\.js'/)
+  assert.match(read('lib/plugins/config.js'),/from '\.\.\/core\/plugin-config\.js'/)
   fs.unlinkSync(path.join(root,'lib/config/config.js'))
   assert.equal(needsBuild(root),true)
-  fs.writeFileSync(path.join(root,'lib/stale.js'),'/** 云崽兼容转发（构建生成，勿手工修改）：目标 gone.js */\n')
+  fs.writeFileSync(path.join(root,'lib/stale.js'),'/** 旧路径转发（构建生成，勿手工修改）：目标 gone.js */\n')
   fs.mkdirSync(path.join(root,'lib/old/deep'),{recursive:true})
-  fs.writeFileSync(path.join(root,'lib/old/deep/gone.js'),'/** 云崽兼容转发（构建生成，勿手工修改）：目标 gone.js */\n')
+  fs.writeFileSync(path.join(root,'lib/old/deep/gone.js'),'/** 旧路径转发（构建生成，勿手工修改）：目标 gone.js */\n')
   fs.writeFileSync(path.join(root,'lib/own.js'),'export const keep = 1\n')
   assert.equal(writeCompatForwards(root),1)
   assert.equal(fs.existsSync(path.join(root,'lib/stale.js')),false)

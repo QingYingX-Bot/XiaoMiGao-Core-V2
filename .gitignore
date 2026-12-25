@@ -21,8 +21,6 @@ data/
 !/plugins/other
 !/plugins/adapter
 !/plugins/message-stats
-!/plugins/compat
-plugins/compat/node_modules/
 
 # 插件在 config/ 根目录写配置（可能含账号凭据），不入库
 /config/*

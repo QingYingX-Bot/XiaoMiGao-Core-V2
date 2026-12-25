@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url'
 import {runtimePaths} from '../../../src/bootstrap/paths.js'
 import {acquireInstance} from '../../../src/bootstrap/instance-guard.js'
 import {saveAttachment} from '../../../src/core/attachments.js'
-import {needsBuild} from '../../../src/build/build.js'
+import {needsBuild,writeCompatForwards} from '../../../src/build/build.js'
 import {createStorage} from '../../../lib/storage/redis/index.js'
 import {memoryRedis} from '../../../lib/storage/memory.js'
 import {validateConfig} from '../../../lib/core/config/validate.js'
@@ -41,6 +41,7 @@ test('Z58 detect missing compiled modules even when the build marker exists',t=>
     fs.mkdirSync(path.dirname(name),{recursive:true})
     fs.writeFileSync(name,'{}')
   }
+  assert.equal(writeCompatForwards(root),4)
   assert.equal(needsBuild(root),false)
   fs.unlinkSync(path.join(root,'lib/core/x.js'))
   assert.equal(needsBuild(root),true)

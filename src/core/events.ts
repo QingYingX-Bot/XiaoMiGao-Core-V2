@@ -1,4 +1,4 @@
-/** 事件监听器基类与加载器（兼容云崽 plugins/compat/yunzai/listener/listener.js） */
+/** 事件监听器基类与加载器；内置监听位于 src/core/listeners/ */
 import { ConnectionRegistry } from './accounts/connections.js'
 import fs from 'node:fs/promises'
 import util from './util.js'

@@ -1,4 +1,4 @@
-/** 消息元素工厂 segment；plugins/compat/yunzai/modules/oicq 指向本实现，旧插件从 'oicq' 包名导入 */
+/** 消息元素工厂 segment；旧云崽插件的 oicq 兼容包已移除，统一使用本实现 */
 export interface SegmentFactory {
   [key: string]: (...args: any[]) => any
 }

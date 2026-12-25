@@ -6,8 +6,8 @@
 |---|---|
 |`src/core`、`src/render`、`src/storage`、`src/statistics`、`src/types`|框架源码和类型；`src/core/accounts` 管连接注册，`src/core/listeners` 是内置事件监听|
 |`src/bootstrap`、`src/build`、`src/cli`|手写 JS（不参与 tsc，运行期直接引用）：实例路径/配置布局/实例锁，构建转发与浏览器发现，CLI 命令/调优/模板|
-|`plugins/compat/yunzai`|云崽插件的旧包名和显式转发模块。构建后在 `lib/` 生成同名物理转发，旧插件硬编码的 `../../lib/...` 路径可用；新插件仍建议用公开包入口|
-|`lib/`|TypeScript 编译输出，加构建时生成的云崽兼容转发文件（`plugins/compat/yunzai` → `lib/`）。重建用 `pnpm build`，无需修改产物|
+|`plugins/other/`|旧云崽路径别名：仅 `update.js` 转发到 `plugins/system/update.js`；加载器跳过，不作为插件扫描|
+|`lib/`|TypeScript 编译输出，加构建生成的 4 个旧云崽路径转发（`config/config.js`、`common/common.js`、`renderer/loader.js`、`plugins/config.js`）。重建用 `pnpm build`，无需修改产物|
 |`plugins/`、`renderers/`|扫描的插件与渲染后端。外部插件独立安装，浏览器和 Shotium 运行文件分别留在各自的 runtime|
 |`src/cli/`|配置、插件管理及离线数据维护。`templates/` 供 CLI 创建插件，用户生成的个人插件仍放在 `plugins/example/`|
 |`defaults/`、`config/`|版本化默认值和本机覆盖分别维护|

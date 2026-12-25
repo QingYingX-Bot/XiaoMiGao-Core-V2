@@ -17,14 +17,14 @@ flowchart TD
   Runtime --> Extensions
   Extensions --> Storage
   Extensions --> Render
-  Legacy[旧 Bot / jiuli / lib 门面] --> Runtime
+  Legacy[旧 Bot / lib 门面] --> Runtime
   Legacy --> Storage
   Legacy --> Render
 ```
 
 连接按尝试记录 loading/ready/failed/timedOut/stopped；账号身份独立使用 source/instance/id。事件和发送在 RuntimeContext 中跟踪，插件资源按 key 和 generation 归属。进程退出先暂停入口，再排空和逆序清理。
 
-源码职责：src/core/accounts 管连接，src/core/mutation-queue.ts 管变更队列，src/storage 管提交与存储，src/render 管渲染（服务、后端契约与模板引擎）。src/core 保留生命周期、配置、事件运行时（含内置监听 src/core/listeners）、网络与旧门面；plugins/compat 仅在 lib 生成转发。src/index.ts 和 core/index.ts 导出同一服务。
+源码职责：src/core/accounts 管连接，src/core/mutation-queue.ts 管变更队列，src/storage 管提交与存储，src/render 管渲染（服务、后端契约与模板引擎）。src/core 保留生命周期、配置、事件运行时（含内置监听 src/core/listeners）、网络与旧门面；旧云崽物理路径仅在构建时生成 4 个 lib 转发（config/config.js、common/common.js、renderer/loader.js、plugins/config.js）。src/index.ts 和 core/index.ts 导出同一服务。
 
 框架不实现具体平台的业务协议。适配器插件负责登录、平台事件和发送协议，虚拟账号用于验证框架契约。
 

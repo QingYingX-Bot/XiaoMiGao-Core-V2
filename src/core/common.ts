@@ -1,4 +1,4 @@
-/** common 工具（兼容云崽 plugins/compat/yunzai/common/common.js） */
+/** common 工具（旧插件以 lib/common/common.js 访问） */
 import fs from 'node:fs'
 
 /** 发送私聊消息 */
