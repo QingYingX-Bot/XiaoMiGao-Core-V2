@@ -9,20 +9,18 @@
 |config/core.yaml|核心开关、消息队列、统计、堆上限、定时控制|bot、migao、jiuli|
 |config/logger.yaml|日志等级、格式、截断|bot 的 log_*|
 |config/plugins.yaml|内置模块选择、加载超时、文件监听、并发、重载保护|bot 与 migao 的插件设置|
-|config/compat.yaml|云崽插件兼容开关（game_aliases / ecosystem_preload / runtime）|compat|
+|config/compat.yaml|云崽兼容开关（runtime）与旧插件读取的 legacy 字段|compat|
 |config/groups.yaml|群规则、别名、冷却|group|
 |config/permissions.yaml|主人、黑白名单、好友和入群策略|other|
 |config/statistics.yaml|采集、媒体、规则、时区、榜单、缓存与日志|独立配置|
-|config/storage.yaml|预留 SQL 字段及 cfg.db 兼容读取。Redis、Level 和自管插件数据库各自配置|db|
 |config/redis.yaml|Redis 地址、认证、库号、自动启动、内存降级|redis 与 migao.redis_fallback|
 |config/server.yaml|HTTP、HTTPS、鉴权、跳转|server|
 |config/renderer.yaml|后端选择、并发、队列、初始化期限|renderer|
 |config/pm2.yaml|运维进程名、脚本、环境、内存重启阈值|原位保留|
-|config/adapters/milky.yaml、satori.yaml|对应适配器参数|milky、satori|
 |config/renderers/puppeteer.yaml、shotium.yaml|浏览器、静态渲染、保留策略等|原位保留，旧 bot 浏览器设置转入 Puppeteer|
 |config/plugins/名称.yaml|框架 makeConfig 管理的普通插件配置|按需写入，独立插件自管文件不自动移动|
 
-内置入口由 `plugins.yaml` 选择。`builtin_adapters` 默认 [stdin, mock]，mock 还需要 `MIGAO_MOCK=1`。`disabled_system` 默认 [add, mys-ck-compat]。两者均按区分大小写的文件名填写，省略 .js，数组整体替换，修改后重启。独立安装的插件不受内置名单限制。数据目录变量和旧版升级见[离线迁移指南](storage-layout.md)。
+内置入口由 `plugins.yaml` 选择。`builtin_adapters` 默认 [stdin, mock]，mock 还需要 `MIGAO_MOCK=1`。`disabled_system` 默认 [add]。两者均按区分大小写的文件名填写，省略 .js，数组整体替换，修改后重启。独立安装的插件不受内置名单限制。数据目录变量和旧版升级见[离线迁移指南](storage-layout.md)。
 
 `config/compat.yaml → yunzai.ecosystem_preload` 与 `package.json` 的 `#miao` 映射用于外部安装的 `plugins/miao-plugin`；未安装 miao-plugin 时预加载会被忽略。
 

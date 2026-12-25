@@ -7,7 +7,6 @@ update_cron: null
 restart_cron: null
 stop_cron: null
 start_cron: null
-cache_group_member: true
 online_msg_exp: 1440
 file_to_url_time: 1
 file_to_url_times: null

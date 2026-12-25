@@ -1,3 +1,0 @@
-dialect: sqlite
-storage: data/db/data.db
-logging: false

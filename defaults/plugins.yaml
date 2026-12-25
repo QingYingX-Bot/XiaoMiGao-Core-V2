@@ -1,6 +1,6 @@
 # Names are case-sensitive, without .js. Applied at process start.
 builtin_adapters: [stdin, mock]
-disabled_system: [add, mys-ck-compat]
+disabled_system: [add]
 plugin_load_timeout: 60
 reload_restart_on_error: true
 file_watch: true

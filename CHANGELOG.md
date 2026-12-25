@@ -35,6 +35,7 @@
 - 删除 `src/compat` 目录（实现全部迁至 `plugins/compat/yunzai`，不保留转发壳）。
 - 移除 Koishi / GsCore / AstrBot 生态兼容层及其配置、测试、文档；仅保留云崽兼容层 `plugins/compat/yunzai`。
 - 删除预编译发布包校验（`migaoBuild` / `verifyRelease`），框架只按源码构建并使用常规依赖安装。
+- 移除未使用的旧协议适配器（ComWeChat/GSUIDCore/OPQBot/Milky/Satori/OneBotv11）及 `defaults/adapters/`、`defaults/storage.yaml`、`plugins/system/mys-ck-compat.js`；依赖去掉 `sequelize` 与 `sqlite3`（含 pnpm sqlite3 override 与镜像配置）。
 - 清理历史验证日志 `docs/v2/validation`、根目录冗余 `migao` 包装脚本；依赖移除框架未引用的 `@zxing/library`、`image-size`、`jsqr`、`strip-ansi`、`log4js`、`fluent-ffmpeg`、`es-toolkit`、`https-proxy-agent`；`deps.ts` 只保留外部命令探测与提示。
 
 ### 修复

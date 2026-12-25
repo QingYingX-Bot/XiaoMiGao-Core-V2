@@ -6,10 +6,10 @@ import YAML from 'yaml'
 export const defaultRoot = fileURLToPath(new URL('../../defaults/', import.meta.url))
 export const configRoot = (cwd = process.cwd()) =>
   path.resolve(cwd, process.env.MIGAO_CONFIG_DIR || process.env.JIULI_CONFIG_DIR || 'config')
-export const sections = ['core','logger','plugins','groups','permissions','server','storage','redis','statistics','renderer','compat','adapters/milky','adapters/satori']
+export const sections = ['core','logger','plugins','groups','permissions','server','redis','statistics','renderer','compat']
 export const sources = {
   bot: ['core','logger','plugins'], migao: ['core','plugins','redis'], jiuli: ['core','plugins','redis'],
-  other: ['permissions'], group: ['groups'], db: ['storage'], milky: ['adapters/milky'], satori: ['adapters/satori']
+  other: ['permissions'], group: ['groups']
 }
 export function mergeConfig(...layers) {
   const out = {}
@@ -100,7 +100,7 @@ export function writeObject(file, data) {
   } finally { fs.rmSync(tmp,{force:true}) }
 }
 export function assertMigrated(root = configRoot()) {
-  if ([...['bot','other','migao','jiuli','group','db','milky','satori'].flatMap(k=>[k+'.yaml','config/'+k+'.yaml']), 'config/redis.yaml','config/server.yaml','config/renderer.yaml'].some(p => fs.existsSync(path.join(root,p)))) {
+  if ([...['bot','other','migao','jiuli','group'].flatMap(k=>[k+'.yaml','config/'+k+'.yaml']), 'config/redis.yaml','config/server.yaml','config/renderer.yaml'].some(p => fs.existsSync(path.join(root,p)))) {
     throw Error('检测到旧配置，请先备份并执行 node migao.mjs config migrate --dry')
   }
 }

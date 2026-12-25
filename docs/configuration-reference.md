@@ -4,33 +4,6 @@
 
 生效列给出可靠的应用方式。热读指启用监听后，文件变更约 5 秒通过校验，后续读取使用新值。已创建的连接和任务仍需重启。PM2 表内为生成模板，生成时注入实例路径、进程名、解释器和环境。
 
-## adapters/milky.yaml
-
-|字段|默认值|生效|
-|---|---|---|
-|`enable`|`false`|重启|
-|`host`|`"127.0.0.1"`|重启|
-|`port`|`3000`|重启|
-|`prefix`|`""`|重启|
-|`access_token`|`""`|重启|
-|`connection`|`"ws"`|重启|
-|`webhook.path`|`"/milky"`|重启|
-|`ws.heartbeat`|`30`|重启|
-|`ws.reconnect_interval`|`10`|重启|
-|`http_timeout`|`15`|重启|
-
-## adapters/satori.yaml
-
-|字段|默认值|生效|
-|---|---|---|
-|`enable`|`false`|重启|
-|`http_endpoint`|`"http://127.0.0.1:5140/satori/v1"`|重启|
-|`ws_endpoint`|`"ws://127.0.0.1:5140/satori/v1/events"`|重启|
-|`token`|`""`|重启|
-|`platform`|`"satori"`|重启|
-|`timeout`|`60000`|重启|
-|`heartbeat_interval`|`10000`|重启|
-
 ## compat.yaml
 
 |字段|默认值|生效|
@@ -52,7 +25,6 @@
 |`restart_cron`|`null`|重启|
 |`stop_cron`|`null`|重启|
 |`start_cron`|`null`|重启|
-|`cache_group_member`|`true`|重启|
 |`online_msg_exp`|`1440`|重启|
 |`file_to_url_time`|`1`|重启|
 |`file_to_url_times`|`null`|重启|
@@ -118,7 +90,7 @@
 |字段|默认值|生效|
 |---|---|---|
 |`builtin_adapters`|`["stdin","mock"]`|重启|
-|`disabled_system`|`["add","mys-ck-compat"]`|重启|
+|`disabled_system`|`["add"]`|重启|
 |`plugin_load_timeout`|`60`|重启|
 |`reload_restart_on_error`|`true`|重启|
 |`file_watch`|`true`|重启|
@@ -250,11 +222,3 @@
 |`cache.overview_ttl`|`15`|重启|
 |`cache.ranking_ttl`|`600`|重启|
 |`logging.private_content`|`true`|重启|
-
-## storage.yaml
-
-|字段|默认值|生效|
-|---|---|---|
-|`dialect`|`"sqlite"`|由使用该配置的插件决定|
-|`storage`|`"data/db/data.db"`|由使用该配置的插件决定|
-|`logging`|`false`|由使用该配置的插件决定|

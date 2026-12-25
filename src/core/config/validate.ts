@@ -68,16 +68,6 @@ export function validateConfig(name: string, value: any, file: string) {
     integer(value,'log_dedupe')
   }
   if (name === 'permissions') boolean(value,'disablePrivate')
-  if (name === 'storage') {
-    for (const key of ['dialect','storage']) if (value[key] !== undefined && typeof value[key] !== 'string') bad(key)
-    boolean(value,'logging')
-  }
-  if (name === 'adapters/milky' || name === 'adapters/satori') {
-    boolean(value,'enable')
-    integer(value,'port',1,65535)
-    for (const key of ['http_timeout','timeout','heartbeat_interval']) integer(value,key,1)
-    for (const key of ['ws','webhook']) object(value[key],key)
-  }
   if (name === 'renderers/puppeteer') {
     if (value.puppeteerTimeout !== null) integer(value,'puppeteerTimeout')
     for (const key of ['idleTime','restartNum']) integer(value,key)
@@ -116,7 +106,7 @@ export function validateConfig(name: string, value: any, file: string) {
     if (value.public !== undefined && (!Array.isArray(value.public) ||
         value.public.some((route:unknown)=>typeof route !== 'string' || !route))) bad('public') }
   if (name === 'bot') {
-    for(const key of ['file_watch','reload_restart_on_error','msg_type_count','cache_group_member'])boolean(value,key)
+    for(const key of ['file_watch','reload_restart_on_error','msg_type_count'])boolean(value,key)
     for(const key of ['plugin_load_timeout','file_max_bytes','file_max_count'])integer(value,key,1)
     for(const key of ['max_old_space_size','log_length','log_msg_length','log_rule_length','online_msg_exp'])integer(value,key)
   }

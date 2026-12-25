@@ -92,7 +92,7 @@ test('builtin gates apply to scan and direct reload without filtering independen
   const cwd=process.cwd()
   process.chdir(root)
   t.after(()=>process.chdir(cwd))
-  for(const f of ['adapter/stdin','adapter/OneBotv11','system/add','system/mys-ck-compat','other/update','custom/index'])write('plugins/'+f+'.js')
+  for(const f of ['adapter/stdin','adapter/OneBotv11','system/add','other/update','custom/index'])write('plugins/'+f+'.js')
   const {default:cfg}=await import('../../../lib/core/config/index.js')
   const {PluginsLoader}=await import('../../../lib/core/loader.js')
   t.after(()=>cfg.close())
@@ -103,7 +103,7 @@ test('builtin gates apply to scan and direct reload without filtering independen
   assert.equal(await loader.changePlugin('system/add.js'),false)
   write('config/plugins.yaml','builtin_adapters: [OneBotv11]\ndisabled_system: []\n')
   cfg.invalidate('plugins')
-  assert.deepEqual(await scan(),['adapter/OneBotv11.js','custom','system/add.js','system/mys-ck-compat.js'])
+  assert.deepEqual(await scan(),['adapter/OneBotv11.js','custom','system/add.js'])
 })
 test('log paths remain anchored after a fixture restores cwd',async t=>{
   const {root}=fixture(t)

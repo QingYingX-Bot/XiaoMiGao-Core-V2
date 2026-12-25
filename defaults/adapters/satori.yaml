@@ -1,7 +1,0 @@
-enable: false
-http_endpoint: http://127.0.0.1:5140/satori/v1
-ws_endpoint: ws://127.0.0.1:5140/satori/v1/events
-token: ""
-platform: satori
-timeout: 60000
-heartbeat_interval: 10000

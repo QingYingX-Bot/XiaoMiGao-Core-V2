@@ -14,7 +14,6 @@ function effect(name, key) {
   if (name === 'statistics' && (key.startsWith('policy.') || key === 'timezone')) return '已有库执行重算'
   if (name === 'core' && ['msg_type_count', 'perf.count_flush_ms'].includes(key)) return '仅旧宿主兼容，新统计忽略'
   if (name === 'pm2') return 'PM2 重载'
-  if (name === 'storage') return '由使用该配置的插件决定'
   if (['groups', 'permissions'].includes(name) || (name === 'logger' && key === 'log_level') ||
       (name === 'core' && ['no_handler_tip', 'no_handler_tip_prefix'].includes(key))) return '热读'
   return '重启'

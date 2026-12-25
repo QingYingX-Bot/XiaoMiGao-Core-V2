@@ -89,12 +89,10 @@ test('defaults are independent of instance overlays and lists are replaced',()=>
 })
 test('migration rolls back files already written when a later parent is unavailable',t=>{
  const {root,f,run}=setup(t)
- writeObject(f('config/bot'),{log_level:'warn'})
- writeObject(f('config/milky'),{enable:false})
- fs.writeFileSync(path.join(root,'adapters'),'reserved')
+ writeObject(f('config/bot'),{log_level:'warn',chromium_path:'/custom/browser'})
+ fs.writeFileSync(path.join(root,'renderers'),'reserved')
  run('config migrate',false)
- assert.equal(readObject(f('config/bot')).log_level,'warn')
- assert.equal(readObject(f('config/milky')).enable,false)
+ assert.equal(readObject(f('config/bot')).chromium_path,'/custom/browser')
  assert.ok(!fs.existsSync(f('logger')))
 })
 test('system master writes both fields together and preserves a final master',async t=>{
@@ -120,10 +118,7 @@ test('config check rejects invalid backend and adapter limits before startup',t=
  for(const [section,data] of Object.entries({
    'renderers/shotium':{log:{retention_days:1.5}},
    'renderers/puppeteer':{args:'bad'},
-   'adapters/milky':{port:80000},
-   'adapters/satori':{enable:'false'},
-   plugins:{perf:{once_instance:'true'}},
-   storage:{logging:1}
+   plugins:{perf:{once_instance:'true'}}
  })){
   writeObject(f(section),data)
   assert.match(run('config check',false),/Invalid/)

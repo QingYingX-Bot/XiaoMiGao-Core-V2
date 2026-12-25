@@ -78,13 +78,13 @@ async function summary(name, data, base, diff) {
 }
 
 async function migrate(dry) {
-  const flat = ['bot', 'other', 'migao', 'jiuli', 'group', 'db', 'milky', 'satori'].some(name => exists(file(root, name)))
+  const flat = ['bot', 'other', 'migao', 'jiuli', 'group'].some(name => exists(file(root, name)))
   const source = flat ? root : path.join(root, 'config')
-  if (flat && ['jiuli', 'migao', 'bot', 'group', 'db', 'milky', 'satori', 'other', 'redis', 'server', 'renderer'].some(k => exists(file(path.join(root, 'config'), k))))
+  if (flat && ['jiuli', 'migao', 'bot', 'group', 'other', 'redis', 'server', 'renderer'].some(k => exists(file(path.join(root, 'config'), k))))
     throw Error('存在两套旧配置，请先核对目录')
   const old = []
   let proposed = {}
-  for (const key of ['jiuli', 'migao', 'bot', 'group', 'db', 'milky', 'satori', 'other', 'redis', 'server', 'renderer']) {
+  for (const key of ['jiuli', 'migao', 'bot', 'group', 'other', 'redis', 'server', 'renderer']) {
     const from = file(source, key)
     if (!exists(from) || (flat && ['server', 'renderer'].includes(key))) continue
     const raw = readObject(from, true)
