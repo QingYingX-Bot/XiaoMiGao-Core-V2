@@ -22,8 +22,8 @@ export const C = {
 export const fmtCount = (v) => Number(v ?? 0).toLocaleString('zh-CN')
 export const fmtPct = (v) => `${Math.max(0, Math.min(100, Number(v) || 0)).toFixed(1)}%`
 
-export function reportPage(inner, { template = 'bot.stats.report' } = {}) {
-  return `<main data-xmg-template="${template}" style="width:860px;margin:0;padding:36px 40px 32px;box-sizing:border-box;background:linear-gradient(160deg,#FAFBFC 0%,#F1F5F9 55%,#EEF2FF 100%);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;color:${C.ink}">${inner}</main>`
+export function reportPage(inner, { template = 'bot.stats.report', width = 860 } = {}) {
+  return `<main data-xmg-template="${template}" style="width:${width}px;margin:0;padding:36px 40px 32px;box-sizing:border-box;background:linear-gradient(160deg,#FAFBFC 0%,#F1F5F9 55%,#EEF2FF 100%);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;color:${C.ink}">${inner}</main>`
 }
 
 export function reportHeader({ eyebrow, title, subtitle, badges = [] }) {

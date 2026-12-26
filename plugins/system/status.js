@@ -3,7 +3,7 @@ import os from 'node:os'
 import { MiGaoPlugin, cfg } from 'migao'
 import { PluginsLoader, renderService, MemoryRedis, SYSTEM_DEPS, depPath } from 'migao/core'
 import { wrapHtml } from './message-stats/classic/templates.mjs'
-import { getStatusSnapshot, buildStatusHtml } from './status-data.mjs'
+import { getStatusSnapshot, buildStatusHtml, buildStatusProHtml, buildStatusText, buildStatusProText, startSampler, stopSampler } from './status-data.mjs'
 
 /** 框架版本 */
 function getRealVersion() {
@@ -51,34 +51,54 @@ function osName() {
 /**
  * #状态
  *
- * 仅主人可用；只输出运行状态概要，消息统计已并入 #水群统计 / #水群总统计。
+ * 仅主人可用；#状态 输出运行摘要，#状态pro 输出完整监控。
  */
 export default class Status extends MiGaoPlugin {
   constructor() {
     super({
       name: '状态统计',
-      dsc: '#状态 #插件速度',
+      dsc: '#状态 #状态pro #插件速度',
       event: 'message',
       rule: [
         { reg: '^#状态$', fnc: 'status', permission: 'master' },
+        { reg: '^#状态pro$', fnc: 'statusPro', permission: 'master' },
         { reg: '^#插件(加载|速度|耗时)', fnc: 'pluginSpeed', permission: 'master' },
       ],
     })
   }
 
+  init() {
+    this.unloaded = false
+    void startSampler({ Bot, cfg, PluginsLoader, renderService, MemoryRedis }).catch(() => {})
+  }
+
+  onUnload() {
+    this.unloaded = true
+    stopSampler()
+  }
+
   async status() {
+    return this.showStatus(false)
+  }
+
+  async statusPro() {
+    return this.showStatus(true)
+  }
+
+  async showStatus(pro) {
     try {
       const snapshot = await getStatusSnapshot({ Bot, cfg, PluginsLoader, renderService, MemoryRedis })
       const renderers = [...renderService.renderers.keys()]
       const renderer = renderers.includes('shotium') ? 'Shotium' : renderers[0] || '—'
-      const html = buildStatusHtml(snapshot, { renderer })
-      const img = await this.render('status', {
+      const html = pro ? buildStatusProHtml(snapshot, { renderer }) : buildStatusHtml(snapshot, { renderer })
+      const img = await this.render(pro ? 'status-pro' : 'status', {
         selector: '#container',
         documentHtml: wrapHtml(html, ''),
         imgType: 'png',
-        saveId: 'status',
+        saveId: pro ? 'status-pro' : 'status',
       })
       if (img) return this.reply(img)
+      return this.reply(pro ? buildStatusProText(snapshot) : buildStatusText(snapshot))
     } catch {}
     return this.reply(await this.summary())
   }

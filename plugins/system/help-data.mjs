@@ -72,7 +72,8 @@ export const SYSTEM_HELP_SECTIONS = [
     perm: 'master',
     rows: [
       { command: '#机器人统计', desc: '多机器人收发及命令对比' },
-      { command: '#状态', desc: '运行状态面板（仅主人）' },
+      { command: '#状态', desc: '运行状态摘要（仅主人）' },
+      { command: '#状态pro', desc: '完整运行监控面板（仅主人）' },
       { command: '#诊断', desc: '排查机器人为什么没响应' },
       { command: '#插件速度', desc: '别名 #插件加载 / #插件耗时 · 各插件加载耗时' },
     ],

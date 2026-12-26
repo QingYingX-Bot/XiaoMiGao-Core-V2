@@ -40,6 +40,7 @@ test('help cards filter master sections for members and keep fixed layout', () =
   assert.ok(memberCommands.includes('#帮助'))
   assert.ok(memberCommands.includes('#水群统计'))
   assert.ok(!memberCommands.includes('#状态'))
+  assert.ok(!memberCommands.includes('#状态pro'))
   assert.ok(!memberCommands.includes('#插件列表'))
   assert.ok(!memberCommands.includes('#水群可见性'))
   assert.ok(!memberCommands.includes('#统计'))
@@ -47,6 +48,7 @@ test('help cards filter master sections for members and keep fixed layout', () =
   assert.ok(!memberCommands.includes('#机器人统计'))
   assert.ok(masterCommands.includes('#机器人统计'))
   assert.ok(masterCommands.includes('#状态'))
+  assert.ok(masterCommands.includes('#状态pro'))
   assert.ok(masterCommands.includes('#插件列表'))
   assert.ok(!masterCommands.includes('#水群可见性'))
   for (const sections of [masterSections, memberSections]) {
