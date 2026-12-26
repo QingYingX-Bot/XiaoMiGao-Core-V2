@@ -6,6 +6,7 @@ import { buildAlerts, overallStatus } from '../../../plugins/system/status/healt
 import { accountLabel } from '../../../plugins/system/account-label.mjs'
 import { memoryUsed, memoryPercent } from '../../../plugins/system/status/format.mjs'
 import { pluginResources } from '../../../src/bootstrap/plugin-paths.js'
+import { reportFooter } from '../../../plugins/system/stats-layout.mjs'
 import { avatarSourceFor, avatarCandidatesFor } from '../../../plugins/system/status/collect.mjs'
 
 const fixture = (extra = {}) => ({
@@ -139,4 +140,14 @@ test('account card does not repeat online state or equal cumulative totals', () 
   assert.match(card, /好友 158 · 群 71 · 群成员 459/)
   assert.doesNotMatch(card, /累计 收/)
   assert.doesNotMatch(card, />累计 9/)
+})
+
+test('status footers omit the extra divider line below the card grid', () => {
+  for (const html of [buildStatusHtml(fixture()), buildStatusProHtml(fixture())]) {
+    const footer = html.slice(html.lastIndexOf('<footer'))
+    assert.match(footer, /^<footer[^>]*padding-top:18px/)
+    assert.doesNotMatch(footer.slice(0, footer.indexOf('>')), /border-top/)
+  }
+  assert.match(reportFooter('flat report'), /border-top:1px solid/)
+  assert.doesNotMatch(reportFooter('status report', undefined, { divider: false }), /border-top/)
 })

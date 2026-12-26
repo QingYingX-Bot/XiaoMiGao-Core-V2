@@ -125,8 +125,8 @@ export function emptyBlock(title, hint = '') {
   </div>`
 }
 
-export function reportFooter(left, right = 'Created By MiGao · Based on JiuLi') {
-  return `<footer style="display:flex;justify-content:space-between;gap:16px;border-top:1px solid ${C.stroke};padding-top:18px;font-size:12px;color:${C.mute};line-height:1.6">
+export function reportFooter(left, right = 'Created By MiGao · Based on JiuLi', { divider = true } = {}) {
+  return `<footer style="display:flex;justify-content:space-between;gap:16px;${divider ? `border-top:1px solid ${C.stroke};` : ''}padding-top:18px;font-size:12px;color:${C.mute};line-height:1.6">
     <div style="min-width:0;flex:1">${e(left)}</div>
     <div style="flex:none">${e(right)}</div>
   </footer>`

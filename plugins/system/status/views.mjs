@@ -442,7 +442,7 @@ export function buildStatusHtml(s, { renderer = '' } = {}) {
     ${columns(sectionAccountsCompact(s), sectionFrameworkCompact(s))}
     ${sectionResources(s, { compact: true })}
     ${columns(sectionDisks(s, { compact: true }), `<div style="min-width:0">${sectionNetwork(s, { compact: true })}${sectionHealthCompact(s)}</div>`)}
-    ${reportFooter(`每 5 秒采样 · 完整监控请用 #状态pro · ${rendererText} 渲染`)}
+    ${reportFooter(`每 5 秒采样 · 完整监控请用 #状态pro · ${rendererText} 渲染`, undefined, { divider: false })}
   `, { width: COMPACT_WIDTH })
 }
 
@@ -461,7 +461,7 @@ export function buildStatusProHtml(s, { renderer = '' } = {}) {
     ${sectionServices(s)}
     ${sectionRenderAndNode(s)}
     ${sectionSystem(s)}
-    ${reportFooter(`每 5 秒采样 · 渲染 ${rendererText} · 失败回落文字版`)}
+    ${reportFooter(`每 5 秒采样 · 渲染 ${rendererText} · 失败回落文字版`, undefined, { divider: false })}
   `, { width: STATUS_WIDTH })
 }
 
