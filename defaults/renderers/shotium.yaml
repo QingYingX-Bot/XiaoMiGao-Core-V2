@@ -1,6 +1,7 @@
 # 静态 HTML/CSS 后端；含脚本的模板由 Puppeteer 处理。
 enabled: true
 timeout: 15000
+scale: 2
 cache:
   enabled: true
 log:

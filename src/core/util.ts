@@ -237,12 +237,28 @@ class Util {
     return parts.join(' + ') || '(空)'
   }
 
+  /** 场景标签：主人、群主、管理员分别着色，其余标签保持普通提示色。 */
+  private sceneTags(
+    e: any,
+    colored: boolean,
+    palette: { owner: (s: string) => string; admin: (s: string) => string; master: (s: string) => string; extra: (s: string) => string },
+  ): string[] {
+    const paint = (fn: (s: string) => string, text: string) => (colored ? fn(text) : text)
+    const tags: string[] = []
+    if (e.sender?.role === 'owner') tags.push(paint(palette.owner, '群主'))
+    else if (e.sender?.role === 'admin') tags.push(paint(palette.admin, '管理员'))
+    if (e.isMaster) tags.push(paint(palette.master, '主人'))
+    if (e.atBot) tags.push(paint(palette.extra, '@Bot'))
+    if (e.hasAlias) tags.push(paint(palette.extra, '别名'))
+    if (e.isPrivate) tags.push(paint(palette.extra, '私聊'))
+    return tags
+  }
+
   /** 事件场景描述（日志用），如 `群 测试群(888777666) · 测试用户(10001) · 主人` */
   describeScene(e: any, colored = false): string {
     if (isBadgeLogStyle()) return this.describeSceneBadge(e, colored)
     const paint = (fn: (s: string) => string, text: any) => (colored ? fn(String(text)) : String(text))
     const scene: string[] = []
-    const tags: string[] = []
 
     if (e.isGroup || e.group_id) {
       const gid = this.shortId(e.group_id, e.self_id)
@@ -259,13 +275,8 @@ class Util {
       scene.push(paint(logger.cyan, `${e.post_type}.${e.notice_type || e.request_type}`))
     }
 
-    if (e.sender?.role==='owner') tags.push('群主')
-    else if (e.sender?.role==='admin') tags.push('管理员')
-    if (e.isMaster) tags.push('主人')
-    if (e.atBot) tags.push('@Bot')
-    if (e.hasAlias) tags.push('别名')
-    if (e.isPrivate) tags.push('私聊')
-    if (tags.length) scene.push(paint(logger.yellow, tags.join('/')))
+    const tags = this.sceneTags(e, colored, { owner: logger.yellow, admin: logger.green, master: logger.red, extra: logger.yellow })
+    if (tags.length) scene.push(tags.join('/'))
     return scene.join(' · ') || String(e.self_id ?? '')
   }
 
@@ -274,7 +285,6 @@ class Util {
     const paint = (fn: (s: string) => string, text: any) => (colored ? fn(String(text)) : String(text))
     const dim = (text: any) => paint(logger.gray, text)
     const scene: string[] = []
-    const tags: string[] = []
 
     if (e.isGroup || e.group_id) {
       const gid = this.shortId(e.group_id, e.self_id)
@@ -294,13 +304,8 @@ class Util {
       scene.push(paint(logger.cyan, `${e.post_type}.${e.notice_type || e.request_type}`))
     }
 
-    if (e.sender?.role==='owner') tags.push('群主')
-    else if (e.sender?.role==='admin') tags.push('管理员')
-    if (e.isMaster) tags.push('主人')
-    if (e.atBot) tags.push('@Bot')
-    if (e.hasAlias) tags.push('别名')
-    if (e.isPrivate) tags.push('私聊')
-    if (tags.length) scene.push(paint(logger.yellowBright, `[${tags.join('/')}]`))
+    const tags = this.sceneTags(e, colored, { owner: logger.yellowBright, admin: logger.greenBright, master: logger.redBright, extra: logger.yellowBright })
+    if (tags.length) scene.push(`${dim('[')}${tags.join(dim('/'))}${dim(']')}`)
     return scene.join(' ') || String(e.self_id ?? '')
   }
 

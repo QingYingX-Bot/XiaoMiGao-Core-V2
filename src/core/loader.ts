@@ -1,3 +1,4 @@
+import { delta, messageLine, receiveTiming, replyLogs, type ReplyTrace } from '../statistics/log-counts.js'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { MutationQueue } from './mutation-queue.js'
 import { CountStore } from './count-store.js'
@@ -145,6 +146,8 @@ class PluginsLoader {
     this.stopPromise = (async () => {
       for (const timer of this.timers) clearTimeout(timer)
       this.timers.clear()
+      // Signal owners before waiting on calls that may themselves wait on I/O.
+      for (const scope of this.scopes.values()) scope.controller.abort()
       const { clearContexts } = await import('./plugin.js')
       clearContexts()
       clearTimeout(this.countTimer)
@@ -789,7 +792,7 @@ class PluginsLoader {
     /** 插件目录名，渲染/数据目录定位用 */
     init.__owner = file.name
     init.__key = String(file.name).split('/')[0]
-    util.makeLog('debug', `加载插件 [${file.name}][${init.name}]`, 'Plugin')
+    util.makeLog('debug', `加载插件 [${file.name}][${init.displayName || init.name}]`, 'Plugin')
     const initStart = Date.now()
     const initializing = Promise.resolve().then(() => init.init?.())
     this.initPending.set(init, initializing)
@@ -884,20 +887,44 @@ class PluginsLoader {
   deal(e: MiGaoEvent): Promise<void> {
     if (this.stopping) return Promise.resolve()
     const started = Date.now()
-    const task = this.dispatchEvent(e).finally(async () => {
-      if (e.__statId) await (globalThis as any).Bot?.statistics?.process({
-        id:e.__statId, result:e.__dispatchFailed?'failed':e.__handled?'handled':'ignored',
-        reason:e.__statReason,plugin:e.__statPlugin,command:e.__statCommand,
-        rule:e.__statRule,permission:e.__statPermission,commandText:e.__statCommandText,
-        master:!!e.isMaster,ms:Date.now()-started
-      })
+    let complete: ((suffix: string) => void) | undefined
+    const task = this.dispatchEvent(e, log => { complete = log }).finally(async () => {
+      let suffix = ''
+      try {
+        if (!e.__statId) return
+        const result = e.__dispatchFailed ? 'failed' : e.__handled ? 'handled' : 'ignored'
+        const stats = (globalThis as any).Bot?.statistics
+        const skipped = stats?.takeCounts?.(e.__statId)
+        const finalizing = performance.now()
+        const saved = await stats?.process({
+          id: e.__statId, result,
+          reason: e.__statReason, plugin: e.__statPlugin, command: e.__statCommand,
+          rule: e.__statRule, permission: e.__statPermission, commandText: e.__statCommandText,
+          master: !!e.isMaster, ms: Date.now() - started,
+        })
+        if (skipped && saved)
+          util.makeLog('debug', messageLine({ ...skipped, ...saved.group }, false, e.__statReason), 'Stats')
+        const counts = saved?.commands
+        if (counts && !e.__privateLog)
+          suffix = ' · ' + [
+            counts.day + '命令', counts.user && '用户全会话 ' + delta(counts.user),
+            counts.conversation && (counts.scene === 'group' ? '本群 ' : '本会话 ') + delta(counts.conversation),
+            '本机 ' + delta(counts.total), counts.global && '全局 ' + delta(counts.global),
+            '本机 ' + e.__statCommandText + ' ' + delta(counts.calls),
+          ].filter(Boolean).join(' · ')
+        const finalizeMs = Math.round(performance.now() - finalizing)
+        if (complete && finalizeMs >= 250 && util.isLogLevelEnabled('debug'))
+          suffix += ' · 统计收尾 ' + finalizeMs + 'ms'
+      } finally {
+        complete?.(suffix)
+      }
     })
     this.inFlight.add(task)
     void task.finally(() => this.inFlight.delete(task)).catch(() => {})
     return task
   }
 
-  private async dispatchEvent(e: MiGaoEvent) {
+  private async dispatchEvent(e: MiGaoEvent, onComplete: (log: (suffix: string) => void) => void) {
     e.__sendMs = 0
     if (!this.checkBlack(e)) { e.__statReason='blacklist';return }
     const groupCfg = cfg.getGroup(e.self_id, e.group_id)
@@ -908,11 +935,23 @@ class PluginsLoader {
     /** 被「只响应主人」静默跳过：不包 reply、不挂 runtime、不打收发日志 */
     if (e.__skipDeal) { e.__statReason='scope';return }
     if (allowed && e.only_reply_at) this.setLimit(e, groupCfg)
-    if (e.__statId) {
-      const stats = (globalThis as any).Bot?.statistics
-      const preview = await stats?.admit?.(e.__statId)
+    const dispatch = performance.now()
+    const stats = (globalThis as any).Bot?.statistics
+    let pending = !!e.__statId && typeof stats?.admit === 'function'
+    let admission = 0
+    const admit = async () => {
+      if (!pending) return
+      pending = false
+      const start = performance.now()
+      const preview = await stats.admit(e.__statId)
+      admission = performance.now() - start
       if (preview && !e.__privateLog && e.__replyLog === '[回复消息]') e.__replyLog = '[回复「' + preview + '」]'
     }
+    // Quotes need a resolved preview before formatting. Plain private chat can
+    // project pending membership in process() unless a plugin needs it first.
+    const quote = e.__replyLog || util.hasReply(e)
+    const lazy = e.message_type === 'private' && !e.group_id && !quote && !e.__statCommandText && !e.__privateLog
+    if (pending && quote) await admit()
     this.reply(e)
     /**
      * 注册运行时（e.runtime）。
@@ -993,6 +1032,12 @@ class PluginsLoader {
         util.makeLog(commandOnly ? 'command' : 'info', `收 ◀ ${util.describeScene(e, true)} · ${logger.yellow(msgText)}`, 'Msg')
     }
     if (!commandOnly) logReceive()
+    if (pending && !lazy) await admit()
+    if (e.__statId && util.isLogLevelEnabled('debug')) {
+      const counts = (globalThis as any).Bot?.statistics?.takeCounts?.(e.__statId)
+      if (counts) util.makeLog('debug', messageLine(counts, false, allowed ? undefined : 'limit') +
+        receiveTiming(counts.trace, dispatch, admission), 'Stats')
+    }
     const recentItem = {
       time: Date.now(),
       scene,
@@ -1006,6 +1051,9 @@ class PluginsLoader {
     for (const i of this.candidates(e)) {
       if (!this.retiring.has(i.key) && this.checkDisable({ plugin: i.plugin, e }, groupCfg) && this.filtEvent(e, i.plugin)) priority.push(i)
     }
+
+    if (pending && priority.some(({ plugin }) => plugin.accept || plugin.beforeMessage || plugin.afterMessage))
+      await admit()
 
     /** 单实例分发时的实例缓存 */
     const onceInstance = cfg.getPerf().once_instance !== false
@@ -1042,6 +1090,7 @@ class PluginsLoader {
         continue
       }
       if (isEmptyObject(context)) continue
+      if (pending) await admit()
 
       let ret
       let handled = 0
@@ -1100,17 +1149,11 @@ class PluginsLoader {
         for (const v of i.plugin.rule) {
           if (v.event && !this.filtEvent(e, v)) continue
 
-          /**
-           * 规则源码可能极长（meme 类插件把几百条词条塞进一个正则，几十 KB），
-           * 原样打进日志会把整行刷屏，也会让日志文件暴涨 —— 这里只留开头。
-           */
-          /**
-           * 规则源码可能极长（meme 类插件把几百条词条塞进一个正则，几十 KB），
-           * 原样打进日志会刷屏、并让日志文件暴涨 —— 上限见 logger.yaml 的 log_rule_length（0 = 不截断）。
-           */
+          if (!(v.reg as RegExp).test(String(e.msg))) continue
+          if (pending) await admit()
+          // 命中日志不展示长正则，统计明细仍保留截断后的规则。
           const regMax = Number(cfg.bot.log_rule_length ?? 80)
           const regStr = regMax > 0 ? util.truncate(String(v.reg), regMax) : String(v.reg)
-          if (!(v.reg as RegExp).test(String(e.msg))) continue
 
           const instance = getInstance(i)
           const fncName = typeof v.fnc === 'string' ? v.fnc : v.fnc.name || 'fnc'
@@ -1123,16 +1166,19 @@ class PluginsLoader {
           /** command 等级下只有命中规则的这条消息才补「收 ◀」，普通聊天不会走到这里 */
           if (commandOnly && v.log !== false) logReceive()
 
+          const token = !e.__privateLog && e.__statCommandText
+          const statCommand = token ? ` · 命令 ${logger.yellowBright(token)}` : ''
+          const notCounted = token ? ` · ${token} · 未计入调用` : ''
           if (badge)
             util.makeLog(
               v.log === false ? 'debug' : commandOnly ? 'command' : 'info',
-              `${logger.bgGreenBright.black.bold(' 命中 ')} ${logger.greenBright.bold(i.name)} ${logger.cyan(`<${i.key}>`)} ${logger.gray('· 规则')} ${logger.yellowBright(regStr)} ${logger.gray('· 方法')} ${logger.cyanBright(fncName)} ${logger.gray(`· P${i.priority}`)}`,
+              `${logger.bgGreenBright.black.bold(' 命中 ')} ${logger.greenBright.bold(i.name)} ${logger.cyan(`<${i.key}>`)}${statCommand} ${logger.gray('· 方法')} ${logger.cyanBright(fncName)} ${logger.gray(`· P${i.priority}`)}`,
               'Plugin',
             )
           else
             util.makeLog(
               v.log === false ? 'debug' : commandOnly ? 'command' : 'info',
-              `中 ▶ ${logger.greenBright.bold(i.name)} ${logger.cyan(`<${i.key}>`)} · 规则 ${logger.yellow(regStr)} · 方法 ${logger.cyan(
+              `中 ▶ ${logger.greenBright.bold(i.name)} ${logger.cyan(`<${i.key}>`)}${statCommand} · 方法 ${logger.cyan(
                 fncName,
               )} · 优先级 ${i.priority}`,
               'Plugin',
@@ -1144,7 +1190,7 @@ class PluginsLoader {
             e.__statCommand = fncName
             e.__statRule = regStr
             e.__statPermission = v.permission ?? 'all'
-            util.makeLog('info', `${i.name} · 权限不足（需要 ${v.permission}）`, 'Plugin')
+            util.makeLog('info', `${i.name} · 权限不足（需要 ${v.permission}）${notCounted}`, 'Plugin')
           } else
             try {
               const startTime = Date.now()
@@ -1181,32 +1227,19 @@ class PluginsLoader {
               e.__statRule = regStr
               e.__statPermission = v.permission ?? 'all'
               e.__handled = true
-              if (badge) {
-                if (slowThreshold)
-                  util.makeLog(
-                    v.log === false ? 'debug' : 'warn',
-                    `${logger.bgYellowBright.black.bold(' 过慢 ')} ${logger.yellowBright.bold(i.name)} ${logger.gray('·')} ${costText} ${logger.gray(`(阈值 ${slowThreshold}ms) ·`)} ${util.describeScene(e, true)}`,
-                    'Plugin',
-                  )
-                else
-                  util.makeLog(
-                    v.log === false ? 'debug' : 'mark',
-                    `${logger.greenBright.bold(' 完成 ')} ${logger.greenBright.bold(i.name)} ${logger.gray('·')} ${costText} ${logger.gray('·')} ${util.describeScene(e, true)}`,
-                    'Plugin',
-                  )
-              } else {
-                util.makeLog(
-                  v.log === false ? 'debug' : 'mark',
-                  `完成 ${logger.green.bold(i.name)} · ${costText} · ${util.describeScene(e)}`,
-                  'Plugin',
-                )
-              }
+              const slow = badge && slowThreshold
+              const label = slow ? logger.bgYellowBright.black.bold(' 过慢 ') : logger.greenBright.bold(' 完成 ')
+              const summary = badge
+                ? `${label} ${logger.greenBright.bold(i.name)} ${logger.gray('·')} ${costText}${slow ? logger.gray(` (阈值 ${slowThreshold}ms)`) : ''}`
+                : `完成 ${logger.green.bold(i.name)} · ${costText}`
+              const level = v.log === false ? 'debug' : slow ? 'warn' : 'mark'
+              onComplete(suffix => util.makeLog(level, summary + suffix, 'Plugin'))
             } catch (err) {
               util.makeLog(
                 'error',
                 util.describeError(
                   err,
-                  `执行出错 ${logger.green.bold(i.name)} <${i.key}> · ${util.describeScene(e)}`,
+                  `执行出错 ${logger.green.bold(i.name)} <${i.key}> · ${util.describeScene(e)}${notCounted}`,
                   '插件自身的问题：本次指令未完成，其他插件与启动都不受影响（完整堆栈：log_level: debug）',
                 ),
                 'Plugin',
@@ -1222,8 +1255,8 @@ class PluginsLoader {
         }
       }
 
-      if (util.isLogLevelEnabled('debug'))
-        util.makeLog('debug', `未命中插件 · ${scene}`, 'Msg')
+      if (e.__statCommandText && !e.__privateLog && !commandMatched.length && util.isLogLevelEnabled('debug'))
+        util.makeLog('debug', `未匹配命令 · ${e.__statCommandText}`, 'Plugin')
 
       /**
        * 命中指令型规则却无插件响应时提示一次，避免静默无响应被误认为框架故障。
@@ -1523,8 +1556,9 @@ class PluginsLoader {
 
       let res
       const sendStart = Date.now()
+      const trace: ReplyTrace = { lines: [], plugin: e.logPlugin }
       try {
-        res = await reply(msg)
+        res = await replyLogs.run(trace, () => reply(msg))
       } catch (err) {
         res = { error: [err] }
       }
@@ -1565,16 +1599,20 @@ class PluginsLoader {
           : ''
       const cost = Date.now() - sendStart
       e.__sendMs = (Number(e.__sendMs) || 0) + cost
+      const breakdown = trace.adapterMs != null && trace.archiveMs != null && cost - trace.adapterMs >= 250
+        ? `（适配器 ${trace.adapterMs}ms · 统计 ${trace.archiveMs}ms · 其他 ${Math.max(0, cost - trace.adapterMs - trace.archiveMs)}ms）`
+        : ''
       const failReason = failed ? util.truncate(describeSendError(res), 120) : ''
       util.makeLog(
         failed ? (muted ? 'debug' : 'error') : 'info',
         badge
-          ? `${failed ? logger.bgRedBright.whiteBright.bold(' 失败 ') : logger.bgCyanBright.black.bold(' 发送 ')} ${target} ${logger.gray('»')} ${logger.whiteBright(content)}${byPlugin} ${logger.gray('·')} 发送 ${util.colorCost(cost)}${failed ? ` ${logger.redBright(`· 失败: ${failReason}`)}` : ''}`
-          : `发 ${failed ? '✖' : '▶'} ${target} · ${logger.yellow(content)}${byPlugin} · 发送 ${util.colorCost(cost)}${
+          ? `${failed ? logger.bgRedBright.whiteBright.bold(' 失败 ') : logger.bgCyanBright.black.bold(' 发送 ')} ${target} ${logger.gray('»')} ${logger.whiteBright(content)}${byPlugin} ${logger.gray('·')} 发送 ${util.colorCost(cost)}${breakdown}${failed ? ` ${logger.redBright(`· 失败: ${failReason}`)}` : ''}`
+          : `发 ${failed ? '✖' : '▶'} ${target} · ${logger.yellow(content)}${byPlugin} · 发送 ${util.colorCost(cost)}${breakdown}${
               failed ? ` · 发送失败：${failReason}` : ''
             }`,
         'Msg',
       )
+      for (const line of trace.lines) util.makeLog('debug', line, 'Stats')
       this.pushRecent(this.recent.send, {
         time: Date.now(),
         scene: targetPlain,

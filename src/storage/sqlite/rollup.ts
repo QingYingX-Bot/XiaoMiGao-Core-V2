@@ -1,6 +1,7 @@
+import { readCommandCounts, readGroupCounts } from './log-counts.js'
 import { waterQuery, waterType } from './water.js'
 import { period, parserVersion, hash, parseEvent } from '../../statistics/parser.js'
-import { statfsSync } from 'node:fs'
+import { statfsSync, lstatSync } from 'node:fs'
 import { checkTotals, deepCheck, sums, predicate, repairActivity } from './checks.js'
 const pick = (obj: any, fields: any) => Object.fromEntries(fields.map((k: any) => [k, obj[k] || 0]))
 const avatarSql = (col: any) =>
@@ -162,15 +163,16 @@ export const aggregates: Record<string, any> = {
     )
     this.roll({ ...m, ...f, processing_state: state }, this.active.id, this.rules, this.day(m.event_at), true)
   },
-  admit({ id }: any) {
+  admit({ id, debug }: any) {
     const m = this.get("SELECT * FROM messages WHERE id=? AND processing_state='pending'", id)
     if (!m) return
     this.patch('messages', id, { processing_state: 'admitted' })
     this.projectPending(m, 'admitted')
     const out = this.get(
-      'SELECT a.bot_id bot,c.platform_id target FROM conversations c JOIN accounts a ON a.id=c.account_id WHERE c.id=?',
+      'SELECT a.bot_id bot,c.platform_id target,c.scene FROM conversations c JOIN accounts a ON a.id=c.account_id WHERE c.id=?',
       m.conversation_id,
     )
+    if (debug && out.scene === 'group') out.group = readGroupCounts(this, m)
     if (m.is_reply) {
       const ref = this.get(
         "SELECT * FROM message_references WHERE message_id=? AND resolution_state='resolved' AND reference_type='quote'",
@@ -200,12 +202,14 @@ export const aggregates: Record<string, any> = {
     }
     return out
   },
-  process({ id, result, plugin, master, reason, ms, command, commandText, rule, permission, request }: any) {
+  process({ id, result, plugin, master, reason, ms, command, commandText, rule, permission, request }: any, debug = false) {
     if (!id || (request && this.get('SELECT 1 FROM message_processing WHERE request_id=?', request))) return
     const m = this.get('select * from messages where id=?', id)
     if (!m) return
     if (m.processing_state === 'blacklist' && reason !== 'blacklist') return
     if (reason === 'blacklist') this.dirty?.add(id)
+    const counted = result === 'handled' && commandText &&
+      !this.get("SELECT 1 FROM message_processing WHERE message_id=? AND result='handled' AND command_text<>''", id)
     this.add('message_processing', {
       message_id: id,
       processing_stage: 'dispatch',
@@ -254,10 +258,13 @@ export const aggregates: Record<string, any> = {
       ignored_count: +(result === 'ignored' && !reason),
       filtered_count: +!!reason,
     })
-    return this.get(
+    const out = this.get(
       'SELECT a.bot_id bot,c.platform_id target,c.scene FROM accounts a JOIN conversations c ON a.id=c.account_id WHERE c.id=?',
       m.conversation_id,
     )
+    if (pending && debug && out.scene === 'group' && !unverified) out.group = readGroupCounts(this, m)
+    if (counted) out.commands = readCommandCounts(this, m, commandText)
+    return out
   },
   repairDay(m: any) {
     this.dirty?.add(m.id)
@@ -403,6 +410,7 @@ export const aggregates: Record<string, any> = {
       attachments: this.all(
         'SELECT media_status status,count(*) n FROM message_attachments GROUP BY media_status',
       ),
+      walBytes: lstatSync(this.file + '-wal', { throwIfNoEntry: false })?.size ?? 0,
       databaseBytes: this.get('PRAGMA page_count').page_count * this.get('PRAGMA page_size').page_size,
       generations: this.get('SELECT count(*) n FROM stat_generations').n,
       unprocessed: this.get(
@@ -754,7 +762,17 @@ export const aggregates: Record<string, any> = {
       }
     }
     const filters = ['local_day(m.event_at) BETWEEN ? AND ?'],
-      args = [from, to]
+      args: (string | number)[] = [from, to]
+    // Coarse UTC bounds make account_time usable. Keep local_day authoritative
+    // for non-UTC zones, DST and historical timezone offsets.
+    if (account && range !== 'total') {
+      const start = Date.parse(from + 'T00:00:00Z')
+      const end = Date.parse(to + 'T00:00:00Z')
+      if (Number.isFinite(start) && Number.isFinite(end)) {
+        filters.push('m.event_at BETWEEN ? AND ?')
+        args.push(start - 86400000, end + 172800000)
+      }
+    }
     if (scene) {
       filters.push('c.scene=?')
       args.push(scene)
@@ -766,7 +784,7 @@ export const aggregates: Record<string, any> = {
       args.push(type, type)
     }
     if (account) {
-      filters.push('a.bot_id=?')
+      filters.push('m.account_id IN (SELECT id FROM accounts WHERE bot_id=?)')
       args.push(String(account))
     }
     if (group) {
@@ -1059,19 +1077,78 @@ export const aggregates: Record<string, any> = {
     }
     return { ...head, rows }
   },
+  accountReport({ account }: any) {
+    if (!account) throw Error('Missing robot account')
+    const today = this.day()
+    const days = this.all(`SELECT d.day,
+      sum(coalesce(group_received,0)+coalesce(private_received,0)+coalesce(guild_received,0)) received,
+      sum(coalesce(group_sent,0)+coalesce(private_sent,0)+coalesce(guild_sent,0)) sent
+      FROM account_daily d JOIN accounts a ON a.id=d.account_id
+      WHERE generation_id=? AND a.bot_id=? AND d.day<=? GROUP BY d.day ORDER BY d.day`,
+      this.active.id, account, today)
+    const periods = ['today','week','month','total'].map(range => {
+      const from = period(range,today)[0]
+      return days.reduce((sum: any, d: any) => {
+        if (d.day >= from) { sum.received += d.received; sum.sent += d.sent }
+        return sum
+      }, { received:0, sent:0 })
+    })
+    const month = period('month',today)[0]
+    const delivery = this.get(`SELECT count(*) FILTER(WHERE status='sent') sent,
+      count(*) FILTER(WHERE status IN ('failed','rejected')) failed,
+      round(avg(duration_ms) FILTER(WHERE status='sent')) ms
+      FROM message_deliveries d JOIN accounts a ON a.id=d.account_id
+      WHERE a.bot_id=? AND local_day(attempted_at) BETWEEN ? AND ?`, account, month, today)
+    const renders = this.get(`SELECT count(*) n FROM render_events
+      WHERE bot_id=? AND is_probe=0 AND day BETWEEN ? AND ?`,account,month,today).n
+    return { periods, delivery, renders, days:days.filter((d: any) => d.day >= period(7,today)[0]), today }
+  },
+  robotStats({ from, to }: any) {
+    const render = this.version >= 6
+      ? '(SELECT count(*) FROM render_events r WHERE r.bot_id=a.bot_id AND r.is_probe=0 AND r.day BETWEEN ? AND ?)'
+      : 'NULL'
+    return this.all(
+      `SELECT a.adapter,a.bot_id bot,a.app_id app,${render} renders,
+       (SELECT count(distinct m.id) FROM messages m JOIN message_processing p ON p.message_id=m.id
+         WHERE m.account_id=a.id AND m.event_at BETWEEN ? AND ? AND local_day(m.event_at) BETWEEN ? AND ?
+         AND p.result='handled' AND p.command_text<>'') commands,
+       sum(coalesce(d.group_received,0)+coalesce(d.private_received,0)+coalesce(d.guild_received,0)) received,
+       sum(coalesce(d.group_sent,0)+coalesce(d.private_sent,0)+coalesce(d.guild_sent,0)) sent
+       FROM accounts a LEFT JOIN account_daily d ON d.account_id=a.id AND d.generation_id=? AND d.day BETWEEN ? AND ?
+       GROUP BY a.id ORDER BY received DESC,sent DESC,a.id`,
+      ...(this.version >= 6 ? [from,to] : []),
+      Date.parse(from + 'T00:00:00Z') - 86400000, Date.parse(to + 'T00:00:00Z') + 172800000,
+      from, to, this.active.id, from, to,
+    )
+  },
   /** 命令调用统计：只统计带命令前缀的最终分发结果，不返回聊天正文 */
-  commandStats({ account, scene, from = '0001-01-01', to, limit = 10, plugin }: any = {}) {
+  commandStats({ account, scene, group, user, from = '0001-01-01', to, limit = 10, plugin }: any = {}) {
     const end = to || this.day()
     const start = from || '0001-01-01'
     const lim = Math.max(1, Math.min(200, Number(limit) || 10))
     let base =
-      ' FROM message_processing p JOIN messages m ON m.id=p.message_id' +
+      ' FROM message_processing p JOIN messages m ON m.id=p.message_id LEFT JOIN user_identities u ON u.id=m.sender_identity_id' +
       ' JOIN conversations c ON c.id=m.conversation_id JOIN accounts a ON a.id=m.account_id' +
       ' WHERE local_day(m.event_at) BETWEEN ? AND ?'
-    const args = [start, end]
+    const args: any[] = [start, end]
+    if (account && start !== '0001-01-01') {
+      const lo = Date.parse(start + 'T00:00:00Z'), hi = Date.parse(end + 'T00:00:00Z')
+      if (Number.isFinite(lo) && Number.isFinite(hi)) {
+        base += ' AND m.event_at BETWEEN ? AND ? AND m.account_id IN (SELECT id FROM accounts WHERE bot_id=?)'
+        args.push(lo - 86400000, hi + 172800000, String(account))
+      }
+    }
     if (account) {
       base += ' AND a.bot_id=?'
       args.push(String(account))
+    }
+    if (group) {
+      base += " AND c.scene='group' AND c.platform_id=?"
+      args.push(String(group))
+    }
+    if (user) {
+      base += " AND c.scene IN ('group','private') AND u.platform_id=?"
+      args.push(String(user))
     }
     if (scene) {
       base += ' AND c.scene=?'
@@ -1083,14 +1160,14 @@ export const aggregates: Record<string, any> = {
     }
     const handled = base + " AND p.result='handled' AND p.command_text IS NOT NULL AND p.command_text<>''"
     const head = this.get(
-      'SELECT count(distinct p.message_id) total,count(distinct p.command_text) uniqueCommands,' +
-        "count(distinct p.plugin_name) uniquePlugins,count(distinct m.sender_identity_id) FILTER (WHERE m.direction='in') users" +
+      'SELECT count(distinct p.message_id) total,count(distinct p.command_text) uniqueCommands,round(avg(p.duration_ms)) averageMs,' +
+        "count(distinct p.plugin_name) uniquePlugins,count(distinct m.account_id||':'||u.platform_id) FILTER (WHERE m.direction='in' AND u.platform_id<>'') users" +
         handled,
       ...args,
     )
     const commands = this.all(
       'SELECT p.command_text command,p.plugin_name plugin,p.command_name handler,' +
-        "count(distinct p.message_id) count,count(distinct m.sender_identity_id) FILTER (WHERE m.direction='in') users" +
+        "count(distinct p.message_id) count,count(distinct m.account_id||':'||u.platform_id) FILTER (WHERE m.direction='in' AND u.platform_id<>'') users" +
         handled +
         ' GROUP BY 1,2,3 ORDER BY count DESC,command LIMIT ?',
       ...args,
@@ -1125,7 +1202,27 @@ export const aggregates: Record<string, any> = {
       'SELECT local_day(m.event_at) day,count(distinct p.message_id) count' + handled + ' GROUP BY 1 ORDER BY 1',
       ...args,
     )
-    return { from: start, to: end, ...head, commands, plugins, outcomes, series }
+    // One indexed pass over only the requested user's identities. Keep the
+    // conversation predicate even for lifetime totals exposed to group members.
+    let periods
+    if (account && user) {
+      const today = this.day()
+      periods = this.get(`WITH calls AS (
+        SELECT local_day(m.event_at) day, m.event_at at, c.scene
+        FROM user_identities u CROSS JOIN messages m ON m.sender_identity_id=u.id
+        JOIN conversations c ON c.id=m.conversation_id
+        WHERE u.account_id IN (SELECT id FROM accounts WHERE bot_id=?) AND u.platform_id=?
+        AND c.scene IN ('group','private') ${group ? "AND c.scene='group' AND c.platform_id=?" : ''}
+        ${scene ? 'AND c.scene=?' : ''}
+        AND EXISTS(SELECT 1 FROM message_processing p WHERE p.message_id=m.id AND p.result='handled'
+          AND p.command_text<>'' ${plugin ? 'AND p.plugin_name=?' : ''})
+      ) SELECT count(*) total,count(*) FILTER(WHERE day=?) today,
+        count(*) FILTER(WHERE day>=?) week,count(*) FILTER(WHERE day>=?) month,
+        count(*) FILTER(WHERE scene='private') direct,min(at) firstAt,max(at) lastAt FROM calls WHERE day<=?`,
+        account, user, ...(group ? [group] : []), ...(scene ? [scene] : []), ...(plugin ? [plugin] : []),
+        today, period('week',today)[0], period('month',today)[0], today)
+    }
+    return { from: start, to: end, ...head, commands, plugins, outcomes, series, periods }
   },
   /** 记录一次渲染明细（只保存模板、后端、耗时与字节数，不保存页面内容） */
   recordRenderEvent(data: any = {}) {
@@ -1137,6 +1234,7 @@ export const aggregates: Record<string, any> = {
       hour: Number(this.hour.format(now)),
       template_key: str(data.templateKey, 300) || 'unknown',
       plugin_key: str(data.pluginKey, 200) || 'unknown',
+      bot_id: str(data.account, 128),
       source: str(data.source, 40) || 'plugin',
       backend: str(data.backend, 80),
       format: str(data.format, 20) || 'unknown',
@@ -1157,12 +1255,17 @@ export const aggregates: Record<string, any> = {
     })
   },
   /** 渲染统计区间查询：汇总、趋势、模板/插件/后端/格式排行与错误归因 */
-  renderStats({ from = '0001-01-01', to, limit = 10, includeProbe = false, plugin, template }: any = {}) {
+  renderStats({ from = '0001-01-01', to, limit = 10, includeProbe = false, plugin, template, account }: any = {}) {
     const end = to || this.day()
     const start = from || '0001-01-01'
     const lim = Math.max(1, Math.min(200, Number(limit) || 10))
     let where = ' WHERE day BETWEEN ? AND ?'
     const args: any[] = [start, end]
+    if (account) {
+      if (this.version < 6) throw Error('Render account metadata unavailable')
+      where += ' AND bot_id=?'
+      args.push(String(account))
+    }
     if (!includeProbe) where += ' AND is_probe=0'
     if (plugin) {
       where += ' AND plugin_key=?'
@@ -1187,11 +1290,14 @@ export const aggregates: Record<string, any> = {
     const summaryOf = (list: any[]) => {
       const durations = list.map((r) => Number(r.duration_ms) || 0)
       const ok = list.filter((r) => r.ok).length
+      const cacheHits = list.filter((r) => Number(r.cache_hit) === 1).length
       return {
         count: list.length,
         ok,
         fail: list.length - ok,
         successRate: list.length ? (ok / list.length) * 100 : 0,
+        cacheHits,
+        cacheHitRate: list.length ? (cacheHits / list.length) * 100 : 0,
         avgMs: durations.length ? durations.reduce((a, b) => a + b, 0) / durations.length : 0,
         p50Ms: pct(durations, 0.5),
         p95Ms: pct(durations, 0.95),

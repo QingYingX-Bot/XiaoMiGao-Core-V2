@@ -134,6 +134,12 @@
 |`concurrency`|`2`|重启|
 |`max_pending`|`64`|重启|
 |`init_timeout_ms`|`10000`|重启|
+|`cache.enabled`|`true`|重启|
+|`cache.ttl_ms`|`300000`|重启|
+|`cache.max_entries`|`50`|重启|
+|`cache.max_bytes`|`67108864`|重启|
+|`cache.disk.enabled`|`false`|重启|
+|`cache.disk.max_entries`|`200`|重启|
 
 ## renderers/puppeteer.yaml
 
@@ -142,6 +148,7 @@
 |`chromiumPath`|`null`|重启|
 |`puppeteerWS`|`null`|重启|
 |`headless`|`"new"`|重启|
+|`scale`|`2`|重启|
 |`args`|`["--disable-gpu","--disable-setuid-sandbox","--no-sandbox","--no-zygote"]`|重启|
 |`puppeteerTimeout`|`null`|重启|
 |`pageGotoParams.timeout`|`120000`|重启|
@@ -155,6 +162,7 @@
 |---|---|---|
 |`enabled`|`true`|重启|
 |`timeout`|`15000`|重启|
+|`scale`|`2`|重启|
 |`cache.enabled`|`true`|重启|
 |`log.enabled`|`true`|重启|
 |`log.retention_days`|`7`|重启|
@@ -181,8 +189,10 @@
 |字段|默认值|生效|
 |---|---|---|
 |`enabled`|`true`|重启|
+|`start_at`|`""`|重启|
 |`timezone`|`"Asia/Shanghai"`|已有库执行重算|
 |`database.batch_size`|`100`|重启|
+|`database.backup_hours`|`0`|重启|
 |`database.busy_timeout_ms`|`5000`|重启|
 |`capture.group`|`true`|重启|
 |`capture.private`|`true`|重启|

@@ -47,6 +47,16 @@ let logLevel: LogLevel = 'info'
 let logDir = runtimePaths().logs
 let writeFile = true
 
+/** 交互式终端提示符钩子：写日志前擦除当前行，写完后再恢复提示符与已输入内容。 */
+export interface TerminalPrompt {
+  clear(): void
+  restore(): void
+}
+let terminalPrompt: TerminalPrompt | null = null
+export function setTerminalPrompt(prompt: TerminalPrompt | null) {
+  terminalPrompt = prompt
+}
+
 export function runtimeLogPath(day: string, kind: 'main' | 'error' = 'main') {
   return kind === 'error' ? path.join(logDir, 'error', `error.${day}.log`) : path.join(logDir, `migao.${day}.log`)
 }
@@ -360,8 +370,14 @@ function output(level: string, args: any[], id?: string | false, raw = false) {
     if (msg.length > MAX_LOG_LINE)
       msg = `${msg.slice(0, MAX_LOG_LINE)}…[单行超限，已截断 ${msg.length - MAX_LOG_LINE} 字符]`
     if (print) {
-      if (sizeOf(lvl) === 'error') console.error(msg)
-      else console.log(msg)
+      const prompt = terminalPrompt
+      prompt?.clear()
+      try {
+        if (sizeOf(lvl) === 'error') console.error(msg)
+        else console.log(msg)
+      } finally {
+        prompt?.restore()
+      }
     }
 
     // Test fixtures may deliberately use a fake clock or exercise failures.

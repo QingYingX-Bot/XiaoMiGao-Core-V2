@@ -1,3 +1,5 @@
+import { statisticsStart } from '../../statistics/start.js'
+
 /** Validate fields owned by the framework; extension-specific keys remain forward compatible. */
 export function validateConfig(name: string, value: any, file: string) {
   if (['core','plugins','logger'].includes(name)) {
@@ -38,12 +40,14 @@ export function validateConfig(name: string, value: any, file: string) {
   const boolean = (object: any, key: string) => { if (object?.[key] !== undefined && typeof object[key] !== 'boolean') bad(key) }
   const object = (v: any, key: string) => { if (v !== undefined && v !== null && (typeof v !== 'object' || Array.isArray(v))) bad(key) }
   if (name === 'statistics') {
+    try { statisticsStart(value.start_at) } catch { bad('start_at') }
     boolean(value,'enabled')
     for (const key of ['database','media','ranking','policy','logging','capture','cache','identity']) {
       if(value[key]===null) bad(key)
       object(value[key],key)
     }
     for(const key of ['capture','policy','logging']) for(const field of Object.keys(value[key]||{})) boolean(value[key],field)
+    integer(value.database,'backup_hours',0,720)
     integer(value.database,'batch_size',1,5000)
     integer(value.database,'busy_timeout_ms',1,30000)
     integer(value.media,'concurrency',1,8)
@@ -74,6 +78,8 @@ export function validateConfig(name: string, value: any, file: string) {
     for (const key of ['chromiumPath','puppeteerWS','userDataDir']) if (value[key] != null && typeof value[key] !== 'string') bad(key)
     object(value.pageGotoParams,'pageGotoParams')
     integer(value.pageGotoParams,'timeout')
+    if (value.scale !== undefined && (typeof value.scale !== 'number' || !Number.isFinite(value.scale) || value.scale < 0.01 || value.scale > 8))
+      bad('Puppeteer scale')
   }
   if (name === 'renderers/shotium') {
     for (const key of ['cache','html','debug','log','worker']) object(value[key],key)
@@ -81,6 +87,8 @@ export function validateConfig(name: string, value: any, file: string) {
       if (!Number.isSafeInteger(v) || v < 1) bad('Shotium limit')
     for (const v of [value.enabled,value.cache?.enabled,value.html?.retain,value.debug?.enabled,value.log?.enabled])
       if (typeof v !== 'boolean') bad('Shotium switch')
+    if (value.scale !== undefined && (typeof value.scale !== 'number' || !Number.isFinite(value.scale) || value.scale < 0.01 || value.scale > 8))
+      bad('Shotium scale')
   }
   if (name === 'redis') {
     boolean(value,'legacy_cache_read')
@@ -128,6 +136,18 @@ export function validateConfig(name: string, value: any, file: string) {
     if (legacy.proxyAddress !== undefined && legacy.proxyAddress !== null && typeof legacy.proxyAddress !== 'string') bad('compat.yunzai.legacy.proxyAddress')
     if (legacy['/→#'] !== undefined && typeof legacy['/→#'] !== 'boolean') bad('compat.yunzai.legacy["/→#"]')
   }
-  if(name === 'renderer'){ integer(value,'init_timeout_ms',1,2147483647); integer(value,'concurrency',1);integer(value,'max_pending',1) }
+  if(name === 'renderer'){
+    integer(value,'init_timeout_ms',1,2147483647); integer(value,'concurrency',1);integer(value,'max_pending',1)
+    if (value.cache === null) bad('cache')
+    object(value.cache,'cache')
+    boolean(value.cache,'enabled')
+    integer(value.cache,'ttl_ms',1000,86400000)
+    integer(value.cache,'max_bytes',1,Number.MAX_SAFE_INTEGER)
+    integer(value.cache,'max_entries',1,10000)
+    if (value.cache?.disk === null) bad('cache.disk')
+    object(value.cache?.disk,'cache.disk')
+    boolean(value.cache?.disk,'enabled')
+    integer(value.cache?.disk,'max_entries',1,100000)
+  }
   if(name === 'group')for(const group of Object.values(value) as any[]){if (!group) bad('group');object(group,'group');integer(group,'groupCD');integer(group,'singleCD');for(const key of ['enable','disable','botAlias'])list(key,group[key],true)}
 }

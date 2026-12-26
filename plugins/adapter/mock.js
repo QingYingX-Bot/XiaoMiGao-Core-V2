@@ -338,6 +338,7 @@ const adapter = {
 }
 
 class MockExtension extends MiGaoPlugin {
+  displayName = '模拟适配器'
   constructor() { super({ name: 'MiGao Mock' }) }
   init() {
     if (process.env.MIGAO_MOCK !== '1') return 'return'

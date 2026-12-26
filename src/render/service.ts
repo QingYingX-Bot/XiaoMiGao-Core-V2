@@ -5,6 +5,7 @@ import type { RenderBackend, RendererOptions } from './contracts.js'
  * 后端契约 { id, type, render(name, data) }，渲染时依序尝试并返回首个成功结果。
  */
 import fs from 'node:fs'
+import { createHash } from 'node:crypto'
 import { ResourceScope, within } from '../core/resource-scope.js'
 import path from 'node:path'
 import { pathToFileURL, fileURLToPath } from 'node:url'
@@ -12,6 +13,10 @@ import { defaultRoot, mergeConfig, readObject } from '../../src/bootstrap/config
 import { logger } from '../core/log.js'
 import cfg from '../core/config/index.js'
 import util from '../core/util.js'
+import { RenderCache, type RenderCacheOptions } from './cache.js'
+import { findStaticCompatibilityIssue, hasExecutableScript, isShotiumTransientError } from './compat.js'
+import { formatBytes, formatLabel, summarizeImages } from './image.js'
+import type { PreparedTemplate } from './Renderer.js'
 
 /** 优先用注入的全局 segment，未注入时回退到内核实现 */
 async function getSegment() {
@@ -23,6 +28,16 @@ async function getSegment() {
   } catch {
     return undefined
   }
+}
+
+function getBackendStats(res: any, backend: any): any {
+  if (res && typeof res === 'object' && res.__renderStats) return res.__renderStats
+  return backend?.lastStats
+}
+
+function fallbackFormatFor(data: any, backendId: string): string {
+  if (data.multiPage && backendId === 'puppeteer') return 'jpeg'
+  return data.imgType || (backendId === 'puppeteer' ? 'jpeg' : 'png')
 }
 
 export class RendererLoader {
@@ -37,9 +52,37 @@ export class RendererLoader {
   private active = 0
   private waiting: Array<() => void> = []
   private failures = new Map<string, number>()
+  private fallbackTemplates = new Map<string, { template: string; reason: string }>()
+  private warnedCompatibility = new Set<string>()
+  private cacheInstance?: RenderCache
   constructor(readonly options: RendererOptions = {}) {}
-  status() { return { active: this.active, pending: this.inFlight.size, stopping: this.isStopping,
-    backends: [...this.renderers.values()].map(b => ({ id: b.id, type: b.type, runtime: b.status?.(), capabilities: b.capabilities ?? ['image'], failures: this.failures.get(b.id) ?? 0 })) } }
+
+  status() {
+    return {
+      active: this.active,
+      pending: this.inFlight.size,
+      stopping: this.isStopping,
+      cache: this.getCache().status(),
+      fallbacks: [...this.fallbackTemplates.values()].map(item => ({ template: item.template, reason: item.reason })),
+      backends: [...this.renderers.values()].map(b => ({
+        id: b.id,
+        type: b.type,
+        runtime: b.status?.(),
+        capabilities: b.capabilities ?? ['image'],
+        failures: this.failures.get(b.id) ?? 0,
+      })),
+    }
+  }
+
+  private getCache(): RenderCache {
+    if (!this.cacheInstance) {
+      const base = (cfg.renderer?.cache ?? {}) as RenderCacheOptions
+      const override = (this.options.cache ?? {}) as RenderCacheOptions
+      this.cacheInstance = new RenderCache(mergeConfig(base, override) as RenderCacheOptions)
+    }
+    return this.cacheInstance
+  }
+
   load(): Promise<this> { return this.loading ??= this.loadBackends() }
   private async loadBackends() {
     if (this.stopping) throw new Error('Renderer service stopped')
@@ -186,10 +229,137 @@ export class RendererLoader {
     finally { const next = this.waiting.shift(); if (next) next(); else this.active-- }
   }
 
-  private recordRender(sample: any) {
-    const stats = (globalThis as any).Bot?.statistics
-    if (!stats || typeof stats.renderEvent !== 'function') return
-    void Promise.resolve(stats.renderEvent(sample)).catch(() => {})
+  private recordRender(sample: any, message: string) {
+    const log = (result?: any) => {
+      const c = result?.counts
+      const counts = c
+        ? ` · 该模板${c.day}第 ${c.template} 次 · 插件[${sample.pluginKey}] ${c.plugin} 次 · 全局 ${c.total} 次` +
+          (c.cache ? ` · 全局命中 ${c.cache} 次` : '')
+        : ''
+      util.makeLog(sample.ok ? 'mark' : 'error', message + counts, 'Render')
+    }
+    // Do not hold a renderer slot waiting for the statistics worker.
+    let result
+    try { result = (globalThis as any).Bot?.statistics?.renderEvent?.(sample) } catch { return log() }
+    if (!result?.then) return log(result)
+    let done = false
+    const finish = (row?: any) => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      log(row)
+    }
+    const timer = setTimeout(finish, 500)
+    void Promise.resolve(result).then(finish, () => finish())
+  }
+
+  private markShotiumFallback(key: string, name: string, reason: string) {
+    if (this.fallbackTemplates.has(key)) return
+    this.fallbackTemplates.set(key, { template: name, reason })
+    util.makeLog('warn', `Shotium 兼容性回退 · ${name} · ${reason} · 后续改用 Puppeteer`, 'Render')
+  }
+
+  private warnCompatibility(key: string, name: string, reason: string) {
+    const id = `${key}\u0000${reason}`
+    if (this.warnedCompatibility.has(id)) return
+    this.warnedCompatibility.add(id)
+    util.makeLog('warn', `Shotium 兼容性提示 · ${name} · ${reason}`, 'Render')
+  }
+
+  private buildCacheKey(name: string, data: any, prepared: PreparedTemplate): string {
+    const options = {
+      resourceVersion: data.resourceVersion ?? null,
+      imgType: data.imgType ?? null,
+      quality: data.quality ?? null,
+      scale: data.scale ?? null,
+      defaultScale: {
+        shotium: (this.renderers.get('shotium') as any)?.config?.scale ?? null,
+        puppeteer: (this.renderers.get('puppeteer') as any)?.config?.scale ?? null,
+      },
+      selector: data.selector ?? null,
+      viewport: data.viewport ?? null,
+      expandViewport: data.expandViewport ?? null,
+      omitBackground: data.omitBackground ?? null,
+      multiPage: Boolean(data.multiPage),
+      multiPageHeight: data.multiPageHeight ?? null,
+      waitUntil: data.pageGotoParams?.waitUntil ?? null,
+      renderer: data.renderer ?? null,
+    }
+    const hash = createHash('sha256')
+    hash.update(`migao-render-v1\0${name}\0${path.resolve(String(data.tplFile))}\0${path.dirname(path.resolve(prepared.originalPath))}\0`)
+    hash.update(JSON.stringify(options))
+    hash.update('\0')
+    hash.update(prepared.html)
+    return hash.digest('hex')
+  }
+
+  private async completeRender(params: {
+    name: string
+    backendId: string
+    res: any
+    stats?: any
+    timing?: any
+    backendMs?: number
+    prepareMs: number
+    queueMs: number
+    started: number
+    account?: string
+    pluginKey: string
+    source: string
+    inputBytes: number
+    isProbe: boolean
+    cacheHit?: boolean
+    cacheable?: boolean
+    cacheKey?: string
+    cache?: RenderCache
+    fallbackFormat: string
+  }): Promise<any> {
+    const images = Array.isArray(params.res) ? params.res : [params.res]
+    const summary = summarizeImages(images, params.fallbackFormat)
+    const totalMs = Math.max(0, Date.now() - params.started)
+    const pages = summary.pages
+    const dims = summary.width && summary.height ? `${summary.width}×${summary.height}` : ''
+    const parts = [
+      params.name,
+      params.cacheHit ? '缓存命中' : '',
+      params.backendId,
+      pages > 1 ? `${pages} 张` : '',
+      dims,
+      `${formatLabel(summary.format)} ${formatBytes(summary.bytes)}`,
+    ].filter(Boolean)
+    const queued = params.queueMs > 0 ? ` · 排队 ${params.queueMs}ms` : ''
+    const message = `渲染完成 · ${parts.join(' · ')} · 总 ${totalMs}ms${queued}`
+    this.recordRender({
+      ok: true,
+      templateKey: String(params.name),
+      pluginKey: params.pluginKey,
+      account: params.account,
+      source: params.source,
+      backend: params.backendId,
+      format: summary.format,
+      pages,
+      split: pages > 1,
+      cacheHit: Boolean(params.cacheHit),
+      inputBytes: params.inputBytes,
+      outputBytes: summary.bytes,
+      durationMs: totalMs,
+      queueMs: params.queueMs,
+      prepareMs: params.prepareMs,
+      backendMs: params.cacheHit ? 0 : (params.backendMs ?? 0),
+      encodeMs: params.timing?.encode,
+      isProbe: params.isProbe,
+      ts: Date.now(),
+    }, message)
+    if (!params.cacheHit && params.cacheable && params.cache && params.cacheKey) {
+      await params.cache.set(params.cacheKey, {
+        images: images.map((item: any) => (Buffer.isBuffer(item) ? item : Buffer.from(item ?? ''))),
+        backend: params.backendId,
+        format: summary.format,
+        width: summary.width,
+        height: summary.height,
+      }).catch(() => {})
+    }
+    return params.res
   }
 
   private async renderRequest(name: string, data: any, queuedAt = Date.now()): Promise<any> {
@@ -200,73 +370,183 @@ export class RendererLoader {
     if (!this.loaded) await this.load()
     const { default: Renderer } = await import('./Renderer.js')
     if (this.stopping) throw new Error('Renderer is stopping')
-    const html = Renderer.readTpl(data.tplFile)
-    if (!html) return false
-    const preferred = data.renderer ?? cfg.renderer?.name
-    const list = String(html).includes('</script>') ? this.script_renderers : this.noscript_renderers
-    const candidates = preferred && this.renderers.has(preferred) ? [this.renderers.get(preferred)!, ...list.filter(i => i.id !== preferred)] : list
+    const rawHtml = Renderer.readTpl(data.tplFile)
+    if (!rawHtml) return false
     const pluginKey = data.sourcePlugin || String(name).split('/')[0] || 'unknown'
-    const inputBytes = Buffer.byteLength(String(data.documentHtml ?? html ?? ''))
+    const isProbe = /^_?probe(\/|$)|-debug-|^probe$/i.test(String(name))
+    const inputBytes = Buffer.byteLength(String(data.documentHtml ?? rawHtml ?? ''))
+
+    const prepareStarted = Date.now()
+    let prepared: PreparedTemplate
+    try {
+      const value = Renderer.renderTpl(name, { ...data })
+      if (!value) return false
+      prepared = value
+    } catch (err) {
+      const message = (err as any)?.message || String(err)
+      this.recordRender({
+        ok: false,
+        templateKey: String(name),
+        pluginKey,
+        account: data.statisticsAccount,
+        source: data.source || 'plugin',
+        backend: 'none',
+        format: data.imgType || 'png',
+        pages: 0,
+        split: false,
+        cacheHit: false,
+        inputBytes,
+        outputBytes: 0,
+        durationMs: Date.now() - started,
+        queueMs,
+        prepareMs: 0,
+        errorCode: 'render_failed',
+        isProbe,
+        ts: Date.now(),
+      }, `渲染失败 · ${name} · ${message}`)
+      return false
+    }
+    const preRenderMs = Date.now() - prepareStarted
+    const renderedHtml = prepared.html
+    const hasScript = hasExecutableScript(renderedHtml)
+    const staticIssue = hasScript ? '' : findStaticCompatibilityIssue(renderedHtml)
+    const compatKey = `${name}\u0000${path.resolve(String(data.tplFile))}`
+    const knownFallback = this.fallbackTemplates.get(compatKey)?.reason
+
+    const preferred = data.renderer ?? cfg.renderer?.name
+    const explicitPreferred = Boolean(data.renderer)
+    const baseList = hasScript ? this.script_renderers : this.noscript_renderers
+    let candidates = preferred && this.renderers.has(preferred)
+      ? [this.renderers.get(preferred)!, ...baseList.filter(i => i.id !== preferred)]
+      : [...baseList]
+    const preferPuppeteer = !explicitPreferred && (knownFallback || staticIssue)
+    if (preferPuppeteer) {
+      const isStaticBackend = (backend: any) => backend.support_script === false || backend.id === 'shotium'
+      candidates = [...candidates.filter(backend => !isStaticBackend(backend)), ...candidates.filter(isStaticBackend)]
+    }
+
+    const cache = this.getCache()
+    const cacheable = !data.path && !data.__renderOutputDir
+    const cacheKey = cacheable ? this.buildCacheKey(name, data, prepared) : ''
+    if (cacheable && cache.enabled) {
+      const cached = await cache.get(cacheKey)
+      if (cached && cached.images.length) {
+        const images = cached.images.map(buffer => Buffer.from(buffer))
+        const res = data.multiPage ? images : images[0]
+        return this.completeRender({
+          name,
+          backendId: cached.backend,
+          res,
+          timing: undefined,
+          backendMs: 0,
+          prepareMs: preRenderMs,
+          queueMs,
+          started,
+          pluginKey,
+          account: data.statisticsAccount,
+          source: data.source || 'plugin',
+          inputBytes,
+          isProbe,
+          cacheHit: true,
+          fallbackFormat: cached.format || 'unknown',
+        })
+      }
+    }
+
     let lastError = ''
-    let prepareMs = 0
-    for (const i of candidates)
+    let shotiumReason = staticIssue || knownFallback || ''
+    let deferred: { backend: any; res: any; stats: any; backendMs: number; prepareMs: number } | null = null
+    for (const backend of candidates) {
       try {
-        if (/<script\b/i.test(String(html)) && i.support_script === false) continue
-        prepareMs = 0
-        const backendData = { ...data, __onDealTpl: (ms: number) => { prepareMs = ms } }
-        const backendStart = Date.now()
-        const res = await i.render(name, backendData)
-        const backendMs = Date.now() - backendStart
-        if (res) {
-          const totalMs = Date.now() - started
-          const images = Array.isArray(res) ? res : [res]
-          const outputBytes = images.reduce((n: number, x: any) => n + (Buffer.isBuffer(x) ? x.length : 0), 0)
-          const pages = Math.max(1, images.length)
-          const format = data.multiPage && i.id === 'puppeteer' ? 'jpeg' : data.imgType || (i.id === 'puppeteer' ? 'jpeg' : 'png')
-          const timing = (i as any).lastStats?.timing
-          const detail = [
-            `排队 ${queueMs}ms`,
-            `模板 ${prepareMs}ms`,
-            `后端 ${backendMs}ms`,
-            ...(timing ? [`布局 ${Math.round(Number(timing.render) || 0)}ms`, `光栅 ${Math.round(Number(timing.raster) || 0)}ms`, `编码 ${Math.round(Number(timing.encode) || 0)}ms`] : []),
-          ]
-          const size = outputBytes >= 1024 ? `${(outputBytes / 1024).toFixed(1)} KiB` : `${outputBytes} B`
-          util.makeLog(
-            'debug',
-            `渲染完成 · ${name} · ${i.id} · ${pages > 1 ? `${pages} 张 · ` : ''}${size} · 总 ${totalMs}ms（${detail.join(' · ')}）`,
-            'Render',
-          )
-          this.recordRender({
-            ok: true,
-            templateKey: String(name),
-            pluginKey,
-            source: data.source || 'plugin',
-            backend: i.id,
-            format,
-            pages,
-            split: pages > 1,
-            cacheHit: false,
-            inputBytes,
-            outputBytes,
-            durationMs: totalMs,
-            queueMs,
-            prepareMs,
-            backendMs,
-            encodeMs: timing?.encode,
-            isProbe: /^_?probe(\/|$)|-debug-|^probe$/i.test(String(name)),
-            ts: Date.now(),
-          })
-          return res
+        if (hasScript && backend.support_script === false) continue
+        let backendPrepareMs = 0
+        const backendData = {
+          ...data,
+          __onDealTpl: (ms: number) => { backendPrepareMs = ms },
+          __preparedTpl: prepared,
         }
+        const backendStart = Date.now()
+        const res = await backend.render(name, backendData)
+        const backendMs = Date.now() - backendStart
+        if (!res) {
+          if (backend.id === 'shotium' && !hasScript && !shotiumReason) shotiumReason = 'Shotium 未返回图片'
+          continue
+        }
+        const stats = getBackendStats(res, backend)
+        const failedResources = Number(stats?.failed) || 0
+        if (backend.id === 'shotium' && failedResources > 0) {
+          shotiumReason = `子资源失败 ${failedResources} 个`
+          const hasNext = candidates.some(candidate => candidate !== backend && !(hasScript && candidate.support_script === false))
+          if (hasNext) {
+            deferred = { backend, res, stats, backendMs, prepareMs: backendPrepareMs }
+            lastError = `Shotium ${shotiumReason}`
+            continue
+          }
+          this.warnCompatibility(compatKey, name, shotiumReason)
+        }
+        if (backend.id !== 'shotium') {
+          if (staticIssue && !explicitPreferred && !knownFallback) this.markShotiumFallback(compatKey, name, staticIssue)
+          else if (shotiumReason && !explicitPreferred && !knownFallback && !staticIssue) this.markShotiumFallback(compatKey, name, shotiumReason)
+        } else if (staticIssue) {
+          this.warnCompatibility(compatKey, name, `${staticIssue}（无可用回退后端）`)
+        }
+        return this.completeRender({
+          name,
+          backendId: backend.id,
+          res,
+          stats,
+          timing: stats?.timing,
+          backendMs,
+          prepareMs: preRenderMs + backendPrepareMs,
+          queueMs,
+          started,
+          pluginKey,
+          account: data.statisticsAccount,
+          source: data.source || 'plugin',
+          inputBytes,
+          isProbe,
+          cacheable,
+          cacheKey,
+          cache,
+          fallbackFormat: fallbackFormatFor(data, backend.id),
+        })
       } catch (err) {
         lastError = (err as any)?.message || String(err)
-        this.failures.set(i.id, (this.failures.get(i.id) ?? 0) + 1)
-        util.makeLog('error', `渲染后端 ${i.id} 渲染出错 · ${lastError}`, 'Render')
+        this.failures.set(backend.id, (this.failures.get(backend.id) ?? 0) + 1)
+        util.makeLog('error', `渲染后端 ${backend.id} 渲染出错 · ${lastError}`, 'Render')
+        if (backend.id === 'shotium' && !isShotiumTransientError(lastError)) shotiumReason = lastError
       }
+    }
+
+    if (deferred) {
+      this.warnCompatibility(compatKey, name, shotiumReason || '子资源加载失败')
+      return this.completeRender({
+        name,
+        backendId: deferred.backend.id,
+        res: deferred.res,
+        stats: deferred.stats,
+        timing: deferred.stats?.timing,
+        backendMs: deferred.backendMs,
+        prepareMs: preRenderMs + deferred.prepareMs,
+        queueMs,
+        started,
+        pluginKey,
+        account: data.statisticsAccount,
+        source: data.source || 'plugin',
+        inputBytes,
+        isProbe,
+        cacheable,
+        cacheKey,
+        cache,
+        fallbackFormat: fallbackFormatFor(data, deferred.backend.id),
+      })
+    }
+
     this.recordRender({
       ok: false,
       templateKey: String(name),
       pluginKey,
+      account: data.statisticsAccount,
       source: data.source || 'plugin',
       backend: candidates[0]?.id || 'none',
       format: data.imgType || 'png',
@@ -277,12 +557,11 @@ export class RendererLoader {
       outputBytes: 0,
       durationMs: Date.now() - started,
       queueMs,
-      prepareMs,
+      prepareMs: preRenderMs,
       errorCode: 'render_failed',
-      isProbe: /^_?probe(\/|$)|-debug-|^probe$/i.test(String(name)),
+      isProbe,
       ts: Date.now(),
-    })
-    if (lastError) util.makeLog('error', `渲染失败 · ${name} · ${lastError}`, 'Render')
+    }, `渲染失败 · ${name} · ${lastError || '无可用渲染结果'}`)
     return false
   }
 
@@ -353,6 +632,9 @@ export class RendererLoader {
       await backend.restart(force)
       restarted.push(backend.id)
     }
+    this.fallbackTemplates.clear()
+    this.warnedCompatibility.clear()
+    await this.cacheInstance?.clear({ disk: true }).catch(() => {})
     return restarted
   }
 
@@ -375,6 +657,9 @@ export class RendererLoader {
       const issues = await scope.close()
       const { default: Renderer } = await import('./Renderer.js')
       try { await Renderer.dispose() } catch (error) { drainErrors.push(error) }
+      this.fallbackTemplates.clear()
+      this.warnedCompatibility.clear()
+      void this.cacheInstance?.clear().catch(() => {})
       drainErrors.push(...issues.map(i => i.error))
       if (drainErrors.length) throw new AggregateError(drainErrors, 'Renderer cleanup failed')
     })()

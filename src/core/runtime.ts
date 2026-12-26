@@ -159,7 +159,9 @@ export default class Runtime {
       await fs.writeFile(file, JSON.stringify(out))
     }
 
-    const base64 = await renderService.screenshot(`${pluginName}/${filePath}`, out)
+    const event = this.e as any
+    const account = event?.statisticsIdentity?.account || event?.account?.id || event?.self_id
+    const base64 = await renderService.screenshot(`${pluginName}/${filePath}`, { ...out, statisticsAccount: account })
     if (cfgIn.retType === 'base64') return base64
 
     let ret: any = true

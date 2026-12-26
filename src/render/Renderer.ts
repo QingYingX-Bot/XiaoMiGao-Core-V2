@@ -13,6 +13,11 @@ import cfg from '../core/config/index.js'
 import { closeAll } from '../core/resource-scope.js'
 import util from '../core/util.js'
 
+export interface PreparedTemplate {
+  html: string
+  originalPath: string
+}
+
 export default class Renderer {
   id: string
   type: string
@@ -38,6 +43,14 @@ export default class Renderer {
   /** 生成 HTML 的落盘路径；name 带层级时文件名只取最后一段 */
   static getTplPath(name: string, data: any): string {
     return `${Renderer.dir}/${name}/${data.saveId ?? path.basename(String(name))}.html`
+  }
+
+  /** 相对当前实例目录的短路径；不在实例内时只保留文件名。 */
+  static shortPath(file: string): string {
+    const resolved = path.resolve(String(file || ''))
+    const relative = path.relative(process.cwd(), resolved)
+    if (relative && !relative.startsWith('..') && !path.isAbsolute(relative)) return relative.split(path.sep).join('/')
+    return path.basename(resolved)
   }
 
   /**
@@ -95,15 +108,25 @@ export default class Renderer {
     return this.html[tplFile]
   }
 
-  static dealTpl(name: string, data: any): string | false {
-    const started = Date.now()
+  /** 只渲染模板得到最终 HTML 与原始输出路径，不落盘（用于缓存 key 与脚本检测） */
+  static renderTpl(name: string, data: any): PreparedTemplate | false {
     const html = this.readTpl(data.tplFile)
     if (!html) return false
-
-    // 模板内通过 resPath 引用静态资源
     data.resPath = './resources/'
-    let tmpHtml = template.render(html, data)
-    const originalPath = this.getTplPath(name, data)
+    const rendered = template.render(html, data)
+    return { html: rendered, originalPath: this.getTplPath(name, data) }
+  }
+
+  static dealTpl(name: string, data: any): string | false {
+    const started = Date.now()
+    data.resPath = './resources/'
+    const prepared: PreparedTemplate | false = data?.__preparedTpl && typeof data.__preparedTpl.html === 'string'
+      ? data.__preparedTpl as PreparedTemplate
+      : this.renderTpl(name, data)
+    if (!prepared) return false
+
+    let tmpHtml = prepared.html
+    const originalPath = prepared.originalPath || this.getTplPath(name, data)
     const savePath = data.__renderOutputDir ? path.join(data.__renderOutputDir, randomUUID()+'.html') : originalPath
     if (data.__renderOutputDir) {
       const base = `<base href="${pathToFileURL(path.resolve(path.dirname(originalPath))+path.sep).href}">`
@@ -114,7 +137,7 @@ export default class Renderer {
 
     const cost = Date.now() - started
     data.__onDealTpl?.(cost)
-    util.makeLog('debug', `HTML 已生成 · ${data.tplFile} → ${savePath} · ${cost}ms`, 'Render')
+    util.makeLog('debug', `HTML 已生成 · ${name} · ${cost}ms`, 'Render')
     return savePath
   }
 
@@ -133,7 +156,7 @@ export default class Renderer {
     watcher.on('change', () => {
       if (this.watcher[tplFile] !== watcher) return
       delete this.html[tplFile]
-      util.makeLog('info', `模板已更新（缓存失效）· ${tplFile}`, 'Render')
+      util.makeLog('info', `模板已更新（缓存失效）· ${this.shortPath(tplFile)}`, 'Render')
     })
     watcher.on('unlink', release)
     watcher.on('error', release)

@@ -1,5 +1,6 @@
-import { DatabaseSync, backup } from 'node:sqlite'
-import { mkdirSync, chmodSync, lstatSync } from 'node:fs'
+import { eventTime as time } from '../../statistics/start.js'
+import { DatabaseSync, backup } from './node-sqlite.js'
+import { mkdirSync, chmodSync, lstatSync, readdirSync, statfsSync, unlinkSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import path from 'node:path'
 import { migrate } from './migrations.js'
@@ -20,13 +21,10 @@ const usableAvatar = (value: any) => {
   if (!text || text.length > 2048 || /[\u0000-\u001f\u007f]/.test(text)) return undefined
   return text
 }
-const time = (x: any, now: number) => {
-  const t = Number(x) ? Number(x) * (Number(x) < 1e11 ? 1000 : 1) : Date.parse(x)
-  return Number.isFinite(t) && t > 0 && t <= now + 300000 ? Math.floor(t) : now
-}
 export interface Database { [key: string]: any }
 export class Database {
-  constructor(dir: any, cfg: any, readonly: any = false, parsers: any = {}) {
+  constructor(dir: any, cfg: any, readonly: any = false, parsers: any = {}, liveReader = false) {
+    if (liveReader && !readonly) throw Error('Report connection must be read-only')
     this.cfg = cfg
     this.dir = dir
     this.parsers = parsers
@@ -36,11 +34,11 @@ export class Database {
         throw Error('Statistics path cannot be a symlink')
     if (!readonly) mkdirSync(dir, { recursive: true, mode: 0o700 })
     if (
-      readonly &&
+      readonly && !liveReader &&
       ['-wal', '-journal'].some((x) => lstatSync(this.file + x, { throwIfNoEntry: false })?.size)
     )
       throw Error('存在未合并日志，请在安全停机后检查副本')
-    this.sql = new DatabaseSync(readonly ? pathToFileURL(this.file).href + '?immutable=1' : this.file, {
+    this.sql = new DatabaseSync(readonly && !liveReader ? pathToFileURL(this.file).href + '?immutable=1' : this.file, {
       readOnly: readonly,
     })
     if (!readonly) chmodSync(this.file, 0o600)
@@ -102,6 +100,7 @@ export class Database {
     })
     this.fmt = new Intl.DateTimeFormat('sv-SE', { timeZone: this.active.timezone })
   }
+  logCountFailures = 0
   day(t = Date.now()) {
     return this.fmt.format(t)
   }
@@ -705,11 +704,16 @@ export class Database {
       })
     }
   }
-  async backup() {
+  async backup({ automatic = false } = {}) {
     const dir = path.join(this.dir, 'backups')
     if (lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink()) throw Error('Invalid backup directory')
     mkdirSync(dir, { recursive: true, mode: 0o700 })
-    const file = path.join(dir, Date.now() + '-' + randomUUID() + '.sqlite')
+    if (automatic) {
+      const fs = statfsSync(dir)
+      const needed = this.get('PRAGMA page_count').page_count * this.get('PRAGMA page_size').page_size
+      if (fs.bavail * fs.bsize < needed + this.cfg.media.min_free_mb * 1048576) throw Error('Low backup space')
+    }
+    const file = path.join(dir, (automatic ? 'auto-' : '') + Date.now() + '-' + randomUUID() + '.sqlite')
     await backup(this.sql, file)
     chmodSync(file, 0o600)
     const probe = new DatabaseSync(pathToFileURL(file).href + '?immutable=1', { readOnly: true })
@@ -721,6 +725,13 @@ export class Database {
         throw Error('Backup validation failed')
     } finally {
       probe.close()
+    }
+    if (automatic) {
+      const copies = readdirSync(dir).filter(name => /^auto-\d{13}-[a-f0-9-]{36}\.sqlite$/.test(name)).sort()
+      for (const name of copies.slice(0,-3)) {
+        const old = path.join(dir,name)
+        if (old !== file && lstatSync(old).isFile()) unlinkSync(old)
+      }
     }
     return file
   }

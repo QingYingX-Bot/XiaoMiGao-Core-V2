@@ -14,6 +14,7 @@ import { spawn } from 'node:child_process'
 import { saveAttachment } from '../../lib/core/attachments.js'
 import { runtimePaths } from '../../src/bootstrap/paths.js'
 import { isSensitiveInput } from '../../lib/core/privacy.js'
+import { setTerminalPrompt } from '../../lib/core/log.js'
 
 const safeHistory = msg => typeof msg === 'string' && msg.length <= 2048 && !isSensitiveInput(msg)
 
@@ -150,6 +151,7 @@ Bot.adapter.push(
 
     stop() {
       this.stopping = true
+      this.detachPrompt?.()
       this.signal?.removeEventListener('abort', this.abort)
       this.sdk?.close()
       if (Bot[this.id]?.adapter === this) {
@@ -168,6 +170,34 @@ Bot.adapter.push(
       if (signal?.aborted) return
       this.dirReady = true
       const tty = Boolean(process.stdin.isTTY)
+      let promptVisible = false
+      let promptCleared = false
+      let promptClosed = false
+      const adapter = this
+      const prompt = tty
+        ? {
+            clear() {
+              if (!promptVisible) return
+              promptVisible = false
+              promptCleared = true
+              process.stderr.write('\r\x1b[2K')
+            },
+            restore() {
+              if (!promptCleared) return
+              promptCleared = false
+              if (adapter.stopping || promptClosed) return
+              sdk.prompt(true)
+              promptVisible = true
+            },
+          }
+        : null
+      this.detachPrompt = () => {
+        if (tty && promptVisible) process.stderr.write('\r\x1b[2K')
+        promptClosed = true
+        promptVisible = false
+        promptCleared = false
+        if (prompt) setTerminalPrompt(null)
+      }
       const sdk = readline
         .createInterface({
           input: process.stdin,
@@ -179,14 +209,22 @@ Bot.adapter.push(
             if (!safeHistory(rows[i])) rows.splice(i, 1)
         })
         .on('line', data => {
+          if (tty) {
+            promptVisible = false
+            promptCleared = false
+          }
           this.message(String(data))
-          if (tty) sdk.prompt()
+          if (tty && !promptClosed && !this.stopping) {
+            sdk.prompt()
+            promptVisible = true
+          }
         })
         .on('SIGINT', () => {
           // In raw TTY mode readline consumes Ctrl+C instead of delivering an OS signal.
           if (!this.stopping) process.emit('SIGINT', 'SIGINT')
         })
         .on('close', () => {
+          this.detachPrompt?.()
           if (this.stopping || signal?.aborted || Bot.stat?.stage === 'stopping') return
           Bot.makeLog('mark', '标准输入已断开（EOF）', this.id)
           this.stop()
@@ -248,8 +286,10 @@ Bot.adapter.push(
       Bot.em(`connect.${this.id}`, { self_id: this.id })
 
       if (tty) {
+        setTerminalPrompt(prompt)
         sdk.setPrompt('> ')
         sdk.prompt()
+        promptVisible = true
       }
     }
   })(),

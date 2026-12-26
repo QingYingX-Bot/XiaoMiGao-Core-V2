@@ -8,7 +8,7 @@ export const waterType = `CASE WHEN f.reply_count>0 OR m.is_reply=1 THEN 'reply'
  WHEN f.file_count>0 THEN 'file' WHEN f.card_count+f.forward_count>0 THEN 'card'
  WHEN f.face_count+f.animated_face_count>0 THEN 'face'
  WHEN f.text_parts>0 THEN 'text' ELSE 'unknown' END`
-const hidden = "(coalesce(b.membership_state,'')='left' OR coalesce(b.visibility,'')='hidden')"
+export const hidden = "(coalesce(b.membership_state,'')='left' OR coalesce(b.visibility,'')='hidden')"
 const instant = 'coalesce(m.received_at,m.event_at)'
 const date = 'datetime(' + instant + "/1000,'unixepoch','+8 hours')"
 const avatarSql = (col: any) =>
@@ -17,13 +17,13 @@ const memberAvatarSql = `coalesce(${avatarSql('b.avatar_url')},${avatarSql('u.av
 
 // The projection lives only on this SQLite connection. A generation change or a
 // retroactive exclusion rebuilds it. Delayed admissions below the cursor are replayed once.
-export function project(db: any, batch: any = Infinity) {
+export function project(db: any, batch: any = Infinity, inTransaction = false) {
   if (!db.get("SELECT 1 FROM sqlite_temp_schema WHERE name='water_cursor'"))
     db.sql.exec(`
  CREATE TEMP TABLE water_cursor(g INTEGER, high INTEGER);
  INSERT INTO water_cursor VALUES (0,0);
  CREATE TEMP TABLE water_pending(id INTEGER PRIMARY KEY);
- CREATE TEMP TABLE water(day TEXT,conversation_id INTEGER,uid INTEGER,kind TEXT,hour TEXT,n INTEGER,words INTEGER,last INTEGER,
+ CREATE TEMP TABLE water(day TEXT,conversation_id INTEGER,uid INTEGER,kind TEXT,hour TEXT,n INTEGER,words INTEGER,last INTEGER,first INTEGER,
  PRIMARY KEY(day,conversation_id,uid,kind,hour)) WITHOUT ROWID;
  CREATE INDEX temp.water_member ON water(uid,day);
  CREATE INDEX temp.water_group ON water(conversation_id,day);
@@ -34,7 +34,7 @@ export function project(db: any, batch: any = Infinity) {
  WHEN new.id<=(SELECT high FROM water_cursor) AND (new.processing_state='blacklist' AND old.processing_state<>'pending'
  OR new.recalled_at IS NOT old.recalled_at OR new.parser_version IS NOT old.parser_version)
  BEGIN UPDATE water_cursor SET g=0; END;`)
-  return db.tx(() => {
+  const update = () => {
     const { g, high } = db.get('select * from water_cursor')
     const reset = g !== db.active.id
     const end = db.get('SELECT coalesce(max(id),0) n FROM messages').n
@@ -45,13 +45,13 @@ export function project(db: any, batch: any = Infinity) {
       db.run(
         `INSERT INTO water
  SELECT substr(${date},1,10),m.conversation_id,CASE WHEN m.direction='out' THEN 0 ELSE m.sender_identity_id END,
- ${waterType},CASE WHEN m.direction='out' THEN substr(${date},12,2) ELSE '' END,count(*),
- sum(f.content_weight+CASE WHEN m.parser_version=1 THEN classic_length(m.plain_text)-f.visible_chars+f.reply_count ELSE 0 END),max(${instant})
+ ${waterType},substr(${date},12,2),count(*),
+ sum(f.content_weight+CASE WHEN m.parser_version=1 THEN classic_length(m.plain_text)-f.visible_chars+f.reply_count ELSE 0 END),max(${instant}),min(${instant})
  FROM messages m CROSS JOIN message_features f CROSS JOIN conversations c
  WHERE ${filter} AND f.message_id=m.id AND f.parser_version=m.parser_version AND c.id=m.conversation_id AND c.scene='group'
  AND (m.direction='out' OR (m.direction='in' AND m.sender_kind='human' AND m.sender_identity_id IS NOT NULL AND ${predicate(db.rules)}))
  GROUP BY 1,2,3,4,5
- ON CONFLICT DO UPDATE SET n=n+excluded.n,words=words+excluded.words,last=max(last,excluded.last)`,
+ ON CONFLICT DO UPDATE SET n=n+excluded.n,words=words+excluded.words,last=max(last,excluded.last),first=min(first,excluded.first)`,
         ...(filter.includes('?') ? [start, max] : []),
       )
     if (reset || high < max) fill('m.id>? AND m.id<=?')
@@ -60,7 +60,8 @@ export function project(db: any, batch: any = Infinity) {
     db.run('DELETE FROM water_pending')
     db.run('UPDATE water_cursor SET g=?,high=?', db.active.id, max)
     return max < end
-  })
+  }
+  return inTransaction ? update() : db.tx(update)
 }
 const share = (rows: any[]) => {
   const sum = rows.reduce((s: any, x: any) => s + x.msgCount, 0)
@@ -77,6 +78,8 @@ function personal(rows: any, ranges: any) {
       types = new Map()
     let msgCount = 0,
       wordCount = 0,
+      hours = Array<number>(24).fill(0),
+      firstAt = Infinity,
       lastAt = 0,
       last,
       streak = 0,
@@ -91,6 +94,8 @@ function personal(rows: any, ranges: any) {
         best = Math.max(best, streak)
         days.add(row.day)
       }
+      firstAt = Math.min(firstAt, row.first)
+      hours[Number(row.hour)] += row.n
       msgCount += row.n
       wordCount += row.words
       types.set(row.kind, (types.get(row.kind) || 0) + row.n)
@@ -112,7 +117,7 @@ function personal(rows: any, ranges: any) {
               card: last.card,
               msgCount,
               wordCount,
-              lastAt,
+              lastAt, firstAt, hours,
               activeDays: days.size,
               continuousDays: best,
             },
@@ -204,7 +209,7 @@ export function waterQuery(db: any, { account, group, user, from, to, senderKind
     )
     share(result.targets)
   } else {
-    const bucket = granularity === 'hour' ? "w.day||' '||w.hour||':00'" : 'w.day'
+    const bucket = granularity === 'hourOfDay' ? 'w.hour' : granularity === 'hour' ? "w.day||' '||w.hour||':00'" : 'w.day'
     result.series = db.all(
       'SELECT ' + bucket + ' bucket,sum(w.n) msgCount' + source + ' GROUP BY 1 ORDER BY 1',
       ...args,

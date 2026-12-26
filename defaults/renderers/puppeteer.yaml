@@ -9,6 +9,7 @@ puppeteerWS:
 
 # headless
 headless: "new"
+scale: 2
 
 # puppeteer启动args，注意args的--前缀
 args:

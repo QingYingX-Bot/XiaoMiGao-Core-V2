@@ -152,8 +152,7 @@ test('Z201–204 commands use actual aggregates, cross-group personal periods an
   assert.match(await show('水群榜'), /月榜 · 本群/)
   const groupStatsHtml = await show('水群统计')
   assert.match(groupStatsHtml, /bot.message.card/)
-  assert.match(groupStatsHtml, /私聊消息/)
-  assert.match(groupStatsHtml, /私聊用户/)
+  assert.doesNotMatch(groupStatsHtml, /私聊消息|私聊用户/)
   assert.match(await show('水群查询'), /bot.message.detail/)
   assert.match(await show('水群信息'), /记录用户数：2 人/)
   db.ingest(messageEvent('bot1', {
@@ -177,7 +176,20 @@ test('Z201–204 commands use actual aggregates, cross-group personal periods an
   assert.match(await show('水群帮助'), /bot.message.help/)
   assert.match(await show('水群查询群列表'), /活跃群列表/)
   const globalStatsHtml = await show('水群总统计')
-  assert.match(globalStatsHtml, /机器人全局统计/)
+  assert.match(globalStatsHtml, /消息统计 · 当前机器人/)
+  assert.match(globalStatsHtml, /私聊消息/)
+  assert.match(await show('消息统计'), /消息统计 · 当前机器人/)
+  assert.match(await show('我的统计'), /我的消息统计/)
+  assert.match(await show('水群统计 榜 周'), /周榜 · 本群/)
+  assert.match(await show('水群统计 帮助'), /bot.message.help/)
+  assert.match(await show('水群查询 消息'), /我的消息统计/)
+  assert.match(await show('水群查询 群列表'), /活跃群列表/)
+  assert.match(await show('水群机器人 收发'), /消息统计 · 当前机器人/)
+  globalThis.Bot.statistics.robots = o => db.robotStats(o)
+  assert.match(await p.robots({ msg: '#机器人统计', isMaster: true }), /全局消息统计/)
+  assert.match(await show('水群机器人 全局 月'), /全局消息统计/)
+  assert.equal(await show('水群机器人 全局', {isMaster:false}), false)
+  assert.equal(await p.robots({ msg: '#机器人统计', isMaster: false }), false)
   assert.match(globalStatsHtml, /总接收/)
   assert.match(await show('水群总榜', { isMaster: false }), /总榜 · 全部群/)
   cfg.ranking.format = 'text'
@@ -264,4 +276,19 @@ test('Z207 v1 weights match the new display without altering features and after 
   await db.rebuild({ reparse: true })
   check()
   assert.equal(db.get('select content_weight n from message_features').n, 4)
+})
+
+test('robot, group and personal scopes separate shared IDs across accounts and exclude private messages from group commands', t => {
+  const { db, add } = setup(t)
+  for (const [user, group, bot] of [['me', 'g', '456'], ['me', '', '456'], ['other', 'g', '456'], ['me', 'g', '789']]) {
+    const { id } = add(user, group, 0, { content: '#帮助' }, bot)
+    db.process({ id, commandText: '#帮助', result: 'handled', request: 'request-' + id })
+  }
+  add('self', 'g', 0, { out: true }, '789')
+  assert.equal(db.commandStats().total, 4)
+  assert.equal(db.commandStats({ account: '456' }).total, 3)
+  assert.equal(db.commandStats({ account: '456', group: 'g' }).total, 2)
+  assert.equal(db.commandStats({ account: '456', user: 'me' }).total, 2)
+  assert.deepEqual(db.robotStats({ from: db.day(), to: db.day() }).map(a => [a.bot, a.received, a.sent]),
+    [['456', 3, 0], ['789', 1, 1]])
 })

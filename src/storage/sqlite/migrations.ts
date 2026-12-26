@@ -1,7 +1,7 @@
 // v1 and v2 are frozen historical migration snapshots. v3 renames platform-specific columns and audit events.
 import { schema } from './schema.js'
 import { hash } from '../../statistics/parser.js'
-import { DatabaseSync } from 'node:sqlite'
+import { DatabaseSync } from './node-sqlite.js'
 export const changes = [
   schema,
   `
@@ -74,6 +74,12 @@ CREATE INDEX render_event_day ON render_events(day, ts);
 CREATE INDEX render_event_template ON render_events(template_key, day);
 CREATE INDEX render_event_plugin ON render_events(plugin_key, day);
 PRAGMA user_version=5;`,
+  `
+ALTER TABLE render_events ADD COLUMN bot_id TEXT;
+CREATE INDEX render_bot_day ON render_events(bot_id, day) WHERE is_probe=0;
+CREATE INDEX identity_platform ON user_identities(account_id,platform_id);
+CREATE INDEX handled_message ON message_processing(message_id,command_text) WHERE result='handled' AND command_text<>'';
+PRAGMA user_version=6;`,
 ]
 function fingerprint(sql: any) {
   return JSON.stringify(

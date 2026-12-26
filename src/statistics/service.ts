@@ -1,3 +1,5 @@
+import { statisticsStart, eventTime } from './start.js'
+import { deliveryPart } from './delivery.js'
 import { Recovery } from './recovery.js'
 import { Worker } from 'node:worker_threads'
 import { randomUUID } from 'node:crypto'
@@ -7,6 +9,8 @@ import { readObject, mergeConfig, defaultRoot } from '../../src/bootstrap/config
 import { runtimePaths } from '../../src/bootstrap/paths.js'
 import path from 'node:path'
 import { pluginStatisticsParsers } from '../../src/bootstrap/plugin-manifests.js'
+import { logDelivery, replyLogs, type CaptureTrace, type MessageCounts } from './log-counts.js'
+import { logger, writeLog } from '../core/log.js'
 
 export function settings(paths: any = runtimePaths()) {
   const config = mergeConfig(
@@ -45,6 +49,9 @@ export function settings(paths: any = runtimePaths()) {
   ])
     if (typeof v !== 'boolean') throw Error('Invalid statistics switch')
   new Intl.DateTimeFormat('sv-SE', { timeZone: config.timezone })
+  const hours = config.database.backup_hours
+  if (!Number.isInteger(hours) || hours < 0 || hours > 720) throw Error('Invalid backup interval')
+  statisticsStart(config.start_at)
   return config
 }
 export class Statistics {
@@ -54,9 +61,23 @@ export class Statistics {
   dir: string
   recovery: any
   writes: Set<any>
-  admission: Promise<any>
   cache: any
   pending: Map<any, any>
+  readonly startAt: number
+  get waitingForStart() {
+    return Date.now() < this.startAt
+  }
+  private backupTimer?: ReturnType<typeof setInterval>
+  private receipts = new Map<number, MessageCounts>()
+  markDequeued(id: number) {
+    const trace = this.receipts.get(id)?.trace
+    if (trace && trace.dequeued == null) trace.dequeued = performance.now()
+  }
+  takeCounts(id: number) {
+    const row = this.receipts.get(id)
+    this.receipts.delete(id)
+    return row
+  }
   serial: number
   revision: number
   revisions: Map<any, any>
@@ -73,13 +94,13 @@ export class Statistics {
   shutdown?: Promise<any>
 
   constructor(paths: any = runtimePaths(), cache: any, config: any = settings(paths), parsers: any = pluginStatisticsParsers()) {
+    this.startAt = statisticsStart(config.start_at)
     this.config = config
     this.paths = paths
     this.parsers = parsers
     this.dir = path.dirname(paths.pending)
     this.recovery = new Recovery(this.dir)
     this.writes = new Set()
-    this.admission = Promise.resolve()
     this.cache = cache
     this.pending = new Map()
     this.serial = 0
@@ -123,6 +144,14 @@ export class Statistics {
         })
     })
     await this.call('settle')
+    const hours = this.config.database.backup_hours
+    if (hours && !this.offline && !this.draining) {
+      this.backupTimer = setInterval(() => {
+        if (this.draining || this.dead || this.waitingForStart || this.build || this.pending.size || this.writes.size) return
+        void this.call('backup', { automatic: true }).catch(() => writeLog('warn', 'Stats', ['自动备份未完成，请检查可用空间与备份目录']))
+      }, hours * 3600000)
+      this.backupTimer.unref()
+    }
     if (
       !this.offline &&
       this.config.media.mode !== 'metadata' &&
@@ -138,38 +167,40 @@ export class Statistics {
     if (this.pending.size >= 4096 && op !== 'close') return Promise.reject(Error('Statistics queue full'))
     const id = ++this.serial,
       p: any = Promise.withResolvers()
+    p.queuedAt = performance.now()
     p.op = op
     this.pending.set(id, p)
     try {
-      this.worker.postMessage({ id, op, data })
+      const debug = (op === 'capture' || op === 'delivery' || op === 'process') && logger.logger.isLevelEnabled('debug')
+      this.worker.postMessage({ id, op, data, debug })
     } catch (err) {
       this.pending.delete(id)
       p.reject(err)
     }
     return p.promise
   }
-  safe(op: any, data?: any): Promise<any> {
-    const work = this.write(op, data)
+  safe(op: any, data?: any, trace?: CaptureTrace): Promise<any> {
+    const work = this.write(op, data, trace)
     this.writes.add(work)
     return work.finally(() => this.writes.delete(work))
   }
-  async write(op: any, data: any) {
+  async write(op: any, data: any, trace?: CaptureTrace) {
     if (!this.config.enabled) return
     // Keep a durable, redacted copy until SQLite confirms the transaction.
     let file
     try {
       if (op !== 'media') {
-        const next = this.admission.then(() => this.recovery.save(op, data))
-        this.admission = next.catch(() => {})
         try {
-          file = await next
+          file = await this.recovery.save(op, data)
         } catch {
           this.failed++
           console.error('[Stats] 写前暂存失败，尝试直接入库')
         }
       }
       if (this.draining && op !== 'media' && this.closing) throw Error('Draining')
+      if (trace) trace.writing = performance.now()
       const r = await this.call(op, data)
+      if (trace) trace.stored = performance.now()
       if (op !== 'media') this.invalidate(op === 'process' ? r : data)
       if (file)
         try {
@@ -180,17 +211,20 @@ export class Statistics {
       return r
     } catch (err) {
       this.failed++
-      console.error('[Stats] 统计写入失败', op, (err as any).code || 'storage error')
-      if (!file)
+      const kind = op === 'delivery' ? '发送' : op === 'process' && data.commandText ? '命令' : op === 'media' ? '媒体' : '消息'
+      writeLog('warn', 'Stats', [`${kind}统计写入失败 · ${(err as any).code || '存储异常'}`])
+      if (file) this.recovery.retain(file)
+      else
         try {
-          await this.recovery.save(op, data)
+          this.recovery.retain(await this.recovery.save(op, data))
         } catch {
           console.error('[Stats] 应急写入也失败，请检查磁盘与目录权限')
         }
     }
   }
   async capture(meta: any, input: any) {
-    if (!this.config.enabled || !input) return
+    if (!this.config.enabled || !input || this.waitingForStart) return
+    const start = performance.now()
     let event = input
     if (!event.normalized) {
       const source = String(meta?.source || meta?.adapter || event.source || '')
@@ -200,6 +234,11 @@ export class Statistics {
       if (typeof loaded.normalizeRaw !== 'function') return
       event = await loaded.normalizeRaw(input, meta)
       if (!event) return
+    }
+    // Reject delayed pre-start events before the recovery inbox or media queue sees them.
+    if (this.startAt) {
+      const at = event.at ?? event.receivedAt ?? Date.now()
+      if (at < this.startAt || eventTime(event.timestamp ?? event.message?.timestamp, at) < this.startAt) return
     }
     const rawScene = event.scene || event.message?.scene || 'private'
     const scene = rawScene === 'channel' ? 'guild_channel' : rawScene
@@ -234,7 +273,22 @@ export class Statistics {
       redacted: safe.redacted,
       request: normalized.request || randomUUID(),
     }
-    const result = await this.safe('capture', data)
+    const trace: CaptureTrace | undefined = normalized.requireDispatch && logger.logger.isLevelEnabled('debug')
+      ? { start, queued: performance.now() } : undefined
+    const result = await this.safe('capture', data, trace)
+    if (trace && result?.counts) {
+      trace.ready = performance.now()
+      result.counts.trace = trace
+    }
+    if (result?.duplicate) writeLog('debug', 'Stats', ['重复消息 · 未重复计数'])
+    if (result?.counts) {
+      if (normalized.requireDispatch) {
+        // Bound snapshots for events dropped by the adapter before dispatch.
+        if (this.receipts.size >= 4096) this.receipts.delete(this.receipts.keys().next().value!)
+        this.receipts.set(result.id, result.counts)
+      }
+      delete result.counts
+    }
     if (
       result?.id &&
       !result.duplicate &&
@@ -259,9 +313,10 @@ export class Statistics {
   }
   async delivery(meta: any, results: any, original: any, parts: any) {
     const deliveryScene = meta.scene === 'channel' ? 'guild_channel' : (meta.scene || 'group')
-    if (!this.config.enabled || !this.config.capture.outgoing || !this.config.capture[deliveryScene]) return
+    if (this.waitingForStart || !this.config.enabled || !this.config.capture.outgoing || !this.config.capture[deliveryScene]) return
     const request = randomUUID()
     const at = Date.now()
+    const timing = replyLogs.getStore()
     const sourceParts = Array.isArray(parts) ? parts : [parts]
     for (const [index, result] of results.entries()) {
       const msg = sourceParts[index] ?? original
@@ -271,15 +326,7 @@ export class Statistics {
           : Array.isArray(msg)
             ? msg.map(x => (typeof x === 'string' ? x : x?.text || '')).join('')
             : msg?.text || ''
-      const messageParts = (Array.isArray(msg) ? msg : [msg]).map(x => {
-        if (typeof x === 'string') return { type: 'text', text: x }
-        const type = x?.type || 'text'
-        if (type === 'text') return { type: 'text', text: x.text ?? x.data?.text ?? '' }
-        if (type === 'image') return { type: 'image', url: x.url ?? x.file ?? x.data?.file }
-        if (['at', 'mention'].includes(type)) return { type: 'mention', id: x.qq ?? x.user_id ?? x.data?.qq }
-        if (type === 'reply') return { type: 'reply', id: x.id ?? x.data?.id }
-        return { ...x, type, data: x.data }
-      })
+      const messageParts = (Array.isArray(msg) ? msg : [msg]).map(deliveryPart)
       const event = {
         normalized: true,
         source: meta.source || meta.adapter || 'unknown',
@@ -314,14 +361,22 @@ export class Statistics {
           audit_id: result.audit_id,
         },
         ms: meta.ms,
-        plugin: meta.plugin,
+        plugin: meta.plugin || (meta.origin === 'reply' ? timing?.plugin : undefined),
       }
-      await this.safe('delivery', event)
+      const { raw, redacted } = snapshot({ message: event.message, meta: event.meta })
+      const saved = await this.safe('delivery', { ...event, ...raw, redacted })
+      if (saved?.counts) logDelivery(saved.counts)
+    }
+    if (timing) {
+      timing.archiveMs = (timing.archiveMs ?? 0) + Date.now() - at
+      if (Number.isFinite(meta.ms)) timing.adapterMs = (timing.adapterMs ?? 0) + meta.ms
     }
   }
   async admit(id: any) {
     try {
-      const row: any = await this.call('admit', { id })
+      const counts = this.receipts.get(id)
+      const row: any = await this.call('admit', { id, debug: counts?.scene === 'group' })
+      if (counts && row?.group) Object.assign(counts, row.group)
       if (row) this.invalidate(row)
       return row?.preview
     } catch {
@@ -331,6 +386,7 @@ export class Statistics {
     }
   }
   process(data: any) {
+    this.receipts.delete(data.id)
     return this.safe('process', { ...data, request: randomUUID() })
   }
   invalidate(e?: any) {
@@ -405,12 +461,21 @@ export class Statistics {
   rank(o: any) {
     return this.query('rank', o)
   }
+  lookupTarget(o: any) {
+    return this.call('lookupTarget', o)
+  }
+  accountReport(account: string) {
+    return this.call('accountReport', { account })
+  }
+  robots(o: any) {
+    return this.query('robotStats', o)
+  }
   commands(o: any) {
     return this.query('commandStats', o)
   }
   /** 渲染明细写入：best-effort，不阻塞渲染，也不走恢复日志 */
   renderEvent(data: any) {
-    if (!this.config.enabled || !this.worker || this.dead) return Promise.resolve()
+    if (!this.config.enabled || !this.worker || this.dead || this.waitingForStart || data?.ts < this.startAt) return Promise.resolve()
     return this.call('renderEvent', data).catch(() => {})
   }
   /** 渲染统计查询（明细表直接聚合，不做缓存以免看到旧数据） */
@@ -435,6 +500,8 @@ export class Statistics {
           ...(await this.call('health')),
           cache: { ...this.cacheMetrics },
           queue: this.pending.size,
+          writing: this.writes.size,
+          oldestMs: Math.round(performance.now() - (this.pending.values().next().value?.queuedAt ?? performance.now())),
           recovery: this.recovery.count,
           writeErrors: this.failed,
         }
@@ -458,6 +525,7 @@ export class Statistics {
     return this.shutdown
   }
   async drain() {
+    clearInterval(this.backupTimer)
     if (!this.worker || this.dead || this.closing) return
     this.draining = true
     while (this.writes.size) await Promise.allSettled([...this.writes])

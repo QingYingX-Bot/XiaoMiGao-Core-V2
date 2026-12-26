@@ -8,6 +8,9 @@ import { stopChild } from '../../lib/core/process-child.js'
 function workerAlive(child) {
   return !!child?.pid && child.exitCode == null && child.signalCode == null
 }
+function validScale(value) {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0.01 && value <= 8
+}
 
 /** Each backend owns an isolated native engine process; no shared singleton is stopped. */
 export class ShotiumBackend {
@@ -18,10 +21,12 @@ export class ShotiumBackend {
   pending = new Map()
   sequence = 0
   closed = false
+  lastStats = null
   constructor(config = {}) {
     this.config = config; this.starts=[]; this.engine=null
     for(const value of [config.cache?.enabled,config.log?.enabled,config.html?.retain,config.debug?.enabled])if(value!==undefined&&typeof value!=='boolean')throw Error('Invalid Shotium boolean option')
     for(const n of [config.timeout ?? 15000,config.worker?.max_restarts ?? 3,config.worker?.restart_window ?? 60000])if(!Number.isSafeInteger(n)||n<1)throw Error('Invalid Shotium limits')
+    if(config.scale!==undefined&&!validScale(config.scale))throw Error('Invalid Shotium scale')
   }
   status(){return {running:!!this.child, pending:this.pending.size, runtime:this.paths?.session, engine:this.engine, closed:this.closed}}
   log(text){if(this.config.log?.enabled===false)return;const file=path.join(this.paths.logs,new Date().toISOString().slice(0,10)+'.log');try{if(!fs.existsSync(file)||fs.statSync(file).size<1048576)fs.appendFileSync(file,String(text).slice(0,4096)+'\n')}catch{}}
@@ -55,13 +60,18 @@ export class ShotiumBackend {
       if(this.closed)throw new Error('Shotium disposed')
       if(data.imgType&&!['png','jpeg','webp'].includes(data.imgType))throw Error('Unsupported Shotium image format')
       const html=Renderer.readTpl(data.tplFile)
-      if(!html || /<script\b/i.test(html))return false
+      if(!html || /<script\b/i.test(html) || /<script\b/i.test(String(data.documentHtml || '')))return false
+      const scale = data.scale ?? this.config.scale
+      if(scale!==undefined&&!validScale(scale))throw Error('Invalid Shotium scale')
       const child=this.start(),id=++this.sequence
       const file=Renderer.dealTpl(name,{...data,__renderOutputDir:this.paths.html});if(!file)return false
       const options={file:path.resolve(file),allowFileAccess:true,type:data.imgType || 'png',
         selector:data.selector || (String(html).includes('id="container"') ? '#container' : 'body'),
         pageGotoParams:{timeout:this.config.timeout ?? 15000},
         ...(data.quality === undefined ? {} : {quality:data.quality}),
+        ...(scale === undefined ? {} : {scale}),
+        ...(data.viewport === undefined ? {} : {viewport:data.viewport}),
+        ...(data.expandViewport === undefined ? {} : {expandViewport:data.expandViewport}),
         ...(data.omitBackground === undefined ? {} : {omitBackground:data.omitBackground})}
       if(data.multiPage)options.tile={height:data.multiPageHeight || 4000}
       return new Promise((resolve,reject)=>{
@@ -71,6 +81,9 @@ export class ShotiumBackend {
       }).then(payload=>{
         const result=Array.isArray(payload)?payload:(payload?.images ?? payload?.image ?? payload)
         if(payload && !Array.isArray(payload) && payload.stats) this.lastStats=payload.stats
+        if(payload?.stats && result && typeof result==='object'){
+          try{Object.defineProperty(result,'__renderStats',{value:payload.stats,configurable:true})}catch{}
+        }
         if(this.config.debug?.enabled){for(const [i,img] of (Array.isArray(result)?result:[result]).entries())fs.writeFileSync(path.join(this.paths.output,`${Date.now()}-${id}-${i}.${data.imgType||'png'}`),img)}
         return result
       }).finally(()=>{if(!this.config.html?.retain)fs.rmSync(file,{force:true})})

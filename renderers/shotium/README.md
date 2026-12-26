@@ -18,7 +18,7 @@ runtime/<实例名>-<实例摘要>/
 
 Worker 的 cwd、TMPDIR、TMP、TEMP 均指向该目录下对应位置。缓存默认启用，在同一 Worker 重建时复用。正常关闭默认删除整个 session，因此不跨框架重启保留缓存。异常强杀可能留下 session，确认对应实例已停止后可以人工清理。日志每天一个文件，每文件最多约 1 MiB，启动时清理超过保留天数的日志。调试输出仅显式启用时写入 output，需要操作者按需清理。
 
-用户设置位于实例 `config/renderers/shotium.yaml`。默认设置见 `defaults/renderers/shotium.yaml`。`cache.enabled` 控制缓存，`html.retain` 保留 session 供排查，`debug.enabled` 保存最终图片。`worker.max_restarts` 和 `restart_window` 控制懒启动重建频率。原生 SDK 与二进制继续由项目根依赖和锁文件管理。
+用户设置位于实例 `config/renderers/shotium.yaml`。默认设置见 `defaults/renderers/shotium.yaml`。默认 `scale: 2`，渲染请求里的 `scale` 优先；`cache.enabled` 控制引擎 HTTP 磁盘缓存，`html.retain` 保留 session 供排查，`debug.enabled` 保存最终图片。`worker.max_restarts` 和 `restart_window` 控制懒启动重建频率。原生 SDK 与二进制继续由项目根依赖和锁文件管理。
 
 ## 模板与生命周期
 

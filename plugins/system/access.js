@@ -4,6 +4,8 @@ import { MiGaoPlugin, cfg } from 'migao'
  * 自动同意好友请求（config/permissions.yaml → autoFriend: 1）
  */
 export class AutoFriend extends MiGaoPlugin {
+  displayName = '自动同意好友'
+
   constructor() {
     super({
       name: 'autoFriend',
@@ -27,6 +29,8 @@ export class AutoFriend extends MiGaoPlugin {
  * 群邀请处理（config/permissions.yaml → autoGroup: 0 仅主人 / 1 所有人）
  */
 export class Invite extends MiGaoPlugin {
+  displayName = '群邀请处理'
+
   constructor() {
     super({
       name: 'invite',
@@ -70,6 +74,8 @@ function masterIds() {
  * 这个区分只能靠成员表推：icqq 的群成员增加通知里没有邀请人字段（TRSS 同样拿不到）。
  */
 export class AutoQuit extends MiGaoPlugin {
+  displayName = '自动退群'
+
   constructor() {
     super({
       name: 'notice',

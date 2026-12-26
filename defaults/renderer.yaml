@@ -2,3 +2,11 @@ name: null
 concurrency: 2
 max_pending: 64
 init_timeout_ms: 10000
+cache:
+  enabled: true
+  ttl_ms: 300000
+  max_entries: 50
+  max_bytes: 67108864 # 内存图片总预算 64 MiB
+  disk:
+    enabled: false
+    max_entries: 200

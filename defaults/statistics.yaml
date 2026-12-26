@@ -1,7 +1,9 @@
 enabled: true
+start_at: ''
 timezone: Asia/Shanghai
 database:
   batch_size: 100
+  backup_hours: 0 # 自动校验备份间隔，0 关闭；自动备份仅保留最近 3 份
   busy_timeout_ms: 5000
 capture:
   group: true

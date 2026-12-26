@@ -8,6 +8,7 @@ import timers from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import puppeteer from 'puppeteer'
 import Renderer from '../../../lib/render/Renderer.js'
+import { formatBytes, formatLabel, inspectImage, summarizeImages } from '../../../lib/render/image.js'
 
 
 import discovery from '../../../src/build/browser-discovery.cjs'
@@ -51,6 +52,10 @@ export async function resolveBrowserBinary(p) {
   return ''
 }
 
+function validScale(value) {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0.01 && value <= 8
+}
+
 export default class Puppeteer extends Renderer {
   constructor(config) {
     super({
@@ -87,6 +92,7 @@ export default class Puppeteer extends Renderer {
       this.config.wsEndpoint = config.puppeteerWS
     this.puppeteerTimeout = config.puppeteerTimeout || 0
     this.pageGotoParams = config.pageGotoParams || { timeout: 120000, waitUntil: 'networkidle2' }
+    if (this.config.scale !== undefined && !validScale(this.config.scale)) throw Error('Invalid Puppeteer scale')
   }
 
   /** 初始化 chromium（并发安全） */
@@ -295,6 +301,16 @@ export default class Puppeteer extends Renderer {
 
     try {
       page = await browser.newPage()
+      const scale = data.scale ?? this.config.scale
+      if (scale !== undefined && !validScale(scale)) throw Error('Invalid Puppeteer scale')
+      if (scale !== undefined) {
+        const current = page.viewport() || { width: 800, height: 600 }
+        await page.setViewport({
+          width: data.viewport?.width ?? current.width,
+          height: data.viewport?.height ?? current.height,
+          deviceScaleFactor: scale,
+        })
+      }
       const pageGotoParams = { ...this.pageGotoParams, ...data.pageGotoParams }
       await page.goto(pathToFileURL(path.resolve(savePath)).href, pageGotoParams)
       const body = (await page.$('#container')) || (await page.$('body'))
@@ -319,10 +335,11 @@ export default class Puppeteer extends Renderer {
         buff = await body.screenshot(randData)
         if (!Buffer.isBuffer(buff)) buff = Buffer.from(buff)
         this.renderNum++
-        const kb = `${(buff.length / 1024).toFixed(2)}KB`
+        const info = inspectImage(buff, randData.type)
+        const dims = info.width && info.height ? ` ${info.width}×${info.height}` : ''
         Bot.makeLog(
-          'mark',
-          `生成图片 · ${name} · ${kb} · ${Date.now() - start}ms · 本次进程累计第 ${this.renderNum} 张`,
+          'debug',
+          `生成图片 · ${name} · ${formatLabel(info.format)}${dims} · ${formatBytes(buff.length)} · ${Date.now() - start}ms · 本次进程累计第 ${this.renderNum} 张`,
           'Render',
         )
         ret.push(buff)
@@ -331,12 +348,14 @@ export default class Puppeteer extends Renderer {
           await page.setViewport({
             width: boundingBox.width,
             height: pageHeight + 100,
+            ...(scale === undefined ? {} : { deviceScaleFactor: scale }),
           })
         for (let i = 1; i <= num; i++) {
           if (i !== 1 && i === num)
             await page.setViewport({
               width: boundingBox.width,
               height: parseInt(String(boundingBox.height), 10) - pageHeight * (num - 1),
+              ...(scale === undefined ? {} : { deviceScaleFactor: scale }),
             })
           if (i !== 1 && i <= num) await page.evaluate(h => window.scrollBy(0, h), pageHeight)
 
@@ -350,10 +369,11 @@ export default class Puppeteer extends Renderer {
           ret.push(buff)
         }
         if (num > 1) {
-          const total = (ret.reduce((n, b) => n + b.length, 0) / 1024).toFixed(2)
+          const summary = summarizeImages(ret, randData.type)
+          const dims = summary.width && summary.height ? ` ${summary.width}×${summary.height}` : ''
           Bot.makeLog(
-            'mark',
-            `生成长图 · ${name} · ${num} 页 · 共 ${total}KB · 页面高 ${Math.round(boundingBox.height)}px · ${Date.now() - start}ms`,
+            'debug',
+            `生成长图 · ${name} · ${num} 页 · ${formatLabel(summary.format)}${dims} · 共 ${formatBytes(summary.bytes)} · 页面高 ${Math.round(boundingBox.height)}px · ${Date.now() - start}ms`,
             'Render',
           )
         }

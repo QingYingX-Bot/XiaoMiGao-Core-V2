@@ -68,7 +68,7 @@ test('Z172/190 migrate a v1 fixture, reject schema drift and leave offline reads
   for (const args of [['status'], ['verify', '--deep']]) {
     const r = JSON.parse(execFileSync(process.execPath, ['migao.mjs', 'stats', ...args], { env, encoding: 'utf8' }))
     assert.equal(r.readonly, true)
-    assert.equal(r.schema, 5)
+    assert.equal(r.schema, 6)
   }
   assert.deepEqual(readFileSync(file), before)
   assert.deepEqual(readdirSync(dir).sort(), ['backups', 'statistics.sqlite'])
@@ -295,4 +295,152 @@ test('Z178 archive precedes dispatch, only confirmed eligibility enters ranks', 
   } finally {
     db.close()
   }
+})
+
+test('delivery keeps media metadata, never archives binary bodies or signed URLs, and survives reparse', async t => {
+  const { open, paths, cfg } = init(t)
+  const s = new Statistics(paths, null, cfg)
+  const file = Buffer.alloc(1595802, 137)
+  const msg = [
+    { type: 'image', file, width: 1480, height: 4604 },
+    { type: 'image', data: { file: 'base64://YWJj' } },
+    { type: 'record', file: new Uint8Array(2048) },
+    { type: 'video', url: 'https://example.org/m.mp4?token=private' },
+    { type: 'file', name: 'note.txt', file: '/private/note.txt' },
+    { type: 'node', data: [{ type: 'image', file }, { type: 'image', file: '/private/path', url: 'https://example.org/image?v=private' }] },
+  ]
+  let journal
+  const save = s.recovery.save.bind(s.recovery)
+  s.recovery.save = async (op, data) => {
+    if (op === 'delivery') journal = JSON.stringify(data)
+    return save(op, data)
+  }
+  await s.start()
+  try {
+    await s.delivery({ ...meta, scene: 'private', target: 'u', ms: 123 }, [{ id: 'img', status: 'sent' }], msg, [msg])
+    assert.equal(s.failed, 0)
+  } finally { await s.close() }
+  assert.equal(msg[0].file, file)
+  assert.ok(journal.length < 4096)
+  assert.doesNotMatch(journal, /v=private|token=|base64:|\/private\//)
+  const db = open()
+  try {
+    const delivery = db.get('SELECT duration_ms,length(payload_json) n FROM message_deliveries')
+    assert.equal(delivery.duration_ms, 123)
+    assert.ok(delivery.n < 4096)
+    assert.ok(db.get('SELECT payload_size FROM message_payloads').payload_size < 4096)
+    const attachments = db.all('SELECT * FROM message_attachments ORDER BY id')
+    assert.equal(attachments[0].file_size, file.length)
+    assert.equal(attachments[0].width, 1480)
+    assert.equal(attachments[0].source_url, null)
+    assert.equal(attachments[1].file_size, 3)
+    assert.equal(attachments[2].file_size, 2048)
+    assert.equal(attachments[3].source_url, 'https://example.org/m.mp4')
+    assert.equal(attachments[4].filename, 'note.txt')
+    await db.rebuild({ reparse: true })
+    assert.equal(db.verify({ deep: true }).ok, true)
+    assert.equal(db.overview().sendAll, 1)
+  } finally { db.close() }
+})
+
+test('formal start gates capture, delivery, media and rendering; exact boundary accepted without restart', async t => {
+  const { statisticsStart } = await import('../../../lib/statistics/start.js')
+  const { replyLogs } = await import('../../../lib/statistics/log-counts.js')
+  const { paths, cfg, dir, open } = init(t)
+  cfg.start_at = '2027-01-01T00:00:00+08:00'
+  const boundary = statisticsStart(cfg.start_at)
+  assert.equal(boundary, Date.UTC(2026, 11, 31, 16))
+  assert.throws(() => statisticsStart('2027-01-01 00:00:00'))
+  assert.throws(() => statisticsStart('2027-02-29T00:00:00Z'))
+  const now = t.mock.method(Date, 'now', () => boundary - 1)
+  const stats = new Statistics(paths, null, cfg)
+  const reply = () => stats.delivery({ ...meta, scene: 'private', target: 'u', origin: 'reply' }, [{ id: 'out', status: 'sent' }], 'ok', [])
+  await stats.start()
+  try {
+    assert.equal(stats.waitingForStart, true)
+    assert.equal(await stats.capture(meta, messageEvent('early')), undefined)
+    await reply()
+    await stats.renderEvent({ templateKey: 'early', ts: boundary - 1 })
+    assert.deepEqual(readdirSync(join(dir, 'recovery')), [])
+    now.mock.mockImplementation(() => boundary)
+    assert.equal(stats.waitingForStart, false)
+    assert.equal(await stats.capture(meta, messageEvent('late', {timestamp: (boundary - 1000) / 1000})), undefined)
+    assert.ok((await stats.capture(meta, messageEvent('exact'))).id)
+    await replyLogs.run({ plugin: '帮助', lines: [] }, reply)
+  } finally { await stats.close() }
+  const db = open()
+  try {
+    assert.equal(db.overview().recvAll, 1)
+    assert.equal(db.overview().sendAll, 1)
+    assert.equal(db.get('SELECT plugin_name FROM message_deliveries').plugin_name, '帮助')
+    assert.equal(db.get('SELECT count(*) n FROM render_events').n, 0)
+  } finally { db.close() }
+})
+
+test('batched recovery retains partial commits and replays request ids only once', async t => {
+  const { paths, cfg } = init(t)
+  const s = new Statistics(paths, null, cfg)
+  await s.start()
+  const call = s.call.bind(s)
+  s.call = (op, value) => op === 'capture' && value.message.id === 'lost'
+    ? Promise.reject(Error('simulated lost commit')) : call(op, value)
+  try {
+    await Promise.all(['ok','lost','also-ok'].map(id => s.capture(meta, messageEvent(id))))
+    assert.equal(s.recovery.count, 1)
+    assert.equal(readdirSync(s.recovery.root).length, 1)
+    assert.equal((await s.overview()).recvAll, 2)
+  } finally { await s.close() }
+  const restored = new Statistics(paths, null, cfg)
+  await restored.start()
+  try {
+    assert.equal((await restored.overview()).recvAll, 3)
+    assert.equal((await restored.health()).recovery, 0)
+    assert.equal((await restored.call('verify', {deep:true})).ok,true)
+  } finally { await restored.close() }
+})
+
+test('automatic backups are verified, bounded and never rotate manual backups', async t => {
+  const { open, dir, cfg } = init(t)
+  cfg.media.min_free_mb = 1
+  const db = open()
+  try {
+    db.ingest(messageEvent('backup'))
+    const manual = await db.backup()
+    for (let i=0; i<4; i++) await db.backup({automatic:true})
+    assert.equal(readdirSync(join(dir,'backups')).length, 4)
+    const copy = new DatabaseSync(manual, { readOnly:true })
+    try { assert.equal(copy.prepare('select count(*) n from messages').get().n, 1) }
+    finally { copy.close() }
+  } finally { db.close() }
+})
+
+test('one failed recovery entry does not block the rest of its batch', async t => {
+  const { dir } = init(t)
+  const { Recovery } = await import('../../../lib/statistics/recovery.js')
+  const journal = new Recovery(dir)
+  await Promise.all(['a', 'b', 'c'].map(request => journal.save('capture', { request })))
+  const replay = new Recovery(dir)
+  const restored = []
+  await replay.recover(async (_, data) => {
+    if (data.request === 'b') throw Error('unavailable')
+    restored.push(data.request)
+  })
+  assert.deepEqual(restored, ['a', 'c'])
+  assert.equal(replay.count, 1)
+  assert.equal(readdirSync(journal.root).length, 1)
+  await new Recovery(dir).recover(async () => {})
+  assert.deepEqual(readdirSync(journal.root), [])
+})
+
+test('a broken temporary command counter cannot roll back processing and reseeds on the next hit', t => {
+  const db = init(t).open()
+  t.after(() => db.close())
+  const handle = request => db.tx(() => {
+    const row = db.ingest({ ...messageEvent(request), request })
+    return db.process({ id: row.id, result: 'handled', commandText: '#example', request: 'process-' + request })
+  })
+  db.sql.exec('CREATE TEMP TABLE log_commands(incompatible INTEGER)')
+  assert.equal(handle('first').commands, undefined)
+  assert.equal(db.logCountFailures, 1)
+  assert.equal(handle('second').commands.calls, 2)
 })
