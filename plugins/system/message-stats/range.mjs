@@ -50,7 +50,7 @@ function normalize(keyword) {
   if (!keyword) return ''
   return keyword
     .trim()
-    .replace(/^[#/]+/, '')
+    .replace(/^#+/, '')
     .replace(/\s+/g, '')
     .replace(/[\uFF10-\uFF19]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
 }

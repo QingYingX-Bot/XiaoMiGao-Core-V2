@@ -151,3 +151,19 @@ test('status footers omit the extra divider line below the card grid', () => {
   assert.match(reportFooter('flat report'), /border-top:1px solid/)
   assert.doesNotMatch(reportFooter('status report', undefined, { divider: false }), /border-top/)
 })
+
+test('pro status two-column panels omit bottom borders on both columns last rows', () => {
+  const html = buildStatusProHtml(fixture())
+  const system = html.slice(html.indexOf('系统信息'))
+  const systemRows = new Map([...system.matchAll(/<div style="display:flex;gap:12px;padding:6px 0;([^"]*)">\s*<div[^>]*>([^<]+)<\/div>/g)].map((m) => [m[2], m[1]]))
+  assert.doesNotMatch(systemRows.get('适配器') || '', /border-bottom/)
+  assert.doesNotMatch(systemRows.get('辅助适配器') || '', /border-bottom/)
+  assert.match(systemRows.get('渲染后端') || '', /border-bottom/)
+
+  const services = html.slice(html.indexOf('数据服务'))
+  const kvRows = new Map([...services.matchAll(/<div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:7px 0;([^"]*)">\s*<div style="color:[^"]+;flex:none">([^<]+)<\/div>/g)].map((m) => [m[2], m[1]]))
+  for (const label of ['OPS', '命中率', '报表队列', '计数异常'])
+    assert.doesNotMatch(kvRows.get(label) || '', /border-bottom/, label)
+  assert.match(kvRows.get('命令') || '', /border-bottom/)
+  assert.match(kvRows.get('结构版本') || '', /border-bottom/)
+})

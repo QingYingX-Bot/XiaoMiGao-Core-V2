@@ -42,7 +42,7 @@ export class Restart extends MiGaoPlugin {
       priority: -Infinity,
       rule: [
         { reg: '^#重启$', fnc: 'restart', permission: 'master' },
-        { reg: '^#?(关机|停机)$', fnc: 'stop', permission: 'master' },
+        { reg: '^#(关机|停机)$', fnc: 'stop', permission: 'master' },
       ],
     })
     if (e) this.e = e
@@ -223,7 +223,7 @@ export class RecallReply extends MiGaoPlugin {
       dsc: '撤回回复消息',
       event: 'message',
       priority: -Infinity,
-      rule: [{ reg: '^#?撤回$', fnc: 'recall', permission: 'master' }],
+      rule: [{ reg: '^#撤回$', fnc: 'recall', permission: 'master' }],
     })
   }
 

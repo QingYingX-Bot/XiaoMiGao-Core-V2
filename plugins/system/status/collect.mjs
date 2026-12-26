@@ -204,7 +204,9 @@ async function collectRedis(deps, force) {
     const info = await withTimeout(Promise.resolve().then(() => redis.info?.()), 1500, '')
     const map = parseRedisInfo(info)
     const connected = redis?.isOpen !== false && redis?.isReady !== false
-    const dbMatch = String(map.db0 ?? '').match(/keys=(\d+)(?:,expires=(\d+))?(?:,avg_ttl=(\d+))?/)
+    const configuredDb = Number(deps?.cfg?.redis?.db)
+    const dbIndex = Number.isSafeInteger(configuredDb) && configuredDb >= 0 ? configuredDb : Number(redis?.options?.database ?? 0)
+    const dbMatch = String(map[`db${dbIndex}`] ?? '').match(/keys=(\d+)(?:,expires=(\d+))?(?:,avg_ttl=(\d+))?/)
     const hits = num(map.keyspace_hits), misses = num(map.keyspace_misses)
     return {
       available: true, connected,
@@ -338,7 +340,7 @@ async function collectAccounts(deps, sqlite, force) {
     })
   }
   const root = stats?.dir || path.join(os.tmpdir(), 'migao-status-avatars')
-  const hosts = deps?.cfg?.ranking?.avatar_hosts || []
+  const hosts = deps?.Bot?.statistics?.config?.ranking?.avatar_hosts ?? deps?.cfg?.statistics?.ranking?.avatar_hosts ?? []
   await Promise.all(out.map(async (a) => {
     const sources = a.avatarSources || (a.avatar ? [a.avatar] : [])
     if (!sources.length || /^data:image\//i.test(a.avatar)) return

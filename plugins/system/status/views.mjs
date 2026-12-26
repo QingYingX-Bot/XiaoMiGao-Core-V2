@@ -55,6 +55,10 @@ function kv(label, value, { strong = false, color = C.ink, last = false } = {}) 
   </div>`
 }
 
+function kvGrid(items) {
+  return `<div style="display:grid;grid-template-columns:1fr 1fr;column-gap:18px">${items.map(([label, value], i) => kv(label, value, { last: i >= items.length - 2 })).join('')}</div>`
+}
+
 function miniMetric(label, value, { sub = '', color = C.ink } = {}) {
   return `<div style="min-width:0;padding:9px 10px;background:rgba(15,23,42,.025);border-radius:7px">
     <div style="font-size:11px;color:${C.sub};font-weight:600;line-height:1.4">${esc(label)}</div>
@@ -285,14 +289,22 @@ function sectionServices(s) {
   const redisBody = !redis.available
     ? `<div style="font-size:13px;color:${C.mute}">Redis 未配置或不可用</div>`
     : `<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;margin-bottom:6px"><b style="color:${C.ink}">${esc(redis.kind || 'Redis')}</b>${pill(redis.connected ? '已连接' : '连接异常', redis.connected ? '#15803D' : '#DC2626', redis.connected ? 'rgba(22,163,74,.08)' : 'rgba(220,38,38,.08)')}</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;column-gap:18px">${kv('版本', redis.version)}${kv('运行', redis.uptime)}${kv('内存', redis.memory)}${kv('峰值', redis.memoryPeak)}${kv('连接', redis.clients)}${kv('阻塞', redis.blocked)}${kv('DB', redis.db)}${kv('过期键', redis.expires)}${kv('命令', redis.commands)}${kv('OPS', redis.ops)}${kv('命中率', redis.hitRate, { last: true })}</div>`
+      ${kvGrid([
+        ['版本', redis.version], ['运行', redis.uptime], ['内存', redis.memory], ['峰值', redis.memoryPeak],
+        ['连接', redis.clients], ['阻塞', redis.blocked], ['DB', redis.db], ['过期键', redis.expires],
+        ['命令', redis.commands], ['OPS', redis.ops], ['命中率', redis.hitRate],
+      ])}`
   const dbStatus = db.offline ? '未就绪' : db.waiting ? '等待起点' : db.available ? '正常' : db.enabled ? '不可用' : '未开启'
   const dbColor = db.offline || (db.enabled && !db.available) ? '#DC2626' : db.waiting ? '#D97706' : db.available ? '#15803D' : C.mute
   const dbBody = !db.enabled
     ? `<div style="font-size:13px;color:${C.mute}">统计未开启</div>`
     : `<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;margin-bottom:6px"><b style="color:${C.ink}">SQLite 统计库</b>${pill(dbStatus, dbColor)}</div>
       ${db.waiting ? `<div style="font-size:12px;color:#B45309;margin-bottom:6px">统计起点 ${esc(db.startAt || '—')}</div>` : ''}
-      <div style="display:grid;grid-template-columns:1fr 1fr;column-gap:18px">${kv('结构版本', db.schema ? `v${db.schema}` : '—')}${kv('数据库', fmtBytes(db.databaseBytes))}${kv('WAL', fmtBytes(db.walBytes))}${kv('待处理', fmtCount(db.queue))}${kv('最老等待', fmtMs(db.oldestMs))}${kv('恢复记录', fmtCount(db.recovery))}${kv('写入异常', fmtCount(db.writeErrors))}${kv('报表队列', fmtCount(db.reports))}${kv('计数异常', fmtCount(db.logCountFailures), { last: true })}</div>`
+      ${kvGrid([
+        ['结构版本', db.schema ? `v${db.schema}` : '—'], ['数据库', fmtBytes(db.databaseBytes)], ['WAL', fmtBytes(db.walBytes)],
+        ['待处理', fmtCount(db.queue)], ['最老等待', fmtMs(db.oldestMs)], ['恢复记录', fmtCount(db.recovery)],
+        ['写入异常', fmtCount(db.writeErrors)], ['报表队列', fmtCount(db.reports)], ['计数异常', fmtCount(db.logCountFailures)],
+      ])}`
   const body = redis.available
     ? `<div style="display:flex;gap:26px"><div style="flex:1;min-width:0">${redisBody}</div><div style="flex:1;min-width:0;border-left:1px solid ${C.stroke};padding-left:26px">${dbBody}</div></div>`
     : `${redisBody}<div style="margin-top:12px;padding-top:12px;border-top:1px solid ${C.stroke}">${dbBody}</div>`
@@ -301,8 +313,9 @@ function sectionServices(s) {
 
 function sectionRenderAndNode(s) {
   const r = s.render || {}, fw = s.framework || {}
-  const backendRows = (r.backends || []).length
-    ? r.backends.map((b) => `<div style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid ${C.faint};font-size:13px"><div><b style="color:${C.ink}">${esc(b.id)}</b><span style="color:${C.mute};font-size:11px"> ${esc(b.type)}${b.id === r.preferred ? ' · 主后端' : ''}</span></div><div style="color:${b.failures >= 3 ? '#DC2626' : C.sub};font-weight:600">${esc(b.runtimeState)}${b.failures ? ` · 失败 ${b.failures}` : ''}</div></div>`).join('')
+  const backends = r.backends || []
+  const backendRows = backends.length
+    ? backends.map((b, i) => `<div style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;${i < backends.length - 1 ? `border-bottom:1px solid ${C.faint};` : ''}font-size:13px"><div><b style="color:${C.ink}">${esc(b.id)}</b><span style="color:${C.mute};font-size:11px"> ${esc(b.type)}${b.id === r.preferred ? ' · 主后端' : ''}</span></div><div style="color:${b.failures >= 3 ? '#DC2626' : C.sub};font-weight:600">${esc(b.runtimeState)}${b.failures ? ` · 失败 ${b.failures}` : ''}</div></div>`).join('')
     : `<div style="font-size:13px;color:${C.mute}">没有可用渲染后端</div>`
   const today = r.today
   const renderMetrics = today ? [
@@ -355,7 +368,7 @@ function sectionSystem(s) {
     ['渲染后端', renderer], ['适配器', adapters],
     ['辅助适配器', (fw.auxiliary || []).join(' / ') || '无'],
   ]
-  return reportSection({ title: '系统信息', note: '运行环境与组件', body: `<div style="display:grid;grid-template-columns:1fr 1fr;column-gap:26px">${rows.map(([k, v], i) => `<div style="display:flex;gap:12px;padding:6px 0;${i < rows.length - 1 ? `border-bottom:1px solid ${C.faint};` : ''}font-size:12px;line-height:1.6"><div style="width:72px;flex:none;color:${C.sub};font-weight:600">${esc(k)}</div><div style="flex:1;min-width:0;color:${C.ink};font-weight:600;word-break:break-word">${esc(v)}</div></div>`).join('')}</div>` })
+  return reportSection({ title: '系统信息', note: '运行环境与组件', body: `<div style="display:grid;grid-template-columns:1fr 1fr;column-gap:26px">${rows.map(([k, v], i) => `<div style="display:flex;gap:12px;padding:6px 0;${i < rows.length - 2 ? `border-bottom:1px solid ${C.faint};` : ''}font-size:12px;line-height:1.6"><div style="width:72px;flex:none;color:${C.sub};font-weight:600">${esc(k)}</div><div style="flex:1;min-width:0;color:${C.ink};font-weight:600;word-break:break-word">${esc(v)}</div></div>`).join('')}</div>` })
 }
 
 function accountBlockCompact(a) {

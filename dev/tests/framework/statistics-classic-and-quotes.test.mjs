@@ -131,7 +131,7 @@ test('Z216–221 old commands, hidden count, out-of-list self, escaped names, pe
   p.render = (_, v) => v.documentHtml
   p.reply = (x) => x
   const show = (cmd, extra = {}) => p.show({
-    msg: '/' + cmd,
+    msg: '#' + cmd,
     isGroup: true,
     account: { id: '456' },
     group_id: 'g',
@@ -151,7 +151,7 @@ test('Z216–221 old commands, hidden count, out-of-list self, escaped names, pe
   assert.match(html, /全部 · /)
   assert.match(html, /统计范围：不限/)
   assert.match(await show('水群周榜', { isGroup: false, isPrivate: true, group_id: undefined, statisticsIdentity: { account: '456', user: 'me' } }), /周榜 · 全部群/)
-  assert.match(await show('水群帮助'), /前缀 # 或/)
+  assert.match(await show('水群帮助'), /前缀 #/)
   assert.match(await show('水群清理缓存'), /仅主人/)
   assert.match(await show('水群刷新昵称', {
     isMaster: true,
@@ -166,7 +166,7 @@ test('Z216–221 old commands, hidden count, out-of-list self, escaped names, pe
   assert.match(await show('水群可见性 历史'), /隐藏历史/)
   assert.equal(rank().summary.msgCount, 3)
   cfg.ranking.format = 'text'
-  for (const cmd of ['水群年榜', '水群日榜', '水群月榜', '昨日水群榜', '上月水群榜', '统计范围', '总水群统计 all', '水群查询群列表', '水群机器人 群', '水群机器人 活跃', '水群统计', '水群查询', '水群帮助'])
+  for (const cmd of ['水群年榜', '水群日榜', '水群月榜', '昨日水群榜', '上月水群榜', '统计范围', '水群机器人 收发 all', '水群查询群列表', '水群机器人 群', '水群机器人 活跃', '水群统计', '水群查询', '水群帮助'])
     assert.ok((await show(cmd)).length > 5, cmd)
 })
 

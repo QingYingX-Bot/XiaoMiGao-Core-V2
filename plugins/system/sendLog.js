@@ -24,7 +24,7 @@ function localDay(now = new Date()) {
 function parseLogCommand(msg) {
   const text = String(msg ?? '').trim()
   const isError = text.includes('错误')
-  const rest = text.replace(/^#?(运行|错误)*日志/, '').trim()
+  const rest = text.replace(/^#(运行|错误)*日志/, '').trim()
   const match = rest.match(/^(\d+)(?:\s+(.*))?$/)
   const lineNum = match ? Math.max(1, Math.min(MAX_LINES, Number(match[1]))) : 100
   const keyWord = (match ? match[2] : rest)?.trim() || ''

@@ -18,11 +18,15 @@ function daySpan(from, to) {
 }
 
 function parseArgs(msg) {
-  const args = String(msg ?? '').replace(/^[#/](?:我的|本群|群|全局)?命令统计/, '').trim().split(/\s+/).filter(Boolean)
-  const personal = /^[#/]命令统计(?:\s|$)/.test(msg) && !['我的','本群','群','全局'].includes(args[0])
-  const target = personal && args.length && !RANGE_KEYS.has(args[0]) && !/^近?\d+[天日]$/.test(args[0]) && args[0] !== 'all'
+  const text = String(msg ?? '').trim()
+  const base = text.slice(1).split(/\s+/)[0]
+  const scope = ['我的命令统计', '群命令统计', '全局命令统计'].includes(base) ? base : '我的命令统计'
+  const args = text.replace(/^#(?:我的|群|全局)?命令统计/, '').trim().split(/\s+/).filter(Boolean)
+  const personal = base === '命令统计'
+  const oldScope = personal && ['我的', '本群', '群', '全局'].includes(args[0])
+  const target = personal && !oldScope && args.length && !RANGE_KEYS.has(args[0]) && !/^近?\d+[天日]$/.test(args[0]) && args[0] !== 'all'
     ? args.shift() : undefined
-  const invalid = personal && target && (args.length > 1 || (args.length && !RANGE_KEYS.has(args[0]) && !/^近?\d+[天日]$/.test(args[0])))
+  const invalid = oldScope || (personal && target && (args.length > 1 || (args.length && !RANGE_KEYS.has(args[0]) && !/^近?\d+[天日]$/.test(args[0]))))
   let rangeKey = '月'
   let limit = 10
   for (const arg of args) {
@@ -30,10 +34,7 @@ function parseArgs(msg) {
     else if (arg.toLowerCase() === 'all') limit = 200
     else if (/^\d+$/.test(arg)) limit = Math.max(1, Math.min(200, Number(arg)))
   }
-  const first = args[0]
-  const base = String(msg).slice(1).split(/\s+/)[0]
-  const scope = base === '命令统计' && ['我的', '本群', '群', '全局'].includes(first) ? first + base : base
-  return { rangeKey, limit, scope: personal ? '我的命令统计' : scope, target, invalid }
+  return { rangeKey, limit, scope, target, invalid }
 }
 
 /**
@@ -49,10 +50,10 @@ export default class CommandStats extends MiGaoPlugin {
       event: 'message',
       priority: 4000,
       rule: [
-        { event: 'message.private', reg: /^[#/](?:(?:群|本群)命令统计|命令统计\s+(?:群|本群))(?:\s+.*)?$/, fnc: 'groupOnly' },
-        { reg: /^[#/](?:我的命令统计|命令统计\s+我的)(?:\s+.*)?$/, fnc: 'show' },
-        { reg: /^[#/]命令统计(?:\s+.*)?$/, fnc: 'show' },
-        { reg: /^[#/](?:群|本群|全局)命令统计(?:\s+.*)?$/, fnc: 'show', permission: 'master' },
+        { event: 'message.private', reg: /^#群命令统计(?:\s+.*)?$/, fnc: 'groupOnly' },
+        { reg: /^#我的命令统计(?:\s+.*)?$/, fnc: 'show' },
+        { reg: /^#命令统计(?!\s+(?:我的|本群|群|全局)(?:\s|$))(?:\s+.*)?$/, fnc: 'show' },
+        { reg: /^#(?:群|全局)命令统计(?:\s+.*)?$/, fnc: 'show', permission: 'master' },
       ],
     })
   }
@@ -77,7 +78,7 @@ export default class CommandStats extends MiGaoPlugin {
     if (!global && !account) return this.reply('未能识别当前机器人账号')
     if (!global) query.account = account
     let scope = global ? '全局 · 所有机器人' : '当前机器人'
-    if (cmd === '群命令统计' || cmd === '本群命令统计') {
+    if (cmd === '群命令统计') {
       if (this.e.isPrivate || !(this.e.isGroup || this.e.group_id)) return this.groupOnly()
       query.group = currentGroup(this.e)
       if (!query.group) return this.reply('未能识别当前群')

@@ -29,7 +29,7 @@ export default class Help extends MiGaoPlugin {
        */
       priority: 4000,
       rule: [
-        { reg: '^#(米糕|MiGao|migao|玖璃|JiuLi|jiuli)(帮助|菜单)$', fnc: 'help' },
+        { reg: '^#(米糕|MiGao|migao)(帮助|菜单)$', fnc: 'help' },
         { reg: '^#帮助$', fnc: 'help' },
         { reg: '^#(插件列表|功能列表|指令列表)$', fnc: 'pluginList', permission: 'master' },
       ],

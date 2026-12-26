@@ -23,17 +23,17 @@ export default class MessageStats extends MiGaoPlugin {
       event: 'message',
       priority: 300,
       rule: [
-        { reg: /^[#/](机器人统计|全局消息统计|水群机器人\s+全局)(?:\s+(?:日|周|月|年|总|今日|本周|本月|今年|累计|近?\d+天))?$/, fnc: 'robots', permission: 'master' },
+        { reg: /^#机器人统计(?:\s+(?:日|周|月|年|总|今日|本周|本月|今年|累计|近?\d+[天日]))?$/, fnc: 'robots', permission: 'master' },
         {
-          reg: /^[#/](水群可见性|水群刷新昵称|水群清理缓存)(?:\s.*)?$/,
+          reg: /^#(水群可见性|水群刷新昵称|水群清理缓存)(?:\s.*)?$/,
           fnc: 'show',
           permission: 'master',
         },
         {
-          reg: /^[#/](水群(日|周|月|年|总)?榜|昨日水群榜|上月水群榜|水群统计|消息统计|我的统计|水群信息|我的水群|水群查询群列表|水群查询|水群总统计|总水群统计|机器人发言|机器人群排行|水群机器人|统计范围|水群帮助)(?:\s.*)?$/,
+          reg: /^#(?!水群机器人\s+全局(?:\s|$)|水群统计\s+榜(?:\s|$))(水群(日|周|月|年|总)?榜|昨日水群榜|上月水群榜|水群统计|我的统计|水群信息|水群查询群列表|水群查询|水群机器人|统计范围|水群帮助)(?:\s.*)?$/,
           fnc: 'show',
         },
-        { reg: /^[#/]水群(校验|重算|重解析|备份|健康)$/, permission: 'master', fnc: 'manage' },
+        { reg: /^#水群(校验|重算|重解析|备份|健康)$/, permission: 'master', fnc: 'manage' },
       ],
     })
   }
@@ -42,7 +42,7 @@ export default class MessageStats extends MiGaoPlugin {
     if (!Bot.statistics?.config?.enabled) return this.reply('消息统计未开启')
     if (Bot.statistics.waitingForStart) return this.reply('统计尚未开始 · ' + Bot.statistics.config.start_at)
     const words = e.msg.trim().split(/\s+/)
-    return robotSummary(this, words.slice(words[0].slice(1) === '水群机器人' ? 2 : 1))
+    return robotSummary(this, words.slice(1))
   }
   async manage(e) {
     if (!e.isMaster) return false
@@ -86,26 +86,21 @@ export default class MessageStats extends MiGaoPlugin {
     if (!stats?.config.enabled) return this.reply('消息统计未开启')
     let [cmd, ...args] = e.msg.slice(1).trim().split(/\s+/)
     if (cmd === '水群统计') {
+      if (args[0] === '榜') return false
       const actions = new Map([['帮助', '水群帮助'], ['信息', '水群信息'], ['范围', '统计范围']])
-      if (args[0] === '榜') {
-        const range = args[1] || '月'
-        if (!['日','周','月','年','总','昨日','上月'].includes(range)) return this.reply('榜单周期：日、周、月、年、总、昨日、上月')
-        cmd = ['昨日','上月'].includes(range) ? range + '水群榜' : '水群' + range + '榜'
-      } else if (actions.has(args[0])) cmd = actions.get(args[0])
+      if (actions.has(args[0])) cmd = actions.get(args[0])
     } else if (cmd === '水群查询') {
       if (args[0] === '消息') cmd = '我的统计'
       if (args[0] === '群列表') cmd = '水群查询群列表'
     } else if (cmd === '水群机器人') {
-      if (args[0] === '全局') return this.robots(e)
+      if (args[0] === '全局') return false
       if (args[0] === '收发') {
-        cmd = '消息统计'
+        cmd = '水群机器人收发'
         args.shift()
       }
     }
     if (stats.waitingForStart && !['水群帮助','水群可见性','水群清理缓存','水群刷新昵称'].includes(cmd))
       return this.reply('统计尚未开始 · ' + stats.config.start_at)
-    if (cmd === '机器人群排行') args.unshift('群')
-    if (cmd === '机器人发言' && !args.length) args.push('月')
     const id = e.statisticsIdentity || {}
     let account = currentAccount(e)
     let group = currentGroup(e)
@@ -124,7 +119,7 @@ export default class MessageStats extends MiGaoPlugin {
     let robotReport = false
     let accountName
     if (cmd === '水群统计' || cmd === '水群查询' || (cmd === '水群机器人' &&
-        (!args.length || !/^(群|活跃|日|周|月|年|总|今日|今天|本周|本月|今年|累计|近?\d+天)$/.test(args[0])))) {
+        (!args.length || !/^(群|活跃|日|今天|今日|当天|周|本周|这周|月|本月|这个月|年|今年|本年|总|全部|累计|历史|所有|近?\d+[天日])$/.test(args[0])))) {
       const kind = cmd === '水群查询' ? 'user' : cmd === '水群统计' ? 'group' : 'account'
       const target = await resolveTarget(e, kind, args, account)
       if (target.error) return this.reply(target.error)
@@ -137,7 +132,7 @@ export default class MessageStats extends MiGaoPlugin {
         account = target.id
         accountName = target.name
         robotReport = true
-        cmd = '消息统计'
+        cmd = '水群机器人收发'
       }
       args = []
     }

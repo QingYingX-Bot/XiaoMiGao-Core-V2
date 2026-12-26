@@ -55,7 +55,7 @@ export default class Master extends MiGaoPlugin {
   /** @用户 或消息里直接写 QQ 号 */
   getTargetQQ() {
     if (this.e.at) return String(this.e.at)
-    const qq = String(this.e.msg).replace(/^#?(设置|新增|添加|删除|移除)主人/, '').trim()
+    const qq = String(this.e.msg).replace(/^#(设置|新增|添加|删除|移除)主人/, '').trim()
     return /^\d{5,}$/.test(qq) ? qq : null
   }
 

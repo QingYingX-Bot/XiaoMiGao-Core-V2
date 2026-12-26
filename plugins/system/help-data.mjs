@@ -203,7 +203,7 @@ export function buildHelpHtml({
   footer = '出图失败会回落文字版',
   dataAttr = 'bot.message.help',
 }) {
-  const viewerText = subtitle ?? `前缀 # 或 / 均可 · 当前视角：${roleLabel(viewer)}`
+  const viewerText = subtitle ?? `前缀 # · 当前视角：${roleLabel(viewer)}`
   const rightText = viewer?.isMaster ? '仅显示你有权限使用的分组' : '主人指令已隐藏'
   return `<main data-xmg-template="${esc(dataAttr)}" style="width:${HELP_LAYOUT.width}px;margin:0;padding:${HELP_LAYOUT.outerGap}px;box-sizing:border-box;background:linear-gradient(160deg,#FAFBFC 0%,#F1F5F9 55%,#EEF2FF 100%);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;color:${C.ink}">
     <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:10px;padding:4px 0 10px">

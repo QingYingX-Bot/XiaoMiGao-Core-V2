@@ -41,15 +41,10 @@ export async function showClassic(ctx, cmd) {
   const handler = {
     水群统计: replyGroupStats,
     水群信息: replyGroupInfo,
-    消息统计: replyGlobalStats,
-    水群总统计: replyGlobalStats,
-    总水群统计: replyGlobalStats,
+    水群机器人收发: replyGlobalStats,
     水群查询群列表: replyGroupList,
     水群查询: replyQuery,
-    我的水群: replyQuery,
     水群机器人: replyBotMessages,
-    机器人群排行: replyBotMessages,
-    机器人发言: replyBotMessages,
     水群帮助: replyHelp,
     统计范围: replyScope,
     水群可见性: replyVisibility,
@@ -367,14 +362,17 @@ async function replyGroupStats(ctx) {
   )
 }
 const BOT_PERIODS = [
-  { keys: ['', '日'], range: '今天', title: '今日' },
-  { keys: ['周'], range: '本周', title: '本周' },
-  { keys: ['月'], range: '本月', title: '本月' },
-  { keys: ['年'], range: '今年', title: '今年' },
-  { keys: ['总'], range: '总', title: '总计' },
+  { keys: ['', '日', '今天', '今日', '当天'], range: '今天', title: '今日' },
+  { keys: ['周', '本周', '这周'], range: '本周', title: '本周' },
+  { keys: ['月', '本月', '这个月'], range: '本月', title: '本月' },
+  { keys: ['年', '今年', '本年'], range: '今年', title: '今年' },
+  { keys: ['总', '全部', '累计', '历史', '所有'], range: '总', title: '总计' },
 ]
 function botPeriodOf(keyword) {
-  return BOT_PERIODS.find((item) => item.keys.includes(keyword)) ?? BOT_PERIODS[0]
+  const found = BOT_PERIODS.find((item) => item.keys.includes(keyword))
+  if (found) return found
+  if (/^近?\d+[天日]$/.test(keyword)) return { range: keyword, title: parseRange(keyword).label }
+  return BOT_PERIODS[0]
 }
 async function replyBotMessages(ctx) {
   const store = ctx.services.store

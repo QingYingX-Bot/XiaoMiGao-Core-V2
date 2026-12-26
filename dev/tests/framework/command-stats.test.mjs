@@ -130,16 +130,16 @@ test('command stats plugin renders a card and falls back to text', async () => {
   p.e.user_id = '456:alice'
   await p.show()
   assert.equal(queried.user, 'alice')
-  p.e.msg = '#命令统计 本群 周 5'
+  p.e.msg = '#群命令统计 周 5'
   await p.show()
   assert.equal(queried.group, 'g')
   assert.equal(queried.limit, 5)
-  p.e.msg = '#命令统计 全局'
+  p.e.msg = '#全局命令统计'
   await p.show()
   assert.equal(queried.account, undefined)
   p.e.isMaster = false
   assert.match(await p.show(), /仅主人/)
-  p.e.msg = '#命令统计 我的'
+  p.e.msg = '#我的命令统计'
   await p.show()
   assert.equal(queried.user, 'alice')
   assert.equal(queried.account, '456')
