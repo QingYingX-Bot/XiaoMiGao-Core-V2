@@ -322,7 +322,7 @@ async function replyGroupStats(ctx) {
   const emptyNote = empty ? '没有可统计的群发言' : undefined
   const html = botMessageCard({
     title: `${scopeLabel}统计`,
-    subtitle: `机器人 ${ctx.account} · ${trendRange.label} · ${trendRange.from} ~ ${trendRange.to}`,
+    subtitle: `机器人 ${(ctx.accountLabel || ctx.account)} · ${trendRange.label} · ${trendRange.from} ~ ${trendRange.to}`,
     metrics: metrics.slice(0,4).map(([label,n]) => ({ label, value: fmt(n) })),
     privateStats: { title: '活跃概览', items: metrics.slice(4).map(([label,n]) => ({ label, value: fmt(n) })) },
     hourly: { title: '发言时段 · ' + trendRange.label, labels: Array.from({length:24},(_,h) => h + '时'),
@@ -351,7 +351,7 @@ async function replyGroupStats(ctx) {
   })
   await replyHtmlOrText(ctx, display, 'bot.message.card', html, () =>
     [
-      `${scopeLabel}统计 · 机器人 ${ctx.account} · ${trendRange.from} ~ ${trendRange.to}`,
+      `${scopeLabel}统计 · 机器人 ${(ctx.accountLabel || ctx.account)} · ${trendRange.from} ~ ${trendRange.to}`,
       metrics.map(([label,n]) => label + ' ' + fmt(n)).join(' · '),
       ...listText(lists),
       '',
@@ -619,7 +619,7 @@ async function replyGlobalStats(ctx) {
       ? notStartedText(floor)
       : '这段时间没有可统计的消息'
     : undefined
-  const title = ctx.robotReport ? '机器人统计 · ' + ctx.account : '消息统计 · 当前机器人'
+  const title = ctx.robotReport ? '机器人统计 · ' + (ctx.accountLabel || ctx.account) : '消息统计 · 当前机器人'
   const month = parseRange('月')
   const lists = []
   const strips = []
@@ -769,7 +769,7 @@ async function replyQuery(ctx) {
           root: process.cwd(),
           cacheDays: display.avatarCacheDays,
         })
-  const notes = ['全部群', '机器人 ' + ctx.account]
+  const notes = ['全部群', '机器人 ' + (ctx.accountLabel || ctx.account)]
   if (ctx.scene === 'group') {
     const rank = await store.query({ ...parseRange('月'), view: 'rank', group: ctx.targetId, rankFor: target, topN: 1 })
     if (rank.rankFor) notes.push(`本群本月 ${fmt(rank.rankFor.user.msgCount)} 条 · 第 ${rank.rankFor.rank} 名`)

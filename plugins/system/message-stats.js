@@ -1,3 +1,4 @@
+import { accountLabel } from './account-label.mjs'
 import { resolveTarget, currentAccount, currentUser, currentGroup } from './message-stats/targets.mjs'
 import { personalSummary, robotSummary } from './message-stats/summary.mjs'
 import { showClassic } from './message-stats/views.mjs'
@@ -121,6 +122,7 @@ export default class MessageStats extends MiGaoPlugin {
       )
     let groupName = e.group_name || e.group?.group_name
     let robotReport = false
+    let accountName
     if (cmd === '水群统计' || cmd === '水群查询' || (cmd === '水群机器人' &&
         (!args.length || !/^(群|活跃|日|周|月|年|总|今日|今天|本周|本月|今年|累计|近?\d+天)$/.test(args[0])))) {
       const kind = cmd === '水群查询' ? 'user' : cmd === '水群统计' ? 'group' : 'account'
@@ -133,6 +135,7 @@ export default class MessageStats extends MiGaoPlugin {
         mention = target.id
       } else if (kind === 'account') {
         account = target.id
+        accountName = target.name
         robotReport = true
         cmd = '消息统计'
       }
@@ -184,7 +187,7 @@ export default class MessageStats extends MiGaoPlugin {
     let reply
     await showClassic(
       {
-        account, robotReport,
+        account, robotReport, accountLabel: accountLabel(account, accountName),
         userId: user,
         scene: group ? 'group' : 'private',
         targetId: group,

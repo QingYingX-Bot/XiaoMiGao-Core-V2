@@ -1,3 +1,4 @@
+import { timings } from '../statistics/timings.js'
 import { delta, messageLine, receiveTiming, replyLogs, type ReplyTrace } from '../statistics/log-counts.js'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { MutationQueue } from './mutation-queue.js'
@@ -913,6 +914,7 @@ class PluginsLoader {
             '本机 ' + e.__statCommandText + ' ' + delta(counts.calls),
           ].filter(Boolean).join(' · ')
         const finalizeMs = Math.round(performance.now() - finalizing)
+        if (timings.hasSubscribers) timings.publish({ 统计收尾: finalizeMs })
         if (complete && finalizeMs >= 250 && util.isLogLevelEnabled('debug'))
           suffix += ' · 统计收尾 ' + finalizeMs + 'ms'
       } finally {
@@ -1033,9 +1035,17 @@ class PluginsLoader {
     }
     if (!commandOnly) logReceive()
     if (pending && !lazy) await admit()
-    if (e.__statId && util.isLogLevelEnabled('debug')) {
+    if (e.__statId && (util.isLogLevelEnabled('debug') || timings.hasSubscribers)) {
       const counts = (globalThis as any).Bot?.statistics?.takeCounts?.(e.__statId)
-      if (counts) util.makeLog('debug', messageLine(counts, false, allowed ? undefined : 'limit') +
+      if (counts?.trace && timings.hasSubscribers) {
+        const t = counts.trace
+        const sample: Record<string, number> = {}
+        if (t.dequeued != null && t.ready != null) sample['账号排队'] = Math.max(0, t.dequeued - t.ready)
+        if (t.dequeued != null) sample['分发准备'] = Math.max(0, dispatch - t.dequeued)
+        if (admission > 0) sample['准入'] = admission
+        if (Object.keys(sample).length) timings.publish(sample)
+      }
+      if (counts && util.isLogLevelEnabled('debug')) util.makeLog('debug', messageLine(counts, false, allowed ? undefined : 'limit') +
         receiveTiming(counts.trace, dispatch, admission), 'Stats')
     }
     const recentItem = {
@@ -1207,6 +1217,7 @@ class PluginsLoader {
               const cost = Date.now() - startTime
               const sendMs = Math.max(0, (Number(e.__sendMs) || 0) - sendBefore)
               const handlerCost = Math.max(0, cost - sendMs)
+              if (timings.hasSubscribers) timings.publish({ 插件处理: handlerCost })
               const slowThreshold = metrics.record(i, handlerCost, util.describeScene(e))
               const costText = sendMs > 0
                 ? `处理 ${util.colorCost(handlerCost)} · 发送 ${util.colorCost(sendMs)} · 总计 ${util.colorCost(cost)}`
@@ -1599,6 +1610,7 @@ class PluginsLoader {
           : ''
       const cost = Date.now() - sendStart
       e.__sendMs = (Number(e.__sendMs) || 0) + cost
+      if (timings.hasSubscribers) timings.publish({ 消息发送: cost })
       const breakdown = trace.adapterMs != null && trace.archiveMs != null && cost - trace.adapterMs >= 250
         ? `（适配器 ${trace.adapterMs}ms · 统计 ${trace.archiveMs}ms · 其他 ${Math.max(0, cost - trace.adapterMs - trace.archiveMs)}ms）`
         : ''

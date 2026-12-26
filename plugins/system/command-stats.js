@@ -1,3 +1,4 @@
+import { accountLabel } from './account-label.mjs'
 import { resolveTarget, currentUser, currentGroup, currentAccount } from './message-stats/targets.mjs'
 import { randomUUID } from 'node:crypto'
 import { MiGaoPlugin } from 'migao'
@@ -80,18 +81,18 @@ export default class CommandStats extends MiGaoPlugin {
       if (this.e.isPrivate || !(this.e.isGroup || this.e.group_id)) return this.groupOnly()
       query.group = currentGroup(this.e)
       if (!query.group) return this.reply('未能识别当前群')
-      scope = '当前机器人 · 本群'
+      scope = '当前机器人 · 本群 · ' + accountLabel(account)
     } else if (cmd === '我的命令统计') {
       const me = currentUser(this.e)
       const person = await resolveTarget(this.e, 'user', target ? [target] : [], account)
       if (person.error) return this.reply(person.error)
       query.user = person.id
       if (!query.user) return this.reply('未能识别当前用户')
-      scope = '机器人 ' + account + ' · ' + (query.user === me ? '我的' : person.name || query.user) + ' · 私聊及群聊'
+      scope = '机器人 ' + accountLabel(account) + ' · ' + (query.user === me ? '我的' : person.name || query.user) + ' · 私聊及群聊'
       if (query.user !== me && !this.e.isMaster) {
         if (this.e.isPrivate || !currentGroup(this.e)) return this.reply('仅可在群内查询其他成员的本群命令')
         query.group = currentGroup(this.e)
-        scope = '机器人 ' + account + ' · 本群 · ' + (person.name || query.user)
+        scope = '机器人 ' + accountLabel(account) + ' · 本群 · ' + (person.name || query.user)
       }
     }
     const data = await stats.commands(query)

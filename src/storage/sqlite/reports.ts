@@ -12,7 +12,7 @@ port.on('message', ({ id, op, data }) => {
     return
   }
   try {
-    if (!['overview', 'commandStats', 'robotStats', 'renderStats', 'accountReport'].includes(op))
+    if (!['overview', 'commandStats', 'robotStats', 'renderStats', 'accountReport', 'dashboard'].includes(op))
       throw Error('Unsupported report')
     db.sql.exec('BEGIN')
     let result

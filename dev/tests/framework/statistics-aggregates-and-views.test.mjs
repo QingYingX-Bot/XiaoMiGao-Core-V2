@@ -292,3 +292,23 @@ test('robot, group and personal scopes separate shared IDs across accounts and e
   assert.deepEqual(db.robotStats({ from: db.day(), to: db.day() }).map(a => [a.bot, a.received, a.sent]),
     [['456', 3, 0], ['789', 1, 1]])
 })
+
+test('dashboard aggregates account periods, recent trend, commands and render totals', t => {
+  const { db, add } = setup(t)
+  const first = add('me', 'g', 0, { content: '#帮助' }, '456')
+  db.process({ id: first.id, commandText: '#帮助', result: 'handled', request: 'dash-1' })
+  const second = add('other', 'g', 1, { content: '#状态' }, '456')
+  db.process({ id: second.id, commandText: '#状态', result: 'handled', request: 'dash-2' })
+  db.recordRenderEvent({ account: '456', templateKey: 'system/help', pluginKey: '帮助', backend: 'shotium', format: 'png', ok: true, cacheHit: true, durationMs: 80 })
+  const d = db.dashboard()
+  assert.equal(d.accounts.length, 1)
+  assert.deepEqual(d.accounts[0].periods.map((p) => [p.day, p.received, p.commands]), [
+    [d.today, 1, 1], [d.yesterday, 1, 1], ['total', 2, 2],
+  ])
+  assert.equal(d.all[0].received, 1)
+  assert.equal(d.all[1].received, 1)
+  assert.equal(d.all[2].received, 2)
+  assert.equal(d.trend.reduce((n, row) => n + row.received, 0), 1)
+  assert.equal(d.render.n, 1)
+  assert.equal(d.render.hits, 1)
+})

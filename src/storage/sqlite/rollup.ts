@@ -1,3 +1,4 @@
+import { dashboard } from './dashboard.js'
 import { readCommandCounts, readGroupCounts } from './log-counts.js'
 import { waterQuery, waterType } from './water.js'
 import { period, parserVersion, hash, parseEvent } from '../../statistics/parser.js'
@@ -1103,12 +1104,13 @@ export const aggregates: Record<string, any> = {
       WHERE bot_id=? AND is_probe=0 AND day BETWEEN ? AND ?`,account,month,today).n
     return { periods, delivery, renders, days:days.filter((d: any) => d.day >= period(7,today)[0]), today }
   },
+  dashboard,
   robotStats({ from, to }: any) {
     const render = this.version >= 6
       ? '(SELECT count(*) FROM render_events r WHERE r.bot_id=a.bot_id AND r.is_probe=0 AND r.day BETWEEN ? AND ?)'
       : 'NULL'
     return this.all(
-      `SELECT a.adapter,a.bot_id bot,a.app_id app,${render} renders,
+      `SELECT a.adapter,a.bot_id bot,a.nickname,a.app_id app,${render} renders,
        (SELECT count(distinct m.id) FROM messages m JOIN message_processing p ON p.message_id=m.id
          WHERE m.account_id=a.id AND m.event_at BETWEEN ? AND ? AND local_day(m.event_at) BETWEEN ? AND ?
          AND p.result='handled' AND p.command_text<>'') commands,

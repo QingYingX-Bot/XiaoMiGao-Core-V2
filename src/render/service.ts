@@ -1,3 +1,4 @@
+import { timings } from '../statistics/timings.js'
 import { validateConfig } from '../core/config/validate.js'
 import type { RenderBackend, RendererOptions } from './contracts.js'
 /**
@@ -61,6 +62,8 @@ export class RendererLoader {
     return {
       active: this.active,
       pending: this.inFlight.size,
+      waiting: this.waiting.length,
+      concurrency: this.options.concurrency ?? cfg.renderer?.concurrency ?? 2,
       stopping: this.isStopping,
       cache: this.getCache().status(),
       fallbacks: [...this.fallbackTemplates.values()].map(item => ({ template: item.template, reason: item.reason })),
@@ -230,6 +233,11 @@ export class RendererLoader {
   }
 
   private recordRender(sample: any, message: string) {
+    if (timings.hasSubscribers && !sample.isProbe) {
+      const sampleTimings: Record<string, number> = { 图片渲染: sample.durationMs }
+      if (sample.queueMs != null) sampleTimings['渲染排队'] = sample.queueMs
+      timings.publish(sampleTimings)
+    }
     const log = (result?: any) => {
       const c = result?.counts
       const counts = c

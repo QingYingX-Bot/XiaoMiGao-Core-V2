@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs'
 import { readMessageCounts, renderCounts } from './log-counts.js'
 import { waterAdmin, project } from './water.js'
 import { parentPort, workerData, Worker } from 'node:worker_threads'
@@ -114,7 +115,12 @@ port.on('message', async (req) => {
       return
     }
     flush()
-    if (['overview', 'commandStats', 'robotStats', 'renderStats', 'accountReport'].includes(op)) return queryReport(req)
+    if (['overview', 'commandStats', 'robotStats', 'renderStats', 'accountReport', 'dashboard'].includes(op)) return queryReport(req)
+    if (op === 'monitor') return send(id, {
+      schema: db.version, reports: reports.size, logCountFailures: db.logCountFailures,
+      databaseBytes: db.get('PRAGMA page_count').page_count * db.get('PRAGMA page_size').page_size,
+      walBytes: statSync(db.file + '-wal', { throwIfNoEntry: false })?.size ?? 0,
+    })
     if (op === 'lookupTarget') {
       const { kind, account, id: target } = data
       const accounts = db.all('SELECT id,nickname name FROM accounts WHERE bot_id=? LIMIT 2',

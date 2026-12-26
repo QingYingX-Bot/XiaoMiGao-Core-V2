@@ -1,3 +1,4 @@
+import { timings } from './timings.js'
 import { statisticsStart, eventTime } from './start.js'
 import { deliveryPart } from './delivery.js'
 import { Recovery } from './recovery.js'
@@ -273,9 +274,11 @@ export class Statistics {
       redacted: safe.redacted,
       request: normalized.request || randomUUID(),
     }
-    const trace: CaptureTrace | undefined = normalized.requireDispatch && logger.logger.isLevelEnabled('debug')
+    const trace: CaptureTrace | undefined = normalized.requireDispatch && (timings.hasSubscribers || logger.logger.isLevelEnabled('debug'))
       ? { start, queued: performance.now() } : undefined
     const result = await this.safe('capture', data, trace)
+    if (trace?.stored != null && trace.writing != null && trace.queued != null && timings.hasSubscribers)
+      timings.publish({ 暂存: trace.writing - trace.queued, 入库: trace.stored - trace.writing, 入站归档: trace.stored - trace.start })
     if (trace && result?.counts) {
       trace.ready = performance.now()
       result.counts.trace = trace
@@ -494,6 +497,15 @@ export class Statistics {
   bot(o: any) {
     return this.rank({ ...o, mode: 'bot' })
   }
+  dashboard() {
+    return this.call('dashboard')
+  }
+  async monitor() {
+    if (!this.worker || this.dead) return { offline: true }
+    const queue = this.pending.size
+    const oldestMs = Math.round(performance.now() - (this.pending.values().next().value?.queuedAt ?? performance.now()))
+    return { queue, oldestMs, recovery: this.recovery.count, writeErrors: this.failed, ...await this.call('monitor') }
+  }
   async health() {
     return this.worker && !this.dead
       ? {
@@ -501,7 +513,7 @@ export class Statistics {
           cache: { ...this.cacheMetrics },
           queue: this.pending.size,
           writing: this.writes.size,
-          oldestMs: Math.round(performance.now() - (this.pending.values().next().value?.queuedAt ?? performance.now())),
+          oldestMs: Math.max(0, Math.round(performance.now() - (this.pending.values().next().value?.queuedAt ?? performance.now()))),
           recovery: this.recovery.count,
           writeErrors: this.failed,
         }
