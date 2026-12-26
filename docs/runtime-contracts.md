@@ -70,7 +70,7 @@ Level 同路径复用句柄，set/delete/clear 串行；close 等待全部已进
 
 服务默认并发 2、最多 64 个待处理请求，renderer.yaml 的 concurrency/max_pending 可调整；指定后端优先，失败可继续尝试其他满足能力的后端。每模板输出路径串行，避免 HTML 覆盖串图。请求浅拷贝后传入后端。
 
-Puppeteer 支持脚本，配置外部端点时仅 disconnect；自建浏览器才 close。移除了通过 MAC/Redis 静默共享浏览器的隐式行为。Shotium 使用可选依赖 @pixel.js/shotium 0.15.0，在专用 Node 子进程运行；支持静态模板、PNG/JPEG/WebP、分片，有超时和自有子进程回收。含 script 模板不回落到静态后端。协议依据 [Shotium SDK](https://github.com/sj817/shotium/blob/main/apps/typescript/README.zh.md)，另有真实引擎验证。
+Puppeteer 支持脚本，配置外部端点时仅 disconnect；自建浏览器才 close。移除了通过 MAC/Redis 静默共享浏览器的隐式行为。Shotium 使用可选依赖 @pixel.js/shotium 0.15.0，在专用 Node 子进程运行；支持静态模板、PNG/JPEG/WebP、分片、`scale`（默认 2），有超时和自有子进程回收。含 script 模板不回落到静态后端；模板含 iframe/object/embed 或 Shotium 报错、子资源失败时自动回退 Puppeteer，并记住模板（Worker 进程级故障除外）。应用层渲染缓存按渲染内容与输出选项哈希，支持内存 LRU 与可选磁盘缓存，见 [渲染统计](render-stats.md)。协议依据 [Shotium SDK](https://github.com/sj817/shotium/blob/main/apps/typescript/README.zh.md)，另有真实引擎验证。
 
 关闭服务拒绝新请求并等待工作，遍历后端释放，最后关闭模板 watcher。任意自定义后端也须满足 RenderBackend 契约；健康状态中的已加载不等于浏览器已启动，首次渲染才实际启动引擎。
 
