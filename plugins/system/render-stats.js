@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { MiGaoPlugin } from 'migao'
 import { renderService } from 'migao/core'
-import { botMessageCard } from './message-stats/classic/bot-card.mjs'
 import { wrapHtml } from './message-stats/classic/templates.mjs'
+import { reportPage, reportHeader, metricStrip, reportSection, rankingRows, progressRow, trendBlock, emptyBlock, reportFooter, fmtCount } from './stats-layout.mjs'
 import { parseRange, chinaDayOf } from './message-stats/range.mjs'
 
 const fmt = (n) => Number(n ?? 0).toLocaleString('zh-CN')
@@ -50,6 +50,7 @@ export default class RenderStats extends MiGaoPlugin {
   async show() {
     const stats = Bot.statistics
     if (!stats?.config?.enabled) return this.reply('消息统计未开启，渲染统计不可用')
+    if (stats.waitingForStart) return this.reply('统计尚未开始 · ' + stats.config.start_at)
     if (typeof stats.renderStats !== 'function') return this.reply('渲染统计不可用：统计服务尚未更新')
 
     const { rangeKey, limit } = parseArgs(this.e?.msg)
@@ -74,36 +75,58 @@ export default class RenderStats extends MiGaoPlugin {
         }
       : undefined
     const empty = !Number(s.count || 0)
+    const cacheHits = Number(s.cacheHits || 0)
+    const cacheHitRate = Number(s.cacheHitRate ?? (Number(s.count || 0) ? (cacheHits / Number(s.count)) * 100 : 0))
     const rangeNote = [
       `成功 ${fmt(s.ok)} · 失败 ${fmt(s.fail)} · P50 ${fmtMs(s.p50Ms)} · 最大 ${fmtMs(s.maxMs)}`,
+      empty ? '' : `缓存命中 ${fmt(cacheHits)}（${cacheHitRate.toFixed(1)}%）`,
       `输入 ${fmtBytes(s.inputBytes)} · 输出 ${fmtBytes(s.outputBytes)}`,
       backends ? `后端：${backends}` : '',
       errors ? `错误：${errors}` : '',
     ].filter(Boolean).join(' · ')
 
-    const html = botMessageCard({
-      title: '渲染统计',
-      eyebrow: 'Render Stats',
-      subtitle: `${rangeLabel} · 模板 ${fmt((data.templates || []).length)} 个 · 插件 ${fmt((data.plugins || []).length)} 个`,
-      metrics: empty
-        ? []
-        : [
-            { label: '渲染次数', value: fmt(s.count) },
-            { label: '成功率', value: `${Number(s.successRate || 0).toFixed(1)}%` },
-            { label: '平均耗时', value: fmtMs(s.avgMs) },
-            { label: 'P95 耗时', value: fmtMs(s.p95Ms) },
-            { label: '输出体积', value: fmtBytes(s.outputBytes) },
-          ],
-      groups: templates.length ? templates : undefined,
-      groupsTitle: `模板排行（Top ${templates.length}）`,
-      segments: plugins,
-      platforms: [],
-      segmentsTitle: '插件分布',
-      trend,
-      rangeNote,
-      emptyNote: empty ? '该范围内没有渲染记录' : undefined,
-      emptyHint: '渲染统计只记录实际调用渲染服务出图的请求',
-    })
+    const pctText = (value) => {
+      const text = Number(value ?? 0).toFixed(1)
+      return `${text.endsWith('.0') ? text.slice(0, -2) : text}%`
+    }
+    const sections = []
+    if (!empty) {
+      if (trend) sections.push(reportSection({ title: trend.title || '渲染趋势', body: trendBlock(trend) }))
+      if (templates.length) {
+        sections.push(reportSection({
+          title: `模板排行（Top ${templates.length}）`,
+          body: rankingRows(templates.map((item) => ({
+            label: item.label,
+            count: item.count,
+            sub: item.plugin || '',
+          }))),
+        }))
+      }
+      if (plugins.length) {
+        sections.push(reportSection({
+          title: '插件分布',
+          body: plugins.map((item) => progressRow({
+            label: item.label,
+            pct: item.pct,
+            value: `${fmtCount(item.count)} · ${pctText(item.pct)}`,
+            labelWidth: 160,
+            valueWidth: 170,
+          })).join(''),
+        }))
+      }
+    }
+    const html = reportPage(`
+      ${reportHeader({ eyebrow: 'Render Stats', title: '渲染统计', subtitle: `${rangeLabel} · 模板 ${fmt((data.templates || []).length)} 个 · 插件 ${fmt((data.plugins || []).length)} 个` })}
+      ${empty ? '' : metricStrip([
+        { label: '渲染次数', value: fmt(s.count) },
+        { label: '成功率', value: `${Number(s.successRate || 0).toFixed(1)}%` },
+        { label: '平均耗时', value: fmtMs(s.avgMs) },
+        { label: 'P95 耗时', value: fmtMs(s.p95Ms) },
+        { label: '输出体积', value: fmtBytes(s.outputBytes) },
+      ])}
+      ${empty ? reportSection({ body: emptyBlock('该范围内没有渲染记录', '渲染统计只记录实际调用渲染服务出图的请求') }) : sections.join('')}
+      ${reportFooter(rangeNote)}
+    `)
 
     try {
       const img = await this.render('ranking', {
@@ -121,6 +144,7 @@ export default class RenderStats extends MiGaoPlugin {
       `渲染 ${fmt(s.count)} 次（成功 ${fmt(s.ok)} / 失败 ${fmt(s.fail)}）· 成功率 ${Number(s.successRate || 0).toFixed(1)}%`,
       `平均 ${fmtMs(s.avgMs)} · P50 ${fmtMs(s.p50Ms)} · P95 ${fmtMs(s.p95Ms)} · 最大 ${fmtMs(s.maxMs)}`,
       `输入 ${fmtBytes(s.inputBytes)} · 输出 ${fmtBytes(s.outputBytes)}`,
+      ...(empty ? [] : [`缓存命中 ${fmt(cacheHits)}（${cacheHitRate.toFixed(1)}%）`]),
     ]
     if (templates.length) {
       lines.push('', '模板排行')

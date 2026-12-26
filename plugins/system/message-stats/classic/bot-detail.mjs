@@ -1,7 +1,7 @@
 // XiaoMiGao · templates/message-stats/bot-detail.ts
 import { escapeHtml, html } from './templates.mjs';
 import { cardShell, pageShell, T } from './tokens.mjs';
-import { avatar, emptyState, footNote, formatCount, header, section, statRow } from './components.mjs';
+import { avatar, emptyState, footNote, formatCount, header, section, statRow, miniStats, lineChart } from './components.mjs';
 const e = (v) => escapeHtml(v);
 function cell(text, align, tone) {
     const style = tone === 'head'
@@ -35,7 +35,7 @@ export function botMessageDetail(data) {
         return html `<main data-xmg-template="bot.message.detail" style="${pageShell()}">
   <div style="${cardShell()}">
     ${header({ eyebrow: 'Bot Message Stats', title: data.title, sub: data.subtitle })}
-    ${section({ body: emptyState({ title: data.emptyNote, hint: '配置的起点还没到，不是统计坏了' }) })}
+    ${section({ body: emptyState({ title: data.emptyNote, hint: '请核对统计范围和日期' }) })}
     ${footNote(data.rangeNote)}
   </div>
 </main>`;
@@ -49,6 +49,11 @@ export function botMessageDetail(data) {
         : '';
     const body = [
         section({ title: '周期统计', body: periodTable }),
+        data.hours ? section({ title: '发言时段', body: lineChart(data.hours, {
+            labels: data.hours.map((_,h) => h + '时'), height: 210, formatValue: formatCount,
+        }), borderTop: true }) : '',
+        data.firstAtText ? section({ title: '首次发言', body: e(data.firstAtText), borderTop: true }) : '',
+        data.groups?.length ? section({ title: '活跃群排行', body: miniStats(data.groups), borderTop: true }) : '',
         typeTable ? section({ title: '消息类型', body: typeTable, borderTop: true }) : '',
     ].join('');
     return html `<main data-xmg-template="bot.message.detail" style="${pageShell()}">

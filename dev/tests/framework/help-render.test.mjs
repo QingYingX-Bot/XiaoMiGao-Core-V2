@@ -17,6 +17,20 @@ function commandsOf(sections) {
   return sections.flatMap((section) => section.rows.map((row) => row.command))
 }
 
+test('standalone rankings remain visible in both help views for every role', () => {
+  for (const sections of [SYSTEM_HELP_SECTIONS, WATER_HELP_SECTIONS]) {
+    for (const viewer of [member, master]) {
+      const visible = visibleHelpSections(sections, viewer)
+      const commands = commandsOf(visible)
+      for (const command of ['#水群榜', '#水群日榜', '#水群周榜', '#水群月榜', '#水群年榜', '#水群总榜', '#昨日水群榜', '#上月水群榜']) {
+        assert.equal(commands.filter(c => c === command).length, 1)
+        assert.ok(buildHelpHtml({ sections: visible, viewer }).includes(command))
+      }
+      assert.ok(!commands.includes('#水群统计 榜'))
+    }
+  }
+})
+
 test('help cards filter master sections for members and keep fixed layout', () => {
   const memberSections = visibleHelpSections(SYSTEM_HELP_SECTIONS, member)
   const masterSections = visibleHelpSections(SYSTEM_HELP_SECTIONS, master)
@@ -30,9 +44,16 @@ test('help cards filter master sections for members and keep fixed layout', () =
   assert.ok(!memberCommands.includes('#水群可见性'))
   assert.ok(!memberCommands.includes('#统计'))
 
+  assert.ok(!memberCommands.includes('#机器人统计'))
+  assert.ok(masterCommands.includes('#机器人统计'))
   assert.ok(masterCommands.includes('#状态'))
   assert.ok(masterCommands.includes('#插件列表'))
-  assert.ok(masterCommands.includes('#水群可见性'))
+  assert.ok(!masterCommands.includes('#水群可见性'))
+  for (const sections of [masterSections, memberSections]) {
+    const stats = sections.find(section => section.title === '消息与命令')
+    assert.deepEqual(commandsOf([stats]), ['#水群统计', '#水群查询', '#命令统计', '#水群机器人'])
+    assert.doesNotMatch(buildHelpText({ sections }), /#消息统计|#我的统计|#我的命令统计|#群命令统计|#水群总统计/)
+  }
   assert.ok(!masterCommands.includes('#统计'))
 
   assert.equal(HELP_LAYOUT.width, 740)
@@ -48,7 +69,7 @@ test('water help lists full commands and keeps management master-only', () => {
   const memberCommands = commandsOf(visibleHelpSections(WATER_HELP_SECTIONS, member))
   const masterCommands = commandsOf(visibleHelpSections(WATER_HELP_SECTIONS, master))
 
-  for (const command of ['#水群总榜', '#昨日水群榜', '#上月水群榜', '#水群年榜', '#水群总统计', '#水群查询群列表']) {
+  for (const command of ['#水群周榜', '#水群机器人', '#命令统计', '#水群查询']) {
     assert.ok(memberCommands.includes(command), `member should see ${command}`)
   }
   assert.ok(!memberCommands.includes('#水群可见性'))
@@ -63,6 +84,6 @@ test('water help lists full commands and keeps management master-only', () => {
     sections: visibleHelpSections(WATER_HELP_SECTIONS, member),
     viewer: member,
   })
-  assert.match(text, /#水群总榜/)
+  assert.match(text, /#水群周榜/)
   assert.ok(!text.includes('#水群可见性'))
 })

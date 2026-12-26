@@ -40,7 +40,7 @@ export default class Help extends MiGaoPlugin {
     const viewer = viewerOf(this.e)
     const sections = visibleHelpSections(SYSTEM_HELP_SECTIONS, viewer)
     const title = 'MiGao 命令'
-    const footer = '出图失败会回落文字版 · 完整水群命令（含昨日/上月/年榜/信息/总统计/群列表/管理）发送 #水群帮助'
+    const footer = '群内看本群榜，私聊看全部群；总榜始终统计全部群'
     const html = buildHelpHtml({ title, sections, viewer, footer })
 
     try {

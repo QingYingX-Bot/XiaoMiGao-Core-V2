@@ -76,7 +76,7 @@ export function botMessageCard(data) {
   <div style="${cardShell()}">
     ${header({ eyebrow: data.eyebrow ?? 'Bot Message Stats', title: data.title, sub: data.subtitle })}
     ${statRow(data.metrics)}
-    ${section({ body: emptyState({ title: data.emptyNote, hint: data.emptyHint ?? '配置的起点还没到，不是统计坏了' }) })}
+    ${section({ body: emptyState({ title: data.emptyNote, hint: data.emptyHint ?? '请核对统计范围和日期' }) })}
     ${data.privateStats ? section({ title: data.privateStats.title ?? '私聊消息', body: miniStats(data.privateStats.items), borderTop: true }) : ''}
     ${footNote(data.rangeNote)}
   </div>
@@ -85,12 +85,18 @@ export function botMessageCard(data) {
     const segments = limitRows(nonEmptyRows(data.segments ?? []), data.segmentLimit ?? 6);
     const platforms = nonEmptyRows(data.platforms ?? []);
     const blocks = [];
+    for (const row of data.strips || []) blocks.push(section({ title: row.title, body: miniStats(row.items), borderTop: blocks.length > 0 }));
     if (data.privateStats)
         blocks.push(section({ title: data.privateStats.title ?? '私聊消息', body: miniStats(data.privateStats.items), borderTop: blocks.length > 0 }));
     if (data.trend)
         blocks.push(section({ title: data.trend.title ?? '活跃趋势', body: trendBody(data.trend), borderTop: blocks.length > 0 }));
+    if (data.hourly)
+        blocks.push(section({ title: data.hourly.title, body: trendBody(data.hourly), borderTop: true }));
     if (data.groups?.length) {
         blocks.push(section({ title: data.groupsTitle ?? '群排行', body: groupList(data.groups), borderTop: blocks.length > 0 }));
+    }
+    for (const list of data.lists || []) {
+        if (list.rows?.length) blocks.push(section({title: list.title, body: groupList(list.rows), borderTop: blocks.length > 0}));
     }
     if (segments.length) {
         blocks.push(section({ title: data.segmentsTitle ?? '发言类型分布', body: distribution(segments, 260), borderTop: blocks.length > 0 }));

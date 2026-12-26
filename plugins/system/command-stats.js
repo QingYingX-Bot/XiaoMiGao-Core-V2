@@ -1,10 +1,10 @@
+import { resolveTarget, currentUser, currentGroup, currentAccount } from './message-stats/targets.mjs'
 import { randomUUID } from 'node:crypto'
 import { MiGaoPlugin } from 'migao'
-import { botMessageCard } from './message-stats/classic/bot-card.mjs'
 import { wrapHtml } from './message-stats/classic/templates.mjs'
+import { reportPage, reportHeader, metricStrip, reportSection, rankingRows, progressRow, trendBlock, emptyBlock, reportFooter, fmtCount } from './stats-layout.mjs'
 import { parseRange, shiftDays, chinaDayOf } from './message-stats/range.mjs'
 
-const raw = (x) => (x == null ? undefined : String(x).replace(/^\d+:/, ''))
 const fmt = (n) => Number(n ?? 0).toLocaleString('zh-CN')
 const DAY_MS = 86_400_000
 const RANGE_KEYS = new Set(['日', '今天', '今日', '当天', '周', '本周', '这周', '月', '本月', '这个月', '年', '今年', '本年', '总', '全部', '累计', '历史', '所有'])
@@ -17,7 +17,11 @@ function daySpan(from, to) {
 }
 
 function parseArgs(msg) {
-  const args = String(msg ?? '').replace(/^#命令统计/, '').trim().split(/\s+/).filter(Boolean)
+  const args = String(msg ?? '').replace(/^[#/](?:我的|本群|群|全局)?命令统计/, '').trim().split(/\s+/).filter(Boolean)
+  const personal = /^[#/]命令统计(?:\s|$)/.test(msg) && !['我的','本群','群','全局'].includes(args[0])
+  const target = personal && args.length && !RANGE_KEYS.has(args[0]) && !/^近?\d+[天日]$/.test(args[0]) && args[0] !== 'all'
+    ? args.shift() : undefined
+  const invalid = personal && target && (args.length > 1 || (args.length && !RANGE_KEYS.has(args[0]) && !/^近?\d+[天日]$/.test(args[0])))
   let rangeKey = '月'
   let limit = 10
   for (const arg of args) {
@@ -25,13 +29,16 @@ function parseArgs(msg) {
     else if (arg.toLowerCase() === 'all') limit = 200
     else if (/^\d+$/.test(arg)) limit = Math.max(1, Math.min(200, Number(arg)))
   }
-  return { rangeKey, limit }
+  const first = args[0]
+  const base = String(msg).slice(1).split(/\s+/)[0]
+  const scope = base === '命令统计' && ['我的', '本群', '群', '全局'].includes(first) ? first + base : base
+  return { rangeKey, limit, scope: personal ? '我的命令统计' : scope, target, invalid }
 }
 
 /**
- * #命令统计 [日|周|月|年|总] [N|all]
+ * #命令统计 [QQ号|OpenID|@成员] [周期]
  *
- * 统计实际命中的命令调用，不记录聊天正文和参数；仅主人可用。
+ * 其他成员仅开放当前群，跨会话查询限本人或主人。
  */
 export default class CommandStats extends MiGaoPlugin {
   constructor() {
@@ -40,8 +47,17 @@ export default class CommandStats extends MiGaoPlugin {
       dsc: '#命令统计',
       event: 'message',
       priority: 4000,
-      rule: [{ reg: /^#命令统计(?:\s+.*)?$/, fnc: 'show', permission: 'master' }],
+      rule: [
+        { event: 'message.private', reg: /^[#/](?:(?:群|本群)命令统计|命令统计\s+(?:群|本群))(?:\s+.*)?$/, fnc: 'groupOnly' },
+        { reg: /^[#/](?:我的命令统计|命令统计\s+我的)(?:\s+.*)?$/, fnc: 'show' },
+        { reg: /^[#/]命令统计(?:\s+.*)?$/, fnc: 'show' },
+        { reg: /^[#/](?:群|本群|全局)命令统计(?:\s+.*)?$/, fnc: 'show', permission: 'master' },
+      ],
     })
+  }
+
+  groupOnly() {
+    return this.reply('请在群内使用 #群命令统计')
   }
 
   async show() {
@@ -49,11 +65,42 @@ export default class CommandStats extends MiGaoPlugin {
     if (!stats?.config?.enabled) return this.reply('消息统计未开启')
     if (typeof stats.commands !== 'function') return this.reply('命令统计不可用：统计服务尚未更新')
 
-    const { rangeKey, limit } = parseArgs(this.e?.msg)
+    const { rangeKey, limit, scope: cmd, target, invalid } = parseArgs(this.e?.msg)
+    if (cmd !== '我的命令统计' && !this.e.isMaster) return this.reply('仅主人可查询此范围，请使用 #命令统计 查看本人数据')
+    if (stats.waitingForStart) return this.reply('统计尚未开始 · ' + stats.config.start_at)
+    if (invalid) return this.reply('用法：#命令统计 [QQ号/OpenID/@成员] [周期]')
     const range = parseRange(rangeKey)
-    const account = raw(this.e?.account?.id || this.e?.self_id)
-    const data = await stats.commands({ account, from: range.from, to: range.to, limit })
-    const rangeLabel = range.allTime ? '全部时间' : `${range.from} ~ ${range.to}`
+    const account = currentAccount(this.e)
+    const global = cmd === '全局命令统计'
+    const query = { from: range.from, to: range.to, limit }
+    if (!global && !account) return this.reply('未能识别当前机器人账号')
+    if (!global) query.account = account
+    let scope = global ? '全局 · 所有机器人' : '当前机器人'
+    if (cmd === '群命令统计' || cmd === '本群命令统计') {
+      if (this.e.isPrivate || !(this.e.isGroup || this.e.group_id)) return this.groupOnly()
+      query.group = currentGroup(this.e)
+      if (!query.group) return this.reply('未能识别当前群')
+      scope = '当前机器人 · 本群'
+    } else if (cmd === '我的命令统计') {
+      const me = currentUser(this.e)
+      const person = await resolveTarget(this.e, 'user', target ? [target] : [], account)
+      if (person.error) return this.reply(person.error)
+      query.user = person.id
+      if (!query.user) return this.reply('未能识别当前用户')
+      scope = '机器人 ' + account + ' · ' + (query.user === me ? '我的' : person.name || query.user) + ' · 私聊及群聊'
+      if (query.user !== me && !this.e.isMaster) {
+        if (this.e.isPrivate || !currentGroup(this.e)) return this.reply('仅可在群内查询其他成员的本群命令')
+        query.group = currentGroup(this.e)
+        scope = '机器人 ' + account + ' · 本群 · ' + (person.name || query.user)
+      }
+    }
+    const data = await stats.commands(query)
+    const periods = data.periods
+    const counters = periods ? [
+      {label:'今日调用', value:fmt(periods.today)}, {label:'本周调用', value:fmt(periods.week)},
+      {label:'本月调用', value:fmt(periods.month)}, {label:'累计调用', value:fmt(periods.total)},
+    ] : []
+    const rangeLabel = `${scope} · ${range.allTime ? '全部时间' : `${range.from} ~ ${range.to}`}`
     const total = Number(data.total || 0)
     const failed = Number(data.outcomes?.failed || 0)
     const permission = Number(data.outcomes?.permission || 0)
@@ -91,28 +138,50 @@ export default class CommandStats extends MiGaoPlugin {
       }
     }
 
-    const html = botMessageCard({
-      title: '命令调用统计',
-      eyebrow: 'Command Stats',
-      subtitle: `${rangeLabel} · 仅统计最终命中的命令`,
-      metrics: total
-        ? [
-            { label: '调用总数', value: fmt(total) },
-            { label: '独立命令', value: fmt(data.uniqueCommands) },
-            { label: '独立插件', value: fmt(data.uniquePlugins) },
-            { label: '调用用户', value: fmt(data.users) },
-          ]
-        : [],
-      groups: commands.length ? commands : undefined,
-      groupsTitle: `命令排行（Top ${commands.length}）`,
-      segments: plugins,
-      platforms: [],
-      segmentsTitle: '插件分布',
-      trend,
-      rangeNote: `失败 ${fmt(failed)} · 无权限 ${fmt(permission)} · 未识别 ${fmt(unknown)} · 参数与聊天内容不记录`,
-      emptyNote: total ? undefined : '该范围内没有命令调用记录',
-      emptyHint: '命令调用统计只记录带前缀并实际命中的指令',
-    })
+    const pctText = (value) => {
+      const text = Number(value ?? 0).toFixed(1)
+      return `${text.endsWith('.0') ? text.slice(0, -2) : text}%`
+    }
+    const timing = data.averageMs == null ? '' : ' · 命中均耗 ' + fmt(data.averageMs) + 'ms'
+    const rangeNote = `失败 ${fmt(failed)} · 无权限 ${fmt(permission)} · 未识别 ${fmt(unknown)} · 参数与聊天内容不记录` + timing
+    const sections = []
+    if (total) {
+      if (trend) sections.push(reportSection({ title: trend.title || '调用趋势', body: trendBlock(trend) }))
+      if (commands.length) {
+        sections.push(reportSection({
+          title: `命令排行（Top ${commands.length}）`,
+          body: rankingRows(commands.map((item) => ({
+            label: item.label,
+            count: item.count,
+            sub: item.plugin ? `${item.plugin}/${item.handler || '—'}` : '',
+          }))),
+        }))
+      }
+      if (plugins.length) {
+        sections.push(reportSection({
+          title: '插件分布',
+          body: plugins.map((item) => progressRow({
+            label: item.label,
+            pct: item.pct,
+            value: `${fmtCount(item.count)} · ${pctText(item.pct)}`,
+            labelWidth: 160,
+            valueWidth: 170,
+          })).join(''),
+        }))
+      }
+    }
+    const html = reportPage(`
+      ${reportHeader({ eyebrow: 'Command Stats', title: '命令调用统计', subtitle: `${rangeLabel} · 仅统计最终命中的命令` })}
+      ${counters.length ? metricStrip(counters) : ''}
+      ${total ? metricStrip([
+        { label: '调用总数', value: fmt(total) },
+        { label: '独立命令', value: fmt(data.uniqueCommands) },
+        { label: '独立插件', value: fmt(data.uniquePlugins) },
+        { label: '调用用户', value: fmt(data.users) },
+      ]) : ''}
+      ${total ? sections.join('') : reportSection({ body: emptyBlock('该范围内没有命令调用记录', '命令调用统计只记录带前缀并实际命中的指令') })}
+      ${reportFooter(rangeNote)}
+    `)
 
     try {
       const img = await this.render('ranking', {
@@ -127,8 +196,9 @@ export default class CommandStats extends MiGaoPlugin {
     const lines = [
       `命令调用统计 · ${rangeLabel}`,
       '',
+      counters.map(x => x.label + ' ' + x.value).join(' · '),
       `调用总数 ${fmt(total)} · 独立命令 ${fmt(data.uniqueCommands)} · 独立插件 ${fmt(data.uniquePlugins)} · 调用用户 ${fmt(data.users)}`,
-      `失败 ${fmt(failed)} · 无权限 ${fmt(permission)} · 未识别 ${fmt(unknown)}`,
+      `失败 ${fmt(failed)} · 无权限 ${fmt(permission)} · 未识别 ${fmt(unknown)}` + timing,
       '',
     ]
     if (!commands.length) lines.push('该范围内没有命令调用记录')

@@ -41,6 +41,7 @@ export async function showClassic(ctx, cmd) {
   const handler = {
     水群统计: replyGroupStats,
     水群信息: replyGroupInfo,
+    消息统计: replyGlobalStats,
     水群总统计: replyGlobalStats,
     总水群统计: replyGlobalStats,
     水群查询群列表: replyGroupList,
@@ -96,10 +97,9 @@ async function safeOverview(ctx, options) {
   try {
     return { ...EMPTY_OVERVIEW, ...(await ctx.services.overview(options)) }
   } catch {
-    return { ...EMPTY_OVERVIEW }
+    return null
   }
 }
-const totalMessagesOf = (item) => Number(item?.recvAll ?? 0) + Number(item?.sendAll ?? 0)
 async function replyRank(ctx, spec) {
   const store = ctx.services.store
   if (!store) return ctx.reply('消息统计存储尚未就绪')
@@ -240,6 +240,15 @@ async function replyRankText(ctx, view) {
   lines.push('', ...(visLine ? [visLine] : []), rangeLine(floor))
   await ctx.reply(lines.join('\n'))
 }
+function commandList(report) {
+  return { title: '本月热门命令', rows: (report?.commands || []).map(x => ({ label: x.command, count: x.count })) }
+}
+
+function listText(lists) {
+  return lists.filter(list => list.rows.length).map(list =>
+    list.title + '：' + list.rows.map(row => row.label + ' ' + fmt(row.count)).join(' · '))
+}
+
 async function replyGroupStats(ctx) {
   const store = ctx.services.store
   if (!store) return ctx.reply('消息统计存储尚未就绪')
@@ -252,8 +261,7 @@ async function replyGroupStats(ctx) {
   const todayRange = parseRange('今天')
   const monthRange = parseRange('本月')
   const scope = { ...(targetId ? { targetId } : {}), floor, hideLeftMembers: hideLeft }
-  const privateScope = { scene: 'private', ...(ctx.scene === 'private' && ctx.userId ? { user: ctx.userId } : {}) }
-  const [trendResult, todayResult, monthResult, privateToday, privateMonth, privateTotal] = await Promise.all([
+  const [trendResult, todayResult, monthResult] = await Promise.all([
     queryMessageStats(store, {
       from: trendRange.from,
       to: trendRange.to,
@@ -277,9 +285,6 @@ async function replyGroupStats(ctx) {
       topN: 1,
       ...scope,
     }),
-    safeOverview(ctx, { ...privateScope, range: 'today' }),
-    safeOverview(ctx, { ...privateScope, range: 'month' }),
-    safeOverview(ctx, { ...privateScope, range: 'total' }),
   ])
   const byDay = new Map(trendResult.series.map((point) => [String(point.bucket), point.msgCount]))
   const labels = []
@@ -293,37 +298,36 @@ async function replyGroupStats(ctx) {
     value: -1,
     index: 0,
   })
-  const scopeLabel = targetId ? chatNameOf(ctx.event) || '本群' : '群聊'
-  const hasPrivate = privateTotal !== null
-  const privateAny = hasPrivate && Boolean(totalMessagesOf(privateTotal) || privateTotal.privateUsers)
-  const empty = !trendResult.summary.msgCount && !privateAny
-  const emptyNote = empty
-    ? isEmptyBecauseNotStarted(floor)
-      ? notStartedText(floor)
-      : '这段时间没有可统计的消息'
-    : undefined
-  const privateStats = hasPrivate
-    ? {
-        title: ctx.scene === 'private' ? '当前私聊' : '私聊消息',
-        items: [
-          { label: '今日 收/发', value: `${fmt(privateToday.recvAll)} / ${fmt(privateToday.sendAll)}` },
-          { label: '本月 收/发', value: `${fmt(privateMonth.recvAll)} / ${fmt(privateMonth.sendAll)}` },
-          { label: '累计 收/发', value: `${fmt(privateTotal.recvAll)} / ${fmt(privateTotal.sendAll)}` },
-          { label: '私聊用户', value: fmt(privateTotal.privateUsers) },
-        ],
-      }
-    : undefined
+  const scopeLabel = targetId ? chatNameOf(ctx.event) || '本群' : '全部群聊'
+  const [rank, commands, week, total, bot, hours] = await Promise.all([
+    store.query({ ...monthRange, group: targetId, view: 'rank', topN: 10 }),
+    ctx.services.commands?.({ from: monthRange.from, to: monthRange.to, scene: 'group', group: targetId }),
+    store.query({ ...parseRange('周'), group: targetId, view: 'active' }),
+    store.query({ ...parseRange('总'), group: targetId, view: 'active' }),
+    store.query({ ...monthRange, group: targetId, senderKind: 'self', view: 'active' }),
+    store.query({ ...trendRange, group: targetId, granularity: 'hourOfDay' }),
+  ])
+  const lists = [
+    { title: '本月活跃成员', rows: rank.users.map(x => ({ label: displayName(x), count: x.msgCount })) },
+    commandList(commands),
+  ]
+  const metrics = [
+    ['今日', todayResult.summary.msgCount], ['本周', week.summary.msgCount],
+    ['本月', monthResult.summary.msgCount], ['累计', total.summary.msgCount],
+    ['今日活跃', todayResult.summary.activeUsers], ['本月活跃', monthResult.summary.activeUsers],
+    ['本月机器人发言', bot.summary.msgCount],
+  ]
+  if (commands) metrics.push(['本月命令', commands.total])
+  const empty = !total.summary.msgCount && !bot.summary.msgCount && !commands?.total
+  const emptyNote = empty ? '没有可统计的群发言' : undefined
   const html = botMessageCard({
     title: `${scopeLabel}统计`,
-    subtitle: `${trendRange.label} · ${trendRange.from} ~ ${trendRange.to}`,
-    metrics: empty
-      ? []
-      : [
-          { label: '消息总数', value: fmt(trendResult.summary.msgCount) },
-          { label: '发言人数', value: fmt(trendResult.summary.activeUsers) },
-          { label: '今日活跃', value: `${fmt(todayResult.summary.activeUsers)} 人` },
-          { label: '本月活跃', value: `${fmt(monthResult.summary.activeUsers)} 人` },
-        ],
+    subtitle: `机器人 ${ctx.account} · ${trendRange.label} · ${trendRange.from} ~ ${trendRange.to}`,
+    metrics: metrics.slice(0,4).map(([label,n]) => ({ label, value: fmt(n) })),
+    privateStats: { title: '活跃概览', items: metrics.slice(4).map(([label,n]) => ({ label, value: fmt(n) })) },
+    hourly: { title: '发言时段 · ' + trendRange.label, labels: Array.from({length:24},(_,h) => h + '时'),
+      values: Array.from({length:24},(_,h) => hours.series.find(row => Number(row.bucket) === h)?.msgCount || 0) },
+    lists,
     segments: trendResult.segments.map((item) => ({
       label: segmentLabel(item.key),
       count: item.msgCount,
@@ -334,7 +338,6 @@ async function replyGroupStats(ctx) {
       count: item.msgCount,
       pct: item.share * 100,
     })),
-    privateStats,
     trend: empty || !trendResult.summary.msgCount
       ? undefined
       : {
@@ -348,20 +351,13 @@ async function replyGroupStats(ctx) {
   })
   await replyHtmlOrText(ctx, display, 'bot.message.card', html, () =>
     [
-      `${scopeLabel}统计 · ${trendRange.from} ~ ${trendRange.to}`,
+      `${scopeLabel}统计 · 机器人 ${ctx.account} · ${trendRange.from} ~ ${trendRange.to}`,
+      metrics.map(([label,n]) => label + ' ' + fmt(n)).join(' · '),
+      ...listText(lists),
       '',
       `消息 ${fmt(trendResult.summary.msgCount)} 条 · ${fmt(trendResult.summary.activeUsers)} 人发言`,
       `今日活跃 ${fmt(todayResult.summary.activeUsers)} 人 · 本月活跃 ${fmt(monthResult.summary.activeUsers)} 人`,
       peak.value > 0 ? `近 ${trendDays} 天峰值 ${labels[peak.index]} · ${fmt(peak.value)} 条` : '',
-      ...(hasPrivate
-        ? [
-            '',
-            `${ctx.scene === 'private' ? '当前私聊' : '私聊消息'}`,
-            `今日 收 ${fmt(privateToday.recvAll)} · 发 ${fmt(privateToday.sendAll)}`,
-            `本月 收 ${fmt(privateMonth.recvAll)} · 发 ${fmt(privateMonth.sendAll)}`,
-            `累计 收 ${fmt(privateTotal.recvAll)} · 发 ${fmt(privateTotal.sendAll)} · 私聊用户 ${fmt(privateTotal.privateUsers)}`,
-          ]
-        : []),
       '',
       ...(visibilityLine(trendResult) ? [visibilityLine(trendResult)] : []),
       rangeLine(floor),
@@ -494,6 +490,8 @@ async function replyBotGroups(ctx, { display, floor, earliest }) {
     hideLeftMembers: hideLeft,
     topN: display.maxRows,
   })
+  if (ctx.robotReport && (!globalOverview || !privateToday || !privateMonth || !privateTotal))
+    return ctx.reply('机器人统计暂时不可用，请稍后再试')
   const names = store.names
   const groupTargets = result.targets.filter((target) => names.has(String(target.key)))
   const rows = groupTargets.map((targetRow, index) => ({
@@ -586,7 +584,8 @@ async function replyGlobalStats(ctx) {
   const numeric = Number(args.find((arg) => /^\d+$/.test(arg)))
   const requested = Number.isFinite(numeric) && numeric > 0 ? numeric : Number(display.globalTopN) || 10
   const limit = all ? 500 : Math.max(1, Math.min(500, requested))
-  const [result, globalOverview] = await Promise.all([
+  const privateScope = { scene: 'private' }
+  const [result, globalOverview, privateToday, privateMonth, privateTotal] = await Promise.all([
     queryMessageStats(store, {
       from: range.from,
       to: range.to,
@@ -597,7 +596,10 @@ async function replyGlobalStats(ctx) {
       scene: 'group',
     }),
     safeOverview(ctx, { range: 'total' }),
+    ...['today', 'month', 'total'].map(range => safeOverview(ctx, { ...privateScope, range })),
   ])
+  if (ctx.robotReport && (!globalOverview || !privateToday || !privateMonth || !privateTotal))
+    return ctx.reply('机器人统计暂时不可用，请稍后再试')
   const names = store.names
   const groupTargets = result.targets.filter((target) => names.has(String(target.key)))
   const groupMessages = result.summary.msgCount
@@ -617,8 +619,50 @@ async function replyGlobalStats(ctx) {
       ? notStartedText(floor)
       : '这段时间没有可统计的消息'
     : undefined
+  const title = ctx.robotReport ? '机器人统计 · ' + ctx.account : '消息统计 · 当前机器人'
+  const month = parseRange('月')
+  const lists = []
+  const strips = []
+  let trend
+  if (ctx.robotReport && ctx.services.accountReport) {
+    const data = await ctx.services.accountReport()
+    const days = Array.from({ length: 7 }, (_,i) => shiftDays(data.today, i - 6))
+    trend = { title: '近七日收发合计', labels: days.map(day => day.slice(5)), values: days.map(day => {
+      const row = data.days.find(x => x.day === day)
+      return row ? row.received + row.sent : 0
+    }) }
+    strips.push({ title: '账号消息 · 接收 / 发送', items: data.periods.map((x,i) => ({
+      label: ['今日','本周','本月','累计'][i], value: fmt(x.received) + ' / ' + fmt(x.sent),
+    })) })
+    if (ctx.isMaster) {
+      const { sent, failed, ms } = data.delivery
+      strips.push({ title: '本月运行 · 成功率仅计明确结果', items: [
+        { label:'发送成功率', value: sent + failed ? (sent * 100 / (sent + failed)).toFixed(1) + '%' : '—' },
+        { label:'失败投递', value: fmt(failed) },
+        { label:'成功发送均耗', value: ms == null ? '—' : ms + 'ms' },
+        { label:'渲染请求', value: fmt(data.renders) },
+      ] })
+    }
+  }
+  if (ctx.robotReport) {
+    const sent = await store.query({ ...month, senderKind: 'self', granularity: 'total', topN: 10 })
+    lists.push({ title: '本月机器人发言群排行', rows: sent.targets.map(x => ({ label: x.name || shortId(x.key), count: x.msgCount })) })
+    if (ctx.isMaster && ctx.services.commands) {
+      const calls = await ctx.services.commands({ from: month.from, to: month.to })
+      lists.push(commandList(calls), { title: '本月插件调用', rows: calls.plugins.map(x => ({label:x.plugin,count:x.count})) })
+    }
+  }
   const html = botMessageCard({
-    title: '机器人全局统计',
+    title, lists, strips, trend,
+    privateStats: privateTotal && {
+      title: '私聊消息',
+      items: [
+        { label: '今日 收/发', value: `${fmt(privateToday?.recvAll)} / ${fmt(privateToday?.sendAll)}` },
+        { label: '本月 收/发', value: `${fmt(privateMonth?.recvAll)} / ${fmt(privateMonth?.sendAll)}` },
+        { label: '累计 收/发', value: `${fmt(privateTotal.recvAll)} / ${fmt(privateTotal.sendAll)}` },
+        { label: '私聊用户', value: fmt(privateTotal.privateUsers) },
+      ],
+    },
     subtitle: `全部群聊 + 私聊 · ${range.from} ~ ${range.to}`,
     metrics: empty
       ? []
@@ -649,14 +693,19 @@ async function replyGlobalStats(ctx) {
   })
   await replyHtmlOrText(ctx, display, 'bot.message.card', html, () =>
     [
-      `机器人全局统计 · ${range.from} ~ ${range.to}`,
+      `${title} · ${range.from} ~ ${range.to}`,
+      ...strips.map(row => row.title + '：' + row.items.map(x => x.label + ' ' + x.value).join(' · ')),
+      ...listText(lists),
       '',
       `总接收 ${fmt(overview.recvAll)} 条 · 总发送 ${fmt(overview.sendAll)} 条`,
       `用户 ${fmt(overview.users)} · 群 ${fmt(overview.groups)} · 群用户 ${fmt(overview.groupUsers)} · 私聊用户 ${fmt(overview.privateUsers)}`,
       '',
+      ...(privateTotal ? [
+        `私聊消息 · 今日收/发 ${fmt(privateToday?.recvAll)}/${fmt(privateToday?.sendAll)} · 本月 ${fmt(privateMonth?.recvAll)}/${fmt(privateMonth?.sendAll)} · 累计 ${fmt(privateTotal.recvAll)}/${fmt(privateTotal.sendAll)}`,
+      ] : []),
       `群聊水群消息 ${fmt(groupMessages)} 条 · ${fmt(groupTargets.length)} 个群`,
       ...groups.map((group, index) => `${index + 1}. ${group.label} · ${fmt(group.count)} 条`),
-      truncated ? `…（共 ${groupTargets.length} 个群，用 #水群总统计 all 看全部）` : '',
+      truncated ? `…（共 ${groupTargets.length} 个群，用 #水群机器人 收发 all 看全部）` : '',
       '',
       ...(visibilityLine(result) ? [visibilityLine(result)] : []),
       rangeLine(floor),
@@ -720,9 +769,23 @@ async function replyQuery(ctx) {
           root: process.cwd(),
           cacheDays: display.avatarCacheDays,
         })
-  const scopeLabel = '全部群'
+  const notes = ['全部群', '机器人 ' + ctx.account]
+  if (ctx.scene === 'group') {
+    const rank = await store.query({ ...parseRange('月'), view: 'rank', group: ctx.targetId, rankFor: target, topN: 1 })
+    if (rank.rankFor) notes.push(`本群本月 ${fmt(rank.rankFor.user.msgCount)} 条 · 第 ${rank.rankFor.rank} 名`)
+  }
+  if (ctx.scene === 'private' && target === ctx.userId) {
+    const direct = await safeOverview(ctx, { scene: 'private', user: target, range: 'total' })
+    if (direct) notes.push('本人私聊累计 ' + fmt(direct.recvAll) + ' 条')
+  }
+  const activity = await store.query({ ...parseRange('总'), user: target, granularity: 'total', topN: 5 })
+  const groups = (activity.targets || []).map(item => ({
+    label: item.name || shortId(item.key), value: fmt(item.msgCount) + ' 条',
+  }))
+  const scopeLabel = notes.join(' · ')
   const html = botMessageDetail({
-    title: '个人统计',
+    title: '个人统计', groups, hours: self?.hours,
+    firstAtText: self?.firstAt ? formatTime(self.firstAt) : undefined,
     subtitle: `${scopeLabel} · 数据自 ${earliest || '—'} 起`,
     displayName: self ? displayName(self) : String(target),
     card: self?.card,
@@ -752,8 +815,10 @@ async function replyQuery(ctx) {
       displayName(self),
       `发言 ${fmt(self.msgCount)} 条 · ${fmt(self.wordCount)} 字`,
       `活跃 ${self.activeDays} 天 · 最长连续 ${self.continuousDays} 天`,
+      self.firstAt ? `首次发言 ${formatTime(self.firstAt)}` : '',
       self.lastAt ? `最后发言 ${formatTime(self.lastAt)}` : '',
       '',
+      groups.length ? '活跃群：' + groups.map(x => x.label + ' ' + x.value).join(' · ') : '',
       `周期：${periods.map((period) => `${period.label} ${fmt(period.msgCount)}`).join(' · ')}`,
       '',
       rangeLine(floor),
@@ -781,6 +846,8 @@ async function replyGroupList(ctx) {
     hideLeftMembers: hideLeft,
     topN: display.maxRows,
   })
+  if (ctx.robotReport && (!globalOverview || !privateToday || !privateMonth || !privateTotal))
+    return ctx.reply('机器人统计暂时不可用，请稍后再试')
   const names = store.names
   const groupTargets = result.targets.filter((target) => names.has(String(target.key)))
   const rows = groupTargets.map((targetRow, index) => ({
@@ -849,7 +916,7 @@ async function replyHelp(ctx) {
   }
   const sections = visibleHelpSections(WATER_HELP_SECTIONS, viewer)
   const title = 'MiGao 水群命令'
-  const footer = '出图失败会回落文字版 · 统计范围见 #统计范围'
+  const footer = '出图失败会回落文字版 · 统计范围见 #水群统计 范围'
   const html = buildHelpHtml({ title, eyebrow: 'MiGao Water Help', sections, viewer, footer })
   await replyHtmlOrText(ctx, display, 'bot.message.help', html, () =>
     buildHelpText({ title, sections, viewer, footer }),
@@ -864,7 +931,9 @@ async function replyScope(ctx) {
     `聚合可查　：永久（日 / 周 / 月 / 总）`,
     `明细可查　：永久（${scope.earliest || '—'} 起，与聚合一致）`,
   ]
-  if (!scope.queryFrom.trim()) {
+  if (service.startAt) {
+    detail.unshift('采集起点　：' + service.startAt)
+  } else if (!scope.queryFrom.trim()) {
     detail.unshift(`可查询起点：未配置（不限）`)
   } else {
     detail.unshift(
@@ -878,7 +947,7 @@ async function replyScope(ctx) {
       `├ 数据最早　：${scope.earliest || '（暂无数据）'}`,
       `├ 当前日期　：${scope.today}`,
       ...detail.map((line) => `├ ${line}`),
-      '└ 说明　　　：起点之前的消息不会被任何统计查询返回',
+      '└ 说明　　　：采集起点限制新写入，不追溯删除已有数据',
     ].join('\n'),
   )
 }

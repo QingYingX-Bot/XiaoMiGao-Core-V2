@@ -30,38 +30,48 @@ const ROLE_TAGS = {
   admin: '群主/群管理员',
 }
 
+const WATER_RANKINGS = {
+  title: '水群榜单',
+  perm: 'all',
+  rows: [
+    { command: '#水群榜', desc: '默认查看本月发言排行' },
+    { command: '#水群日榜', desc: '今天的发言排行' },
+    { command: '#水群周榜', desc: '本周一至今' },
+    { command: '#水群月榜', desc: '本月 1 日至今' },
+    { command: '#水群年榜', desc: '今年 1 月 1 日至今' },
+    { command: '#水群总榜', desc: '全部群累计发言排行' },
+    { command: '#昨日水群榜', desc: '昨天全天' },
+    { command: '#上月水群榜', desc: '上个自然月' },
+  ],
+}
+
+const WATER_QUERIES = {
+  title: '消息与命令',
+  perm: 'all',
+  rows: [
+    { command: '#水群统计', args: '[群号/OpenID]', desc: '默认本群，私聊汇总全部群' },
+    { command: '#水群查询', args: '[QQ/OpenID/@成员]', desc: '个人群发言，默认本人' },
+    { command: '#命令统计', args: '[QQ/OpenID/@成员]', desc: '个人命令排行，默认本人、本月' },
+    { command: '#水群机器人', args: '[机器人QQ]', desc: '账号收发与群排行，默认当前机器人' },
+  ],
+}
+
 export const SYSTEM_HELP_SECTIONS = [
   {
     title: '基础',
     perm: 'all',
     rows: [
-      { command: '#帮助', desc: '显示这份命令清单（图片，失败自动回落文字）' },
-      { command: '#水群帮助', desc: '完整的水群统计命令清单' },
+      { command: '#帮助', desc: '查看常用命令' },
+      { command: '#水群帮助', desc: '查看榜单、统计与查询用法' },
     ],
   },
-  {
-    title: '水群统计（常用）',
-    perm: 'all',
-    rows: [
-      { command: '#水群日榜', desc: '今天 · 本群' },
-      { command: '#水群周榜', desc: '本周一 ~ 今天 · 本群' },
-      { command: '#水群月榜', desc: '本月 1 日 ~ 今天 · 本群（别名 #水群榜）' },
-      { command: '#水群总榜', desc: '数据最早日 ~ 今天 · 全部群' },
-      { command: '#水群统计', desc: '本群概览 + 近 7 天趋势 + 私聊概览' },
-      { command: '#水群总统计', args: '[N|all]', desc: '机器人全局（群聊 + 私聊）+ 群排行（别名 #总水群统计）' },
-      { command: '#水群查询', args: '[@人]', desc: '别名 #我的水群 · 个人周期表 + 消息类型表' },
-      {
-        command: '#水群机器人',
-        args: '[日|周|月|年|总|群|活跃]',
-        desc: '机器人自身发言（默认日；兼容 #机器人发言 / #机器人群排行）',
-      },
-      { command: '#统计范围', desc: '数据起点 / 配置下界' },
-    ],
-  },
+  WATER_RANKINGS,
+  WATER_QUERIES,
   {
     title: '状态与诊断',
     perm: 'master',
     rows: [
+      { command: '#机器人统计', desc: '多机器人收发及命令对比' },
       { command: '#状态', desc: '运行状态面板（仅主人）' },
       { command: '#诊断', desc: '排查机器人为什么没响应' },
       { command: '#插件速度', desc: '别名 #插件加载 / #插件耗时 · 各插件加载耗时' },
@@ -83,7 +93,6 @@ export const SYSTEM_HELP_SECTIONS = [
       { command: '#重启更新', desc: '更新后重启实例' },
       { command: '#更新日志', args: '[插件名]', desc: '查看更新提交记录' },
       { command: '#撤回', desc: '撤回触发消息与机器人回复' },
-      { command: '#命令统计', args: '[日|周|月|年|总] [N|all]', desc: '查看命令调用次数排行（仅主人）' },
       { command: '#渲染统计', args: '[日|周|月|年|总] [N|all]', desc: '查看渲染次数、成功率、耗时与模板排行（仅主人）' },
       { command: '#渲染重启', desc: '重启渲染后端（仅主人）' },
     ],
@@ -101,73 +110,15 @@ export const SYSTEM_HELP_SECTIONS = [
       { command: '#设置主人验证码', desc: '提示验证码仅本机交互终端显示' },
     ],
   },
-  {
-    title: '水群管理',
-    perm: 'master',
-    rows: [
-      {
-        command: '#水群可见性',
-        args: '[本群|历史|恢复 <群> <成员>]',
-        desc: '退群隐藏记录与手动恢复（仅主人）',
-      },
-      { command: '#水群刷新昵称', desc: '从适配器拉取当前群成员最新昵称 / 群名片' },
-      { command: '#水群清理缓存', desc: '清空头像缓存' },
-      { command: '#水群校验', desc: '校验统计库（深度校验）' },
-      { command: '#水群重算', desc: '按当前规则重算汇总' },
-      { command: '#水群重解析', desc: '重解析明细并切换统计版本' },
-      { command: '#水群备份', desc: '立即备份统计 SQLite' },
-      { command: '#水群健康', desc: '查看统计健康状态' },
-    ],
-  },
 ]
 
 export const WATER_HELP_SECTIONS = [
+  WATER_RANKINGS,
+  WATER_QUERIES,
   {
-    title: '榜单',
-    perm: 'all',
-    rows: [
-      { command: '#水群总榜', desc: '数据最早日 ~ 今天 · 全部群' },
-      { command: '#水群日榜', desc: '今天 · 本群' },
-      { command: '#水群周榜', desc: '本周一 ~ 今天 · 本群' },
-      { command: '#水群月榜', desc: '本月 1 日 ~ 今天 · 本群（别名 #水群榜）' },
-      { command: '#上月水群榜', desc: '上月整月 · 本群' },
-      { command: '#水群年榜', desc: '今年 1 月 1 日 ~ 今天 · 本群' },
-      { command: '#昨日水群榜', desc: '昨天 · 本群' },
-    ],
-  },
-  {
-    title: '统计与信息',
-    perm: 'all',
-    rows: [
-      { command: '#水群统计', desc: '本群概览 + 近 7 天趋势 + 私聊概览' },
-      { command: '#水群信息', desc: '数据最早日 / 记录群数 / 记录用户数' },
-      {
-        command: '#水群总统计',
-        args: '[N|all]',
-        desc: '机器人全局（群聊 + 私聊）+ 群排行（别名 #总水群统计）',
-      },
-      { command: '#统计范围', desc: '数据起点 / 配置下界' },
-      { command: '#水群帮助', desc: '显示这份清单' },
-    ],
-  },
-  {
-    title: '个人',
-    perm: 'all',
-    rows: [
-      { command: '#水群查询', args: '[@人]', desc: '别名 #我的水群 · 个人周期表 + 消息类型表' },
-      { command: '#水群查询群列表', args: '[@人]', desc: '该用户活跃过的群' },
-    ],
-  },
-  {
-    title: '机器人',
-    perm: 'all',
-    rows: [
-      {
-        command: '#水群机器人',
-        args: '[日|周|月|年|总|群|活跃]',
-        desc: '机器人自身发言（默认日；兼容 #机器人发言 / #机器人群排行；旧写法默认月）',
-      },
-    ],
+    title: '框架统计',
+    perm: 'master',
+    rows: [{ command: '#机器人统计', args: '[周期]', desc: '全部账号对比，默认今日' }],
   },
   {
     title: '水群管理',
@@ -214,7 +165,10 @@ export function canView(perm, viewer) {
 }
 
 export function visibleHelpSections(sections, viewer) {
-  return sections.filter((section) => canView(section.perm, viewer))
+  return sections.filter(section => canView(section.perm, viewer)).map(section => ({
+    ...section,
+    rows: section.rows.map(row => viewer?.isMaster && row.masterRow ? row.masterRow : row),
+  }))
 }
 
 function itemCard(row) {

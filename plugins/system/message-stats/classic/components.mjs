@@ -114,8 +114,8 @@ export function lineChart(values, opts = {}) {
     const n = values.length;
     const dense = n > 10;
     const padTop = opts.formatValue && !dense ? 36 : 16;
-    const padBottom = opts.labels?.length && !dense ? 34 : 12;
-    const padX = dense ? 24 : 40;
+    const padBottom = opts.labels?.length ? 34 : 12;
+    const padX = 40;
     const plotH = H - padTop - padBottom;
     const max = values.reduce((best, value) => Math.max(best, Number(value) || 0), 0);
     const scale = max > 0 ? max : 1;
@@ -131,8 +131,9 @@ export function lineChart(values, opts = {}) {
     const valueLabels = opts.formatValue && !dense
         ? values.map((value, index) => `<text x="${px(index).toFixed(1)}" y="${(py(value) - 16).toFixed(1)}" text-anchor="middle" font-size="16" font-weight="600" fill="${T.sub}">${e(opts.formatValue(value))}</text>`).join('')
         : '';
-    const xLabels = opts.labels?.length && !dense
-        ? opts.labels.map((label, index) => `<text x="${px(index).toFixed(1)}" y="${(H - 8).toFixed(1)}" text-anchor="middle" font-size="15" fill="${T.mute}">${e(label)}</text>`).join('')
+    const stride = Math.ceil(n / 9);
+    const xLabels = opts.labels?.length
+        ? opts.labels.map((label, index) => dense && index % stride ? '' : `<text x="${px(index).toFixed(1)}" y="${(H - 8).toFixed(1)}" text-anchor="middle" font-size="15" fill="${T.mute}">${e(label)}</text>`).join('')
         : '';
     return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block" role="img" aria-label="趋势">
       <defs><linearGradient id="xmg-trend-fill" x1="0" y1="0" x2="0" y2="1">
