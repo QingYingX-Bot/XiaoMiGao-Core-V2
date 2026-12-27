@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { existsSync, realpathSync } from 'node:fs'
 import path from 'node:path'
+import { envValue } from './env.js'
 
 const install = fileURLToPath(new URL('../../', import.meta.url))
 const protectedNames = ['src','lib','defaults','dev','docs','resources','renderers','node_modules','.git']
@@ -16,8 +17,8 @@ export function runtimePaths(root = process.cwd(), env = process.env) {
   const canonical = p => existsSync(p) ? realpathSync(p) : path.join(canonical(path.dirname(p)),path.basename(p))
   const reserved = [...new Set([path.resolve(root),path.resolve(install)])]
     .flatMap(base => protectedNames.map(name=>path.join(base,name)))
-  const config = dir('MIGAO_CONFIG_DIR',env.JIULI_CONFIG_DIR || 'config')
-  const extensions = dir('MIGAO_PLUGINS_DIR',env.JIULI_PLUGINS_DIR || 'plugins')
+  const config = path.resolve(root, envValue('MIGAO_CONFIG_DIR', env) || 'config')
+  const extensions = path.resolve(root, envValue('MIGAO_PLUGINS_DIR', env) || 'plugins')
   const writable = [data,run,logs,temp,cache,config,extensions]
   const dirs = [...writable,...reserved].map(canonical)
   for (let i=0;i<writable.length;i++) for (let j=i+1;j<dirs.length;j++) {

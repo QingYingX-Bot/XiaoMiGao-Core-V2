@@ -1,4 +1,5 @@
 import { runtimePaths } from '../../src/bootstrap/paths.js'
+import { envValue } from '../../src/bootstrap/env.js'
 import { redisIdentity } from '../storage/identity.js'
 /**
  * Redis 客户端
@@ -140,7 +141,7 @@ export function redisFailureKind(error: any): string {
   return '连接失败，请核对 Redis 服务配置'
 }
 export async function redisInit(): Promise<any> {
-  if ((process.env.MIGAO_REDIS || process.env.JIULI_REDIS) === 'memory') {
+  if (envValue('MIGAO_REDIS') === 'memory') {
     util.makeLog('warn', 'MIGAO_REDIS=memory，使用内存实现', 'Redis')
     return ((globalThis as any).redis = memoryRedis())
   }

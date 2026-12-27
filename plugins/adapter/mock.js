@@ -4,7 +4,7 @@
  * 用途：没有真实协议端时本地开发调试。
  * 启动后注册一个假 Bot（self_id = 'mock'），支持两种注入方式：
  *
- * 1. stdin（推荐）：设置环境变量 MIGAO_MOCK_STDIN=1，每行一个 JSON 事件：
+ * 1. stdin（推荐）：设置环境变量 MIGAO_MOCK=stdin，每行一个 JSON 事件：
  *    {"type":"message","group_id":"123456","user_id":"10001","msg":"#米糕帮助"}
  *    {"type":"notice","notice_type":"group","sub_type":"increase","group_id":"123456","user_id":"10001"}
  *
@@ -16,6 +16,11 @@
 import fs from 'node:fs'
 import { createInterface } from 'node:readline'
 import { MiGaoPlugin, cfg } from 'migao'
+import { envValue } from '../../src/bootstrap/env.js'
+
+const mockMode = () => envValue('MIGAO_MOCK') ?? ''
+const mockStdin = () => mockMode() === 'stdin' || Boolean(envValue('MIGAO_MOCK_STDIN'))
+const mockEnabled = () => mockMode() === '1' || mockStdin()
 
 /** 已发送消息记录 */
 const SENT = []
@@ -191,7 +196,7 @@ const adapter = {
     for (const name of ['__migao_mock_emit', '__migao_mock_sent', '__migao_mock_recall']) delete globalThis[name]
   },
   load(signal) {
-    if (signal?.aborted || this.active || process.env.MIGAO_MOCK !== '1') return
+    if (signal?.aborted || this.active || !mockEnabled()) return
     this.active = true
     this.signal = signal
     this.abort = () => this.stop()
@@ -319,7 +324,7 @@ const adapter = {
     globalThis.__migao_mock_emit = emit
 
     /** stdin 注入 */
-    if (process.env.MIGAO_MOCK_STDIN) {
+    if (mockStdin()) {
       {
         const rl = this.readline = createInterface({ input: process.stdin })
         rl.on('line', line => {
@@ -341,7 +346,7 @@ class MockExtension extends MiGaoPlugin {
   displayName = '模拟适配器'
   constructor() { super({ name: 'MiGao Mock' }) }
   init() {
-    if (process.env.MIGAO_MOCK !== '1') return 'return'
+    if (!mockEnabled()) return 'return'
     Bot.adapter.push(adapter)
   }
   async onUnload() { try { await Bot.unregisterAdapter(adapter) } finally { adapter.stop() } }

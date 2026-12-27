@@ -11,6 +11,7 @@ import { isDeepStrictEqual } from 'node:util'
  * 上限值由 CLI 注入子进程的 NODE_OPTIONS（Node 运行中无法改），见 migao.mjs 的 applyNodeOptions。
  */
 import { configRoot } from '../bootstrap/config-layout.js'
+import { envValue } from '../bootstrap/env.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -228,7 +229,7 @@ export function revertTune(root = process.cwd(), opts = {}) {
       original = saved
     } catch { issues.push(backup + ' 格式无效') }
   }
-  const name = opts.name ?? process.env.MIGAO_PROCESS_NAME ?? process.env.XMG_PROCESS_NAME ??
+  const name = opts.name ?? envValue('MIGAO_PROCESS_NAME') ??
     (original?.apps?.length === 1 ? original.apps[0].name : processName())
   const target = pm2Target(PM2,name)
   if (original) {

@@ -1,5 +1,6 @@
 import { acquireInstance } from '../../src/bootstrap/instance-guard.js'
 import { runtimePaths } from '../../src/bootstrap/paths.js'
+import { envFlag } from '../../src/bootstrap/env.js'
 /**
  * 启动流程
  */
@@ -78,7 +79,7 @@ export async function start() {
   bot.lifecycle.resources.defer('termination signals', unbindSignals)
   /** 子进程 PID 写进环境变量：插件更新脚本（npm run start）据此请求原地重启 */
   process.env.MIGAO_PID = String(process.pid)
-  if (process.platform !== 'win32' && (process.env.MIGAO_CHILD || process.env.JIULI_CHILD) === '1') {
+  if (process.platform !== 'win32' && envFlag('MIGAO_CHILD')) {
     let restarting = false
     const onRestart = () => {
       if (restarting) return
@@ -135,7 +136,7 @@ export async function start() {
   }
   if (bot.lifecycle.signal.aborted) return bot
   const stopHeapWatch = watchReloadHeap((used, limit) => {
-    const supervised = g.start_type === 'internal' && (process.env.MIGAO_CHILD || process.env.JIULI_CHILD) === '1'
+    const supervised = g.start_type === 'internal' && envFlag('MIGAO_CHILD')
     const shouldRestart = supervised && cfg.getPerf().reload_restart_on_heap_pressure === true && noteCrash()
     const mib = (bytes: number) => Math.round(bytes / 1024 ** 2)
     const action = shouldRestart ? '由内置守护重启以释放堆内存。' : '可在方便时重启 MiGao 释放旧模块。'

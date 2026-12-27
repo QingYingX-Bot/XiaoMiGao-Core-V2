@@ -23,6 +23,7 @@ import { RuntimeContext } from './runtime-context.js'
 import { Lifecycle } from './lifecycle.js'
 import { within } from './resource-scope.js'
 import { stopChild } from './process-child.js'
+import { envFlag } from '../../src/bootstrap/env.js'
 import type { MiGaoEvent } from './types.js'
 
 type TextMessageWaitOptions = { timeoutMs?: number; signal?: AbortSignal }
@@ -1377,7 +1378,7 @@ ${stage}`
   private restartPending = false
   async requestRestart(prepare: () => Promise<unknown>) {
     const mode = (globalThis as any).start_type
-    if (!(mode === 'pm2' && process.env.pm_id != null || mode === 'internal' && process.env.MIGAO_CHILD === '1'))
+    if (!(mode === 'pm2' && process.env.pm_id != null || mode === 'internal' && envFlag('MIGAO_CHILD')))
       return '当前实例没有重启管理器，已取消重启'
     if (this.restartPending || this.termination) return '正在重启'
     this.restartPending = true

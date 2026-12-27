@@ -1,18 +1,19 @@
 import { configRoot, defaultRoot, readObject } from './config-layout.js'
 import { runtimePaths } from './paths.js'
+import { envValue, envKeys } from './env.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export function runtimeDirectory(root, env = process.env) {
-  const cwd = path.resolve(env.MIGAO_RUNTIME_DIR || env.XMG_RUNTIME_DIR || root)
+  const cwd = path.resolve(envValue('MIGAO_RUNTIME_DIR', env) || root)
   env.MIGAO_RUNTIME_DIR = cwd
   if (env.XMG_RUNTIME_DIR !== undefined) env.XMG_RUNTIME_DIR = cwd
   return cwd
 }
 
 /** Shared by direct startup and CLI. Existing operator configuration is never overwritten. */
-export function ensurePm2Config(root, cwd = process.cwd(), name = process.env.MIGAO_PROCESS_NAME || process.env.XMG_PROCESS_NAME || 'MiGao') {
+export function ensurePm2Config(root, cwd = process.cwd(), name = processName()) {
   const paths = runtimePaths(cwd)
   const file = path.join(paths.config, 'pm2.yaml')
   if (fs.existsSync(file)) return file
@@ -27,7 +28,7 @@ export function ensurePm2Config(root, cwd = process.cwd(), name = process.env.MI
 }
 
 export function processName() {
-  return process.env.MIGAO_PROCESS_NAME || process.env.XMG_PROCESS_NAME || 'MiGao'
+  return envValue('MIGAO_PROCESS_NAME') || 'MiGao'
 }
 
 /** Shared selection for the CLI, diagnostics and tuning. */
@@ -54,15 +55,15 @@ export function checkInstance(settings, cwd = process.cwd()) {
       !fs.statSync(path.resolve(cwd, app.script)).isFile() ||
       !same(path.resolve(cwd, app.script), fileURLToPath(new URL('../../app.js',import.meta.url)))) throw Error('Invalid pm2.script')
   if ((app.cwd !== undefined && !same(path.resolve(cwd, app.cwd), cwd)) ||
-      [env.MIGAO_RUNTIME_DIR, env.XMG_RUNTIME_DIR].some(dir => dir !== undefined && !same(path.resolve(cwd, dir), cwd)))
+      envKeys('MIGAO_RUNTIME_DIR').some(key => env[key] !== undefined && !same(path.resolve(cwd, env[key]), cwd)))
     throw Error('Invalid pm2.cwd / MIGAO_RUNTIME_DIR')
-  if ([env.MIGAO_PROCESS_NAME,env.XMG_PROCESS_NAME].some(name => name !== undefined && name !== app.name))
+  if (envKeys('MIGAO_PROCESS_NAME').some(key => env[key] !== undefined && env[key] !== app.name))
     throw Error('Invalid pm2 MIGAO_PROCESS_NAME')
   const actual = runtimePaths(cwd,{...process.env,...env})
   const expected = runtimePaths(cwd)
   for (const key of ['data','run','temp','logs','extensions']) if (actual[key] !== expected[key])
     throw Error('Invalid pm2 runtime path: '+key)
-  const dir = env.MIGAO_CONFIG_DIR ?? env.JIULI_CONFIG_DIR
+  const dir = envValue('MIGAO_CONFIG_DIR', env)
   if (dir !== undefined && !same(path.resolve(cwd, dir), configRoot(cwd)))
     throw Error('Invalid pm2 MIGAO_CONFIG_DIR')
   if (app.interpreter !== undefined && app.exec_interpreter !== undefined &&

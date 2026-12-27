@@ -2,10 +2,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import YAML from 'yaml'
+import { envValue } from './env.js'
 
 export const defaultRoot = fileURLToPath(new URL('../../defaults/', import.meta.url))
-export const configRoot = (cwd = process.cwd()) =>
-  path.resolve(cwd, process.env.MIGAO_CONFIG_DIR || process.env.JIULI_CONFIG_DIR || 'config')
+export const configRoot = (cwd = process.cwd(), env = process.env) =>
+  path.resolve(cwd, envValue('MIGAO_CONFIG_DIR', env) || 'config')
 export const sections = ['core','logger','plugins','groups','permissions','server','redis','statistics','renderer','compat']
 export const sources = {
   bot: ['core','logger','plugins','compat'], migao: ['core','plugins','redis'],

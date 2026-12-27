@@ -28,6 +28,7 @@
 
 ### 变更
 
+- 环境变量统一由 `src/bootstrap/env.js` 解析：`MIGAO_*` 优先，旧 `XMG_*` / `JIULI_*` 低优先级回退；`MIGAO_MOCK_STDIN` 合并为 `MIGAO_MOCK=stdin`，`FORCE_TTY` 改为 `MIGAO_FORCE_TTY`。
 - 移除旧配置/旧数据迁移工具（`config migrate`、`data check`、`data migrate`）及插件清单的 `config.legacy` / `dataMigration` 字段；旧平铺配置与旧 `jiuli.yaml` 不再读取，`cfg.jiuli` 固定为空对象。
 - `/→#` 消息前缀转换迁入核心配置 `core.yaml → slash_to_hash`（默认开启），不再作为云崽兼容字段由 `compat.yaml` 提供。
 - 统一页脚品牌为 `Created By MiGao v<版本号>`（版本号读取 `package.json`），替换原有 `Created By MiGao · Based on JiuLi`；新增 `MIGAO_NAME` / `migaoVersion` / `migaoFooter` 公共导出。

@@ -4,7 +4,7 @@
  * 在终端直接输入指令即可触发插件（等价于一个私聊用户），
  * 机器人发出的消息打印回终端。默认配置里主人的账号就是 stdin:stdin。
  *
- * 仅在 TTY 环境下启用；可用 FORCE_TTY=1 强制开启（管道输入场景）
+ * 仅在 TTY 环境下启用；可用 MIGAO_FORCE_TTY=1 强制开启（管道输入场景）
  */
 import readline from 'node:readline/promises'
 import fs from 'node:fs/promises'
@@ -164,7 +164,7 @@ Bot.adapter.push(
 
     async load(signalOrForce) {
       const signal = typeof signalOrForce === 'object' ? signalOrForce : undefined
-      if (signal?.aborted || !(process.stdin.isTTY || process.env.FORCE_TTY === '1' || signalOrForce === true)) return
+      if (signal?.aborted || !(process.stdin.isTTY || process.env.MIGAO_FORCE_TTY === '1' || process.env.FORCE_TTY === '1' || signalOrForce === true)) return
 
       await Bot.mkdir(this.path)
       if (signal?.aborted) return

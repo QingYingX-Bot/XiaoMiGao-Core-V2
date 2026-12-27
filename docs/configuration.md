@@ -20,11 +20,13 @@
 |config/renderers/puppeteer.yaml、shotium.yaml|浏览器、静态渲染、保留策略等|
 |config/plugins/名称.yaml|框架 makeConfig 管理的普通插件配置|
 
-内置入口由 `plugins.yaml` 选择。`builtin_adapters` 默认 [stdin, mock]，mock 还需要 `MIGAO_MOCK=1`。`disabled_system` 默认为空数组（内置系统插件全部启用）。两者均按区分大小写的文件名填写，省略 .js，数组整体替换，修改后重启。独立安装的插件不受内置名单限制。数据目录变量和目录结构见[目录说明](storage-layout.md)。
+内置入口由 `plugins.yaml` 选择。`builtin_adapters` 默认 [stdin, mock]，mock 还需要 `MIGAO_MOCK=1`（`MIGAO_MOCK=stdin` 同时开启标准输入事件注入）。`disabled_system` 默认为空数组（内置系统插件全部启用）。两者均按区分大小写的文件名填写，省略 .js，数组整体替换，修改后重启。独立安装的插件不受内置名单限制。数据目录变量和目录结构见[目录说明](storage-layout.md)。
 
 `config/core.yaml → slash_to_hash` 控制消息开头的 `/` 是否自动转为 `#`（默认开启）。`config/compat.yaml → yunzai.runtime` 控制是否为消息挂载 `e.runtime`；`yunzai.legacy` 存放旧云崽插件读取的字段（`proxyAddress`、`msg_type_count`），通过 `cfg.bot` 视图继续暴露（例如 Mys 读取 `cfg.bot.proxyAddress`）。
 
-`MIGAO_RUNTIME_DIR` 指定实例工作目录。相对运行目录从启动命令所在目录解析一次，CLI 和直接入口向子进程传递绝对路径。`MIGAO_CONFIG_DIR` 指向完整的配置根，优先于旧变量 `JIULI_CONFIG_DIR`。相对路径按实例目录解析。使用自定义目录时，将表内的 config 替换成该目录。离线管理、直接启动、PM2、tune 和插件管理使用同一套路径。已有 PM2 文件保持原样，切换实例路径时请核对 cwd、script、进程名和环境。新生成的 PM2 文件从 defaults/pm2.yaml 取模板。
+`MIGAO_RUNTIME_DIR` 指定实例工作目录。相对运行目录从启动命令所在目录解析一次，CLI 和直接入口向子进程传递绝对路径。`MIGAO_CONFIG_DIR` 指向完整的配置根。相对路径按实例目录解析。使用自定义目录时，将表内的 config 替换成该目录。离线管理、直接启动、PM2、tune 和插件管理使用同一套路径。已有 PM2 文件保持原样，切换实例路径时请核对 cwd、script、进程名和环境。新生成的 PM2 文件从 defaults/pm2.yaml 取模板。
+
+环境变量统一在 `src/bootstrap/env.js` 解析：当前变量为 `MIGAO_RUNTIME_DIR`、`MIGAO_CONFIG_DIR`、`MIGAO_PLUGINS_DIR`、`MIGAO_PROCESS_NAME`、`MIGAO_SESSION`、`MIGAO_REDIS`、`MIGAO_DATA_DIR`、`MIGAO_RUN_DIR`、`MIGAO_LOG_DIR`、`MIGAO_TEMP_DIR`、`MIGAO_RENDERERS_DIR`、`MIGAO_MOCK` 和 `MIGAO_FORCE_TTY`。旧 `XMG_RUNTIME_DIR`、`XMG_PROCESS_NAME`、`JIULI_CONFIG_DIR`、`JIULI_PLUGINS_DIR`、`JIULI_SESSION`、`JIULI_REDIS` 以及内部使用的 `JIULI_CHILD`、`JIULI_PID` 仅作低优先级回退，空字符串视为未设置。`MIGAO_CHILD`、`MIGAO_PID`、`MIGAO_STOPPING_PID`、`MIGAO_INSTALL_ROOT` 由框架内部使用。
 
 ## 读取和生效
 

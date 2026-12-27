@@ -6,7 +6,7 @@
 
 源码、依赖和编译操作固定在安装目录；实例 cwd 由 `MIGAO_RUNTIME_DIR` 指定。配置、数据、日志、临时文件相对实例目录。`MIGAO_PROCESS_NAME` 指定 PM2 名称。CLI 安装、编译不再依赖实例目录里是否存在 package.json 或 node_modules。
 
-`MIGAO_CONFIG_DIR`、`MIGAO_PLUGINS_DIR`、`MIGAO_RENDERERS_DIR` 分别覆盖配置、扩展和后端代码目录。旧 XMG / JIULI 环境变量保留兼容，新的 MIGAO 值优先。默认后端代码来自实例 renderers（如果存在），否则来自安装目录；后端配置统一写入实例 `config/renderers/<name>.yaml`。内置后端按同名路径从 defaults/renderers 读取默认值。
+`MIGAO_CONFIG_DIR`、`MIGAO_PLUGINS_DIR`、`MIGAO_RENDERERS_DIR` 分别覆盖配置、扩展和后端代码目录。环境变量统一由 `src/bootstrap/env.js` 解析，新的 MIGAO 值优先，旧 XMG / JIULI 变量仅作低优先级回退。默认后端代码来自实例 renderers（如果存在），否则来自安装目录；后端配置统一写入实例 `config/renderers/<name>.yaml`。内置后端按同名路径从 defaults/renderers 读取默认值。
 
 配置目录与合并规则见[配置指南](configuration.md)。文件读操作不创建配置，初始化开启监听。add/change/unlink 经防抖后重读，解析或校验失败保留有效快照，删除实例覆盖恢复默认。
 

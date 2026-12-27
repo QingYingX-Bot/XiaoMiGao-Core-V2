@@ -12,6 +12,7 @@
 import { readInstance } from './src/bootstrap/instance-guard.js'
 import { needsBuild, writeCompatForwards, cleanLib } from './src/build/build.js'
 import { runtimePaths } from './src/bootstrap/paths.js'
+import { envValue, envFlag } from './src/bootstrap/env.js'
 import { frameworkDependencyHint } from './src/bootstrap/plugin-paths.js'
 import { configRoot, defaultRoot, sections, readObject } from './src/bootstrap/config-layout.js'
 import { checkInstance, ensurePm2Config, runtimeDirectory } from './src/bootstrap/instance-config.js'
@@ -28,7 +29,7 @@ import { applyTune, hasTuneBackup, readNumber, readTune, revertTune, TUNE_DEFAUL
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url))
 const CWD = runtimeDirectory(ROOT)
-const APP_NAME = process.env.MIGAO_PROCESS_NAME || process.env.XMG_PROCESS_NAME || 'MiGao'
+const APP_NAME = envValue('MIGAO_PROCESS_NAME') || 'MiGao'
 process.chdir(CWD)
 const PLUGINS = runtimePaths(CWD).extensions
 const nodeBuiltins = new Set(builtinModules)
@@ -179,7 +180,7 @@ function parseArgs(args, { flags = [], values = [], usage = '', rest = 0 } = {})
 /* ==================== tmux / screen 会话 ==================== */
 
 /** 会话名（MIGAO_SESSION 优先，旧环境变量仍可读取） */
-const SESSION = process.env.MIGAO_SESSION || process.env.JIULI_SESSION || APP_NAME
+const SESSION = envValue('MIGAO_SESSION') || APP_NAME
 
 function hasCmd(cmd) {
   /** 拼成单字符串：带 shell 时再传 args 会触发 DEP0190 警告 */
@@ -408,8 +409,8 @@ async function cmdStart(args) {
   const port = serverPort()
   if (await portBusy(port)) {
     /** 当前实例是 node . / node migao.mjs m 拉起的守护模式：请求它原地重启，日志仍留在原终端 */
-    const pid = Number(process.env.MIGAO_PID || process.env.JIULI_PID)
-    if ((process.env.MIGAO_CHILD || process.env.JIULI_CHILD) === '1' && pid && process.platform !== 'win32') {
+    const pid = Number(envValue('MIGAO_PID'))
+    if (envFlag('MIGAO_CHILD') && pid && process.platform !== 'win32') {
       try {
         const current=readInstance(runtimePaths(CWD))
         if(current?.mode!=='internal'||current.pid!==pid) return fail('守护进程身份不匹配')

@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url'
 process.umask(0o077)
 // The executable owns cwd. Library imports never change it.
 import { runtimeDirectory } from './src/bootstrap/instance-config.js'
+import { envFlag } from './src/bootstrap/env.js'
 process.chdir(runtimeDirectory(fileURLToPath(new URL('.', import.meta.url))))
 
 /** lib/ 是编译产物（不入库，含内核与云崽兼容转发）：新克隆的机器上还没编译，这里给出明确指引而不是模块找不到 */
@@ -69,7 +70,7 @@ switch (process.env.app_type || process.argv[2]) {
     global.start_type = 'internal'
 }
 
-if (global.start_type === 'internal' && (process.env.MIGAO_CHILD || process.env.JIULI_CHILD) !== '1') {
+if (global.start_type === 'internal' && !envFlag('MIGAO_CHILD')) {
   /** 内部模式：守护进程负责拉起主进程（同一终端、支持 #重启 不开新窗口） */
   const { supervise } = await import('./lib/core/start.js')
   await supervise()
