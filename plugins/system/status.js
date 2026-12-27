@@ -62,7 +62,7 @@ export default class Status extends MiGaoPlugin {
       rule: [
         { reg: '^#状态$', fnc: 'status', permission: 'master' },
         { reg: '^#状态pro$', fnc: 'statusPro', permission: 'master' },
-        { reg: '^#插件(加载|速度|耗时)', fnc: 'pluginSpeed', permission: 'master' },
+        { reg: '^#插件(加载|速度|耗时)$', fnc: 'pluginSpeed', permission: 'master' },
       ],
     })
   }

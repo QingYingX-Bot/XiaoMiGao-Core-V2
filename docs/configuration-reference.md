@@ -217,7 +217,7 @@
 |`ranking.max_rows`|`10`|重启|
 |`ranking.trend_days`|`7`|重启|
 |`ranking.avatar`|`true`|重启|
-|`ranking.avatar_hosts`|`[]`|重启|
+|`ranking.avatar_hosts`|`["q1.qlogo.cn","q2.qlogo.cn","q3.qlogo.cn","q4.qlogo.cn","q.qlogo.cn"]`|重启|
 |`ranking.format`|`"image"`|重启|
 |`cache.enabled`|`true`|重启|
 |`cache.overview_ttl`|`15`|重启|

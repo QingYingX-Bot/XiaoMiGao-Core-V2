@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { MiGaoPlugin } from 'migao'
 import { wrapHtml } from './message-stats/classic/templates.mjs'
 import { reportPage, reportHeader, metricStrip, reportSection, rankingRows, progressRow, trendBlock, emptyBlock, reportFooter, fmtCount } from './stats-layout.mjs'
-import { parseRange, shiftDays, chinaDayOf } from './message-stats/range.mjs'
+import { parseRange, shiftDays } from './message-stats/range.mjs'
 
 const fmt = (n) => Number(n ?? 0).toLocaleString('zh-CN')
 const DAY_MS = 86_400_000

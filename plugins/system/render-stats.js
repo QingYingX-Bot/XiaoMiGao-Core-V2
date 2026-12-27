@@ -3,7 +3,7 @@ import { MiGaoPlugin } from 'migao'
 import { renderService } from 'migao/core'
 import { wrapHtml } from './message-stats/classic/templates.mjs'
 import { reportPage, reportHeader, metricStrip, reportSection, rankingRows, progressRow, trendBlock, emptyBlock, reportFooter, fmtCount } from './stats-layout.mjs'
-import { parseRange, chinaDayOf } from './message-stats/range.mjs'
+import { parseRange } from './message-stats/range.mjs'
 
 const fmt = (n) => Number(n ?? 0).toLocaleString('zh-CN')
 const fmtMs = (n) => `${Number(n ?? 0).toFixed(Number(n ?? 0) >= 100 ? 0 : 1)}ms`

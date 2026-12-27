@@ -158,17 +158,19 @@ function pickNetwork(list, preferred) {
 }
 
 function collectDisks(fsSize) {
-  return (Array.isArray(fsSize) ? fsSize : [])
+  const sorted = (Array.isArray(fsSize) ? fsSize : [])
     .filter((d) => d && num(d.size) > 1024 * 1024)
     .filter((d) => !['overlay', 'squashfs', 'efivarfs', 'tmpfs'].includes(String(d.type || '').toLowerCase()))
     .filter((d) => !String(d.mount || '').startsWith('/sys/') && !String(d.mount || '').startsWith('/proc/') && !String(d.mount || '').startsWith('/dev/'))
     .filter((d) => !String(d.mount || '').includes('/docker/rootfs/'))
     .sort((a, b) => num(b.size) - num(a.size))
-    .slice(0, 4)
-    .map((d) => ({
+  return {
+    total: sorted.length,
+    list: sorted.slice(0, 4).map((d) => ({
       mount: d.mount || d.fs || '—', type: d.type || d.fs || '',
       size: num(d.size), used: num(d.used), available: num(d.available), use: num(d.use),
-    }))
+    })),
+  }
 }
 
 function collectProcesses(proc) {
@@ -309,7 +311,6 @@ async function collectAccounts(deps, sqlite, force) {
     if (status?.state === 'connected-unverified') state = '在线（未验证）'
     else if (['connecting', 'pending', 'webhook-awaiting'].includes(status?.state)) state = '连接中'
     else if (['failed', 'disconnected', 'stopped'].includes(status?.state)) state = status.state === 'failed' ? '连接异常' : '离线'
-    if (archive?.ambiguous) state = state === '在线' ? '在线' : '离线'
     const contacts = {
       friends: live?.fl && Number.isFinite(live.fl.size) ? live.fl.size : null,
       groups: live?.gl && Number.isFinite(live.gl.size) ? live.gl.size : null,
@@ -395,7 +396,7 @@ export async function collectBase(deps = {}, { force = false } = {}) {
   const coreLoads = (Array.isArray(cpu.cpus) ? cpu.cpus : []).slice(0, 32).map((c, i) => ({
     core: i, load: num(c.load), speed: Array.isArray(speed.cores) ? speed.cores[i] : null,
   }))
-  const disks = collectDisks(fsSize)
+  const { list: disks, total: disksTotal } = collectDisks(fsSize)
   const processes = collectProcesses(hardware.proc)
   const framework = {
     version: deps?.cfg?.package?.real_version || deps?.cfg?.package?.version || '0.0.0',
@@ -427,6 +428,7 @@ export async function collectBase(deps = {}, { force = false } = {}) {
       processText: deps?.Bot?.getTimeDiff?.() || '',
     },
     disks,
+    disksTotal,
     diskIO: {
       read: diskIO.rIO_sec, write: diskIO.wIO_sec, total: diskIO.tIO_sec,
       wait: diskIO.tWaitTime, busy: diskIO.busyPercent, waitPercent: diskIO.tWaitPercent,

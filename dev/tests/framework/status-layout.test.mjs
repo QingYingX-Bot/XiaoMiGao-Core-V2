@@ -164,6 +164,13 @@ test('status footers omit the extra divider line below the card grid', () => {
   assert.doesNotMatch(reportFooter('status report', undefined, { divider: false }), /border-top/)
 })
 
+test('disk panel notes when only the largest mounts are shown', () => {
+  const disks = Array.from({ length: 4 }, (_, i) => ({ mount: `/m${i}`, type: 'ext4', size: 1e11, used: 1e10, available: 9e10, use: 10 }))
+  const html = buildStatusProHtml(fixture({ disks, disksTotal: 7 }))
+  assert.match(html, /前 4 \/ 共 7 个挂载点 · IO/)
+  assert.match(buildStatusProHtml(fixture({ disks, disksTotal: 4 })), /4 个挂载点 · IO/)
+})
+
 test('pro status two-column panels omit bottom borders on both columns last rows', () => {
   const html = buildStatusProHtml(fixture())
   const system = html.slice(html.indexOf('系统信息'))

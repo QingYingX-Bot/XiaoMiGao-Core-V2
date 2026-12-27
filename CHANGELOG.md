@@ -28,6 +28,9 @@
 
 ### 变更
 
+- 统计头像默认白名单改为 QQ 头像域名（`q1.qlogo.cn`、`q2.qlogo.cn`、`q3.qlogo.cn`、`q4.qlogo.cn`、`q.qlogo.cn`），仍可通过 `statistics.ranking.avatar_hosts` 自定义，空数组表示不限制公网 HTTPS 域名。
+- 状态页磁盘面板在只展示前 4 个挂载点时标注总数；移除无效的 `ambiguous` 状态分支和未使用导入；`#插件加载/#插件速度/#插件耗时` 改为整词匹配。
+- 文档同步：验收基线 SQLite 结构版本 v6、README 可见性权限说明、统计文档接口列表与重复链接。
 - 环境变量统一由 `src/bootstrap/env.js` 解析：`MIGAO_*` 优先，旧 `XMG_*` / `JIULI_*` 低优先级回退；`MIGAO_MOCK_STDIN` 合并为 `MIGAO_MOCK=stdin`，`FORCE_TTY` 改为 `MIGAO_FORCE_TTY`。
 - 移除旧配置/旧数据迁移工具（`config migrate`、`data check`、`data migrate`）及插件清单的 `config.legacy` / `dataMigration` 字段；旧平铺配置与旧 `jiuli.yaml` 不再读取，`cfg.jiuli` 固定为空对象。
 - `/→#` 消息前缀转换迁入核心配置 `core.yaml → slash_to_hash`（默认开启），不再作为云崽兼容字段由 `compat.yaml` 提供。

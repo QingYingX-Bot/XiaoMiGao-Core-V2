@@ -1,4 +1,4 @@
-import { C, reportPage, reportHeader, ringGauge, reportFooter, fmtCount as layoutCount } from '../stats-layout.mjs'
+import { C, reportPage, reportHeader, ringGauge, reportFooter } from '../stats-layout.mjs'
 import { esc, num, hasNum, fmtCount, fmtPct, fmtBytes, fmtSpeed, fmtMs, fmtDuration, fmtDurationShort, fmtClock, fmtDateTime, fmtHour, fmtTemp, fmtGHz, memoryUsed, memoryPercent } from './format.mjs'
 import { overallStatus } from './health.mjs'
 
@@ -9,8 +9,6 @@ const PANEL_WIDTH = CONTENT_WIDTH - 32
 const HALF_WIDTH = Math.floor((CONTENT_WIDTH - 28) / 2)
 const HALF_PANEL_WIDTH = HALF_WIDTH - 32
 const COMPACT_WIDTH = 1000
-const COMPACT_CONTENT_WIDTH = COMPACT_WIDTH - 80
-const COMPACT_HALF_WIDTH = Math.floor((COMPACT_CONTENT_WIDTH - 24) / 2)
 
 function reportSection({ title, note, body, padding = '14px 16px' }) {
   return `<section style="margin-top:12px;padding:${padding};background:rgba(255,255,255,.62);border:1px solid ${C.stroke};border-radius:12px">
@@ -261,7 +259,9 @@ function sectionDisks(s, { compact = false } = {}) {
     </div>`).join('') : `<div style="font-size:13px;color:${C.mute};padding:8px 0">暂无磁盘数据</div>`
   const io = s.diskIO || {}
   const ioHtml = `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid ${C.faint}">${miniMetric('读取速度', fmtSpeed(io.read))}${miniMetric('写入速度', fmtSpeed(io.write))}${miniMetric('磁盘忙碌', hasNum(io.busy) ? fmtPct(io.busy) : '—')}${miniMetric('IO 等待', hasNum(io.wait) ? fmtMs(io.wait) : '—')}</div>`
-  return reportSection({ title: '磁盘与存储', note: compact ? `${disks.length} 个挂载点` : `${disks.length} 个挂载点 · IO`, body: body + (compact ? '' : ioHtml) })
+  const diskTotal = s.disksTotal ?? disks.length
+  const diskNote = disks.length < diskTotal ? `前 ${disks.length} / 共 ${diskTotal} 个挂载点` : `${diskTotal} 个挂载点`
+  return reportSection({ title: '磁盘与存储', note: compact ? diskNote : `${diskNote} · IO`, body: body + (compact ? '' : ioHtml) })
 }
 
 function sectionNetwork(s, { compact = false } = {}) {

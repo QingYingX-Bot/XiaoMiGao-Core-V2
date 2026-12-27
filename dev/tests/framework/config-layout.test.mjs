@@ -54,6 +54,7 @@ test('defaults are independent of instance overlays and lists are replaced',()=>
  assert.equal(base.x.list.length,2)
  assert.throws(()=>mergeConfig(JSON.parse('{"__proto__":{}}')))
  assert.equal(readObject(path.join(defaultRoot,'redis.yaml')).db,9)
+ assert.deepEqual(readObject(path.join(defaultRoot,'statistics.yaml')).ranking.avatar_hosts,['q1.qlogo.cn','q2.qlogo.cn','q3.qlogo.cn','q4.qlogo.cn','q.qlogo.cn'])
 })
 test('system master writes both fields together and preserves a final master',async t=>{
  const {f,root}=setup(t)

@@ -24,9 +24,8 @@
 
 - [数据库表及唯一键](statistics-schema.md) · [日志边界](runtime-contracts.md)
 - [水群榜与统计口径](message-ranking.md) · [动态重算](statistics-rebuild.md) · [备份与故障处理](statistics-recovery.md)
-- [统计规则](message-ranking.md) · [动态重算](statistics-rebuild.md) · [备份与故障处理](statistics-recovery.md)
 
-配置由 defaults/statistics.yaml 和实例 config/statistics.yaml 合并。采集、媒体、缓存等服务选项在启动时加载。已有库继续采用当前激活的统计规则和时区，调整 policy 或 timezone 后执行重算。Bot.statistics 提供 overview、rank、group、member、trend、bot、health、rebuild。插件通过服务访问，避免直接打开数据库。
+配置由 defaults/statistics.yaml 和实例 config/statistics.yaml 合并。采集、媒体、缓存等服务选项在启动时加载。已有库继续采用当前激活的统计规则和时区，调整 policy 或 timezone 后执行重算。Bot.statistics 提供 capture、delivery、process、overview、rank、group、member、trend、bot、commands、robots、renderStats、lookupTarget、dashboard、monitor、waterAdmin、accountReport、health 和 rebuild。插件通过服务访问，避免直接打开数据库。
 
 ## 版本 2 的统计资格
 

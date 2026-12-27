@@ -43,7 +43,7 @@ export async function avatar(input, root, options = {}) {
   if (!raw) return ''
   try {
     const url = new URL(raw)
-    const allowed = Array.isArray(options.hosts) ? options.hosts.filter(Boolean) : []
+    const allowed = Array.isArray(options.hosts) ? options.hosts.map((host) => String(host).trim().toLowerCase()).filter(Boolean) : []
     if (
       url.protocol !== 'https:' ||
       url.port ||
