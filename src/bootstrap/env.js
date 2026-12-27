@@ -11,6 +11,7 @@ const fallbacks = {
   MIGAO_CHILD: ['JIULI_CHILD'],
   MIGAO_PID: ['JIULI_PID'],
   MIGAO_REDIS: ['JIULI_REDIS'],
+  MIGAO_FORCE_TTY: ['FORCE_TTY'],
 }
 
 /** 当前变量及其旧回退名；空字符串视为未设置 */

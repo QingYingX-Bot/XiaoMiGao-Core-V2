@@ -15,6 +15,7 @@ test('MIGAO env values win over legacy XMG and JIULI fallbacks', () => {
   assert.equal(envFlag('MIGAO_CHILD', { MIGAO_CHILD: '0', JIULI_CHILD: '1' }), false)
   assert.deepEqual(envKeys('MIGAO_REDIS'), ['MIGAO_REDIS', 'JIULI_REDIS'])
   assert.deepEqual(envKeys('MIGAO_DATA_DIR'), ['MIGAO_DATA_DIR'])
+  assert.equal(envFlag('MIGAO_FORCE_TTY', { FORCE_TTY: '1' }), true)
 })
 
 test('runtime paths and config root share legacy fallbacks', () => {

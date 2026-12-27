@@ -13,6 +13,7 @@ import { spawn } from 'node:child_process'
 
 import { saveAttachment } from '../../lib/core/attachments.js'
 import { runtimePaths } from '../../src/bootstrap/paths.js'
+import { envFlag } from '../../src/bootstrap/env.js'
 import { isSensitiveInput } from '../../lib/core/privacy.js'
 import { setTerminalPrompt } from '../../lib/core/log.js'
 
@@ -164,7 +165,7 @@ Bot.adapter.push(
 
     async load(signalOrForce) {
       const signal = typeof signalOrForce === 'object' ? signalOrForce : undefined
-      if (signal?.aborted || !(process.stdin.isTTY || process.env.MIGAO_FORCE_TTY === '1' || process.env.FORCE_TTY === '1' || signalOrForce === true)) return
+      if (signal?.aborted || !(process.stdin.isTTY || envFlag('MIGAO_FORCE_TTY') || signalOrForce === true)) return
 
       await Bot.mkdir(this.path)
       if (signal?.aborted) return
