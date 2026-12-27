@@ -8,6 +8,7 @@ import { memoryUsed, memoryPercent } from '../../../plugins/system/status/format
 import { pluginResources } from '../../../src/bootstrap/plugin-paths.js'
 import { reportFooter } from '../../../plugins/system/stats-layout.mjs'
 import { avatarSourceFor, avatarCandidatesFor } from '../../../plugins/system/status/collect.mjs'
+import { migaoFooter, migaoVersion } from 'migao'
 
 const fixture = (extra = {}) => ({
   version: '1.0.0', node: 'v24.11.1', v8: '13.6.233.10-node.28', platform: 'linux', arch: 'x64', hostname: 'ubuntu', time: Date.now(),
@@ -140,6 +141,17 @@ test('account card does not repeat online state or equal cumulative totals', () 
   assert.match(card, /好友 158 · 群 71 · 群成员 459/)
   assert.doesNotMatch(card, /累计 收/)
   assert.doesNotMatch(card, />累计 9/)
+})
+
+test('footer uses unified MiGao branding with package version', () => {
+  const pkg = JSON.parse(fs.readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'))
+  assert.equal(migaoVersion(), pkg.version)
+  assert.equal(migaoFooter(), `Created By MiGao v${pkg.version}`)
+  assert.equal(migaoFooter('v2.3.4'), 'Created By MiGao v2.3.4')
+  assert.equal(migaoFooter(''), 'Created By MiGao')
+  const footer = reportFooter('flat report')
+  assert.match(footer, /Created By MiGao v\d+\.\d+\.\d+/)
+  assert.doesNotMatch(footer, /Based on JiuLi/)
 })
 
 test('status footers omit the extra divider line below the card grid', () => {

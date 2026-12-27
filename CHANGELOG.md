@@ -28,6 +28,7 @@
 
 ### 变更
 
+- 统一页脚品牌为 `Created By MiGao v<版本号>`（版本号读取 `package.json`），替换原有 `Created By MiGao · Based on JiuLi`；新增 `MIGAO_NAME` / `migaoVersion` / `migaoFooter` 公共导出。
 - 命令统一要求 `#` 前缀，移除 JiuLi 帮助/菜单别名，并清理统计与榜单旧别名。
 - 修复 `#状态pro` 双栏末行多余底线、`#水群机器人` 周期别名、Redis DB 识别及状态头像白名单配置读取。
 - 状态卡片去掉最后一行多余底部分隔线，并移除页脚上方多余横线，避免卡片底部与页脚之间出现额外线条。

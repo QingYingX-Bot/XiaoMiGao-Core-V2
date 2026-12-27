@@ -21,3 +21,4 @@ export { RuntimeContext, accountKey, conversationKey } from './runtime-context.j
 export type { AccountRef, AccountDriver, EventEnvelope, SendRequest, SendResult, DispatchResult } from './runtime-context.js'
 
 export { default as MiGaoBot } from './bot.js'
+export { MIGAO_NAME, migaoVersion, migaoFooter } from './branding.js'

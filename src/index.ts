@@ -36,6 +36,7 @@ export { default as Handler } from './core/handler.js'
 export { default as renderService } from './render/index.js'
 export { default as common } from './core/common.js'
 export { default as makeConfig, watcher as configWatcher } from './core/plugin-config.js'
+export { MIGAO_NAME, migaoVersion, migaoFooter } from './core/branding.js'
 
 /** 当前 Bot 实例 */
 export function getBot(): any {

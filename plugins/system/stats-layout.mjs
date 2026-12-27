@@ -4,6 +4,7 @@
  * 参考椰奶状态页的信息层级（概览 → 指标 → 明细 → 页脚），
  * 不使用卡片容器、阴影或背景图，只用细分隔线和排版建立层次。
  */
+import { migaoFooter } from 'migao'
 import { escapeHtml } from './message-stats/classic/templates.mjs'
 import { lineChart } from './message-stats/classic/components.mjs'
 
@@ -125,7 +126,7 @@ export function emptyBlock(title, hint = '') {
   </div>`
 }
 
-export function reportFooter(left, right = 'Created By MiGao · Based on JiuLi', { divider = true } = {}) {
+export function reportFooter(left, right = migaoFooter(), { divider = true } = {}) {
   return `<footer style="display:flex;justify-content:space-between;gap:16px;${divider ? `border-top:1px solid ${C.stroke};` : ''}padding-top:18px;font-size:12px;color:${C.mute};line-height:1.6">
     <div style="min-width:0;flex:1">${e(left)}</div>
     <div style="flex:none">${e(right)}</div>

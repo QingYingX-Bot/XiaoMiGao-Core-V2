@@ -11,6 +11,7 @@ import type { MiGaoEvent, RenderOptions } from './types.js'
 import cfg from './config/index.js'
 import common from './common.js'
 import Handler from './handler.js'
+import { migaoFooter } from './branding.js'
 
 export interface RuntimeProvider {
   name: string
@@ -137,7 +138,7 @@ export default class Runtime {
 
     let out = {
       sys: { scale: 1 },
-      copyright: `Created By MiGao · Based on JiuLi`,
+      copyright: migaoFooter(),
       _res_path: pluResPath,
 
       ...data,
