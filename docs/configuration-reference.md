@@ -11,7 +11,6 @@
 |`yunzai.runtime`|`true`|重启|
 |`yunzai.legacy.proxyAddress`|`null`|重启|
 |`yunzai.legacy.msg_type_count`|`false`|重启|
-|`yunzai.legacy./→#`|`true`|重启|
 
 ## core.yaml
 
@@ -19,6 +18,7 @@
 |---|---|---|
 |`no_handler_tip`|`false`|热读|
 |`no_handler_tip_prefix`|`"#"`|热读|
+|`slash_to_hash`|`true`|重启|
 |`max_old_space_size`|`0`|重启|
 |`restart_time`|`0`|重启|
 |`restart_cron`|`null`|重启|

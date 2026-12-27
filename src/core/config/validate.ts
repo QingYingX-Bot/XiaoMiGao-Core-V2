@@ -113,7 +113,7 @@ export function validateConfig(name: string, value: any, file: string) {
     if (value.public !== undefined && (!Array.isArray(value.public) ||
         value.public.some((route:unknown)=>typeof route !== 'string' || !route))) bad('public') }
   if (name === 'bot') {
-    for(const key of ['file_watch','reload_restart_on_error'])boolean(value,key)
+    for(const key of ['file_watch','reload_restart_on_error','slash_to_hash'])boolean(value,key)
     for(const key of ['plugin_load_timeout','file_max_bytes','file_max_count'])integer(value,key,1)
     for(const key of ['max_old_space_size','log_length','log_msg_length','log_rule_length','online_msg_exp'])integer(value,key)
   }
@@ -134,7 +134,6 @@ export function validateConfig(name: string, value: any, file: string) {
     const legacy = value.yunzai?.legacy ?? {}
     boolean(legacy,'msg_type_count')
     if (legacy.proxyAddress !== undefined && legacy.proxyAddress !== null && typeof legacy.proxyAddress !== 'string') bad('compat.yunzai.legacy.proxyAddress')
-    if (legacy['/→#'] !== undefined && typeof legacy['/→#'] !== 'boolean') bad('compat.yunzai.legacy["/→#"]')
   }
   if(name === 'renderer'){
     integer(value,'init_timeout_ms',1,2147483647); integer(value,'concurrency',1);integer(value,'max_pending',1)

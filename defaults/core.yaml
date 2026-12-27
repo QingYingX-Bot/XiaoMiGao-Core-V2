@@ -1,5 +1,6 @@
 no_handler_tip: false
 no_handler_tip_prefix: "#"
+slash_to_hash: true
 max_old_space_size: 0
 restart_time: 0
 restart_cron: null

@@ -35,6 +35,7 @@ export function logical(name, get) {
   if (name === 'bot') {
     const legacy = get('compat')?.yunzai?.legacy ?? {}
     const {compat, perf, ...bot} = mergeConfig(get('core'),get('logger'),get('plugins'),legacy)
+    delete bot['/→#']
     return bot
   }
   if (name === 'migao' || name === 'jiuli') {

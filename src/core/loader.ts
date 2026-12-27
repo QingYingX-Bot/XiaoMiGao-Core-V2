@@ -1429,7 +1429,7 @@ class PluginsLoader {
   }
 
   dealText(text = '') {
-    if (cfg.bot['/→#']) text = text.replace(/^\s*\/\s*/, '#')
+    if (cfg.bot.slash_to_hash) text = text.replace(/^\s*\/\s*/, '#')
     return text
       .replace(/^\s*[＃井]\s*/, '#')
       .replace(/^\s*[＊※]\s*/, '*')

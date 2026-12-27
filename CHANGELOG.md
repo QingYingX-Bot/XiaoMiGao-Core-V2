@@ -28,6 +28,7 @@
 
 ### 变更
 
+- `/→#` 消息前缀转换迁入核心配置 `core.yaml → slash_to_hash`（默认开启），不再作为云崽兼容字段由 `compat.yaml` 提供。
 - 统一页脚品牌为 `Created By MiGao v<版本号>`（版本号读取 `package.json`），替换原有 `Created By MiGao · Based on JiuLi`；新增 `MIGAO_NAME` / `migaoVersion` / `migaoFooter` 公共导出。
 - 命令统一要求 `#` 前缀，移除 JiuLi 帮助/菜单别名，并清理统计与榜单旧别名。
 - 修复 `#状态pro` 双栏末行多余底线、`#水群机器人` 周期别名、Redis DB 识别及状态头像白名单配置读取。

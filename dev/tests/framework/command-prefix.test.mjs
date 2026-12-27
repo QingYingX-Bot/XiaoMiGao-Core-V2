@@ -45,3 +45,20 @@ test('ops commands require #', () => {
   assert.equal(matches(recall, '#撤回'), true)
   assert.equal(matches(recall, '撤回'), false)
 })
+
+test('slash to hash conversion is a core option and defaults on', async () => {
+  const { cfg } = await import('migao/core')
+  const { PluginsLoader } = await import('../../../lib/core/loader.js')
+  const loader = new PluginsLoader()
+  const previous = cfg.bot.slash_to_hash
+  try {
+    cfg.bot.slash_to_hash = true
+    assert.equal(loader.dealText('/帮助'), '#帮助')
+    assert.equal(loader.dealText(' / 帮助'), '#帮助')
+    assert.equal(loader.dealText('＃帮助'), '#帮助')
+    cfg.bot.slash_to_hash = false
+    assert.equal(loader.dealText('/帮助'), '/帮助')
+  } finally {
+    cfg.bot.slash_to_hash = previous
+  }
+})
