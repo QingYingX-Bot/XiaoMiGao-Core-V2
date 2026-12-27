@@ -9,7 +9,7 @@ MiGao 是一个**个人自用项目**，目标是让本机机器人框架稳定�
 - 品牌和入口统一为 MiGao、`migao`、`migao.mjs` 和默认别名“米糕”，默认跳转地址改为当前 fork。
 - 新实例默认使用 Redis DB9，已有实例配置保持不变。
 - 重构启动、停止、信号处理、PM2 生命周期、资源归属和扩展卸载流程。
-- 拆分默认配置、实例配置、数据目录、运行目录、日志目录和临时目录，提供旧布局迁移与恢复工具。
+- 拆分默认配置、实例配置、数据目录、运行目录、日志目录和临时目录。
 - 重构非统计 Redis 存储，按实例和插件划分命名空间，支持有效期、原子占用和单次消费。
 - 增加消息归档、SQLite 统计、动态重算、备份校验和水群榜能力。
 - 统一 Puppeteer 与 Shotium 渲染服务，管理队列、后端选择、模板缓存和进程清理。
@@ -67,11 +67,9 @@ node /path/to/XiaoMiGao-Core-V2/migao.mjs start
 
 ## 配置与数据
 
-配置以 `defaults/` 为基础，实例 `config/` 按同名路径覆盖。旧实例先备份，再执行：
+配置以 `defaults/` 为基础，实例 `config/` 按同名路径覆盖。修改后可离线校验：
 
 ```bash
-node migao.mjs config migrate --dry
-node migao.mjs config migrate
 node migao.mjs config check
 ```
 
@@ -88,13 +86,13 @@ node migao.mjs config check
 |实例 `runtime/temp/`|渲染临时文件|
 |实例 `plugins/`|扩展目录|
 
-旧数据升级前先停机，执行 `node migao.mjs data migrate` 预演，确认后再执行 `node migao.mjs data migrate --apply`。详细说明见[目录与恢复](docs/storage-layout.md)。
+数据目录结构、文件归属与恢复约定见[目录说明](docs/storage-layout.md)。
 
 ## 插件与适配器
 
 框架只负责插件生命周期、账号注册、事件分发、能力协商、发送结果、配置、存储、统计、日志和渲染服务。具体平台协议、登录、账号状态、消息转换和平台管理能力由独立插件提供。
 
-插件通过 `plugins/` 加载，支持 `MiGaoPlugin` 类、`definePlugin` DSL 和旧插件入口。扩展可以声明本地管理命令、配置 schema、数据迁移和统计解析器。插件代码和依赖独立维护，不写入框架仓库。
+插件通过 `plugins/` 加载，支持 `MiGaoPlugin` 类、`definePlugin` DSL 和旧插件入口。扩展可以声明本地管理命令、配置 schema 和统计解析器。插件代码和依赖独立维护，不写入框架仓库。
 
 ```js
 import { MiGaoPlugin } from 'migao'

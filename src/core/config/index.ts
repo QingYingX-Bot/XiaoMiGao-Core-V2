@@ -7,7 +7,7 @@ import { validateConfig } from './validate.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import chokidar from 'chokidar'
-import { assertMigrated, defaultRoot, configRoot, sections, readObject, logical, mergeConfig, sources, writeObject } from '../../../src/bootstrap/config-layout.js'
+import { defaultRoot, configRoot, sections, readObject, logical, mergeConfig, sources, writeObject } from '../../../src/bootstrap/config-layout.js'
 import { closeAll } from '../resource-scope.js'
 import { logger } from '../log.js'
 
@@ -79,7 +79,6 @@ export class Cfg {
   }
 
   initCfg() {
-    assertMigrated()
     if (this.initialized) return
     const dir = this.userDir
     ensurePm2Config(path.resolve(defaultRoot, '..'))
@@ -122,7 +121,7 @@ export class Cfg {
     this.invalidate(name)
     if (other !== undefined) this.config[otherKey] = other
     this.config[`${type}.${name}`] = value
-    if (['core','jiuli', 'migao'].includes(name)) this._package = undefined
+    if (['core', 'migao'].includes(name)) this._package = undefined
   }
 
   /** 主人账号 [bot_id, user_id][] */
@@ -272,7 +271,7 @@ export class Cfg {
   invalidate(name: string) {
     this.mergedCache.delete(name)
     for (const [alias, keys] of Object.entries(sources)) if (keys.includes(name)) this.mergedCache.delete(alias)
-    if (['migao', 'jiuli'].includes(name)) { this.mergedCache.delete('migao'); this.mergedCache.delete('jiuli') }
+    if (name === 'migao') this.mergedCache.delete('migao')
     this.groupCache.clear()
     delete this.config[`config.${name}`]
     delete this.config[`default_config.${name}`]
@@ -308,7 +307,7 @@ export class Cfg {
         try { this.reload(file, name, type) }
         catch (error) { safeLog(`[Config] 保留有效配置：${error}`); return }
         // package.json 相关内容可能随配置变化
-        if (['core','jiuli', 'migao'].includes(name)) this._package = undefined
+        if (['core', 'migao'].includes(name)) this._package = undefined
         if (typeof (globalThis as any).Bot !== 'object') return
         const action = event === 'add' ? '新增' : event === 'unlink' ? '删除' : '修改'
         logger.mark(logger.blue(`[${makeId('Config')}]`), `${action}配置文件 [${type}] [${name}]`)

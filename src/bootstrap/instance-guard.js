@@ -1,7 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { assertDataLayout } from './paths.js'
 
 export function alive(file) {
   const stat = fs.lstatSync(file, {throwIfNoEntry:false})
@@ -31,7 +30,6 @@ export function lockDirectory(dir) {
 }
 
 export function acquireInstance(paths) {
-  assertDataLayout(paths)
   fs.mkdirSync(paths.run,{recursive:true, mode:0o700})
   const unlockRun = lockDirectory(paths.run)
   const file = path.join(paths.run,'instance.pid')
@@ -52,13 +50,8 @@ export function acquireInstance(paths) {
   try {
     if (alive(file)) throw Error('MiGao instance already active')
     if (fs.existsSync(file)) fs.unlinkSync(file)
-    if (!fs.existsSync(paths.data)) {
-      // Never recreate the source during a migration cutover.
-      assertDataLayout(paths)
-      fs.mkdirSync(paths.data,{recursive:true,mode:0o700})
-    }
+    if (!fs.existsSync(paths.data)) fs.mkdirSync(paths.data,{recursive:true,mode:0o700})
     unlockData = lockDirectory(paths.data)
-    assertDataLayout(paths)
     fs.writeFileSync(file,String(process.pid),{flag:'wx',mode:0o600})
     marker = fs.statSync(file)
     fs.rmSync(meta,{force:true})

@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import {spawnSync} from 'node:child_process'
-import {runtimePaths, assertDataLayout} from '../../../src/bootstrap/paths.js'
+import {runtimePaths} from '../../../src/bootstrap/paths.js'
 import {acquireInstance} from '../../../src/bootstrap/instance-guard.js'
 import readline from 'node:readline/promises'
 import {PassThrough} from 'node:stream'
@@ -25,10 +25,6 @@ test('Z77 separate processes cannot take a live run or shared data directory',t=
     "import {acquireInstance} from '"+guard+"';acquireInstance("+JSON.stringify(p)+")()"],{encoding:'utf8'})
   const other = runtimePaths(fixture(t),{MIGAO_DATA_DIR:paths.data})
   for (const p of [paths,other]) assert.match(take(p).stderr,/active/)
-  const migrate = new URL('../../../src/cli/maintenance/migrate-data.mjs',import.meta.url)
-  const attempt = spawnSync(process.execPath,[migrate.pathname,'--apply'],{
-    env:{MIGAO_DATA_DIR:paths.data,MIGAO_RUN_DIR:other.run},cwd:root,encoding:'utf8'})
-  assert.match(attempt.stderr,/active/)
   release()
   fs.writeFileSync(path.join(paths.run,'instance.pid'),'2147483647')
   assert.equal(take(paths).status,0)
@@ -60,16 +56,6 @@ test('Z80 writable paths reject protected install, instance and alias targets',t
     assert.throws(()=>runtimePaths(root,{MIGAO_DATA_DIR:name+'/state'}),/Overlapping/)
   fs.symlinkSync(new URL('../../../src',import.meta.url),path.join(root,'alias'))
   assert.throws(()=>runtimePaths(root,{MIGAO_LOG_DIR:'alias/logs'}),/Overlapping/)
-})
-
-test('Z81 startup, maintenance and management share interrupted migration checks',t=>{
-  const root=fixture(t), paths=runtimePaths(root,{})
-  for(const name of ['.migao-data-backup-x/stage','data.migration-lock']){
-    const dir=path.join(root,name)
-    fs.mkdirSync(dir,{recursive:true})
-    for(const migration of [true,false]) assert.throws(()=>assertDataLayout(paths,{migration}))
-    fs.rmdirSync(dir)
-  }
 })
 
 import {needsBuild,writeCompatForwards} from '../../../src/build/build.js'
@@ -113,7 +99,7 @@ test('Z88 config and plugin destinations cannot overlap each other or protected 
   }
   assert.throws(()=>runtimePaths(root,{MIGAO_CONFIG_DIR:'plugins/shared'}),/Overlapping/)
   const cli=new URL('../../../migao.mjs',import.meta.url).pathname
-  const result=spawnSync(process.execPath,[cli,'config','migrate'],{env:{MIGAO_RUNTIME_DIR:root,MIGAO_CONFIG_DIR:'src'},encoding:'utf8'})
+  const result=spawnSync(process.execPath,[cli,'config','check'],{env:{MIGAO_RUNTIME_DIR:root,MIGAO_CONFIG_DIR:'src'},encoding:'utf8'})
   assert.notEqual(result.status,0)
   assert.match(result.stderr,/Overlapping/)
   assert.ok(!fs.existsSync(path.join(root,'src')))

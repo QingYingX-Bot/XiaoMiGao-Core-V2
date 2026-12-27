@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { runtimePaths, assertDataLayout } from '../bootstrap/paths.js'
+import { runtimePaths } from '../bootstrap/paths.js'
 import { pluginStatisticsParsers } from '../bootstrap/plugin-manifests.js'
 import { lockDirectory, readInstance } from '../bootstrap/instance-guard.js'
 import { Database } from '../../lib/storage/sqlite/database.js'
@@ -33,7 +33,6 @@ export async function stats(args) {
   if (!['status', 'verify', 'backup', 'reparse', 'rebuild', 'rollback'].includes(cmd))
     throw Error('用法 node migao.mjs stats status|verify|backup|reparse|rebuild|rollback')
   const paths = runtimePaths()
-  assertDataLayout(paths)
   if (readInstance(paths)) throw Error('运行中请通过框架统计服务查询或重算，离线 CLI 不与运行实例并写')
   if (!existsSync(path.join(path.dirname(paths.pending), 'statistics.sqlite'))) throw Error('尚无统计数据库')
   const release = lockDirectory(paths.data)

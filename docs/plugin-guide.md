@@ -35,7 +35,7 @@ export default class Example extends MiGaoPlugin {
 
 ## 插件清单（package.json → migao）
 
-插件可在自己的 `package.json` 中声明 `migao` 字段，框架读取清单但不导入插件代码即可发现管理命令、配置、数据迁移和统计解析入口：
+插件可在自己的 `package.json` 中声明 `migao` 字段，框架读取清单但不导入插件代码即可发现管理命令、配置和统计解析入口：
 
 | 字段 | 说明 |
 |---|---|
@@ -46,11 +46,9 @@ export default class Example extends MiGaoPlugin {
 | `config.export` | 归一化/校验导出名，默认 `normalizeConfig` |
 | `config.summaryExport` | 脱敏摘要导出名，默认 `summarizeConfig` |
 | `config.defaultsExport` | 默认值导出名，默认 `defaults` |
-| `config.legacy` | 旧配置文件名列表（相对配置根），由 `config migrate` 迁移到 `config.path` |
-| `dataMigration` | 离线 `data migrate` 钩子模块，导出 `plan({exists,list,...})`，可选 `checkStopped({root,data,run,paths})` |
 | `statisticsParser` | 统计解析模块，导出 `normalizeRaw(raw, meta, sdk, account)` 与 `parsePayload(payload)`；需同时声明 `adapter.source` |
 
-插件卸载或删除后，框架不再读取其配置、迁移和统计解析入口；已落盘的数据保留在 `data/adapters/<source>` 下。
+插件卸载或删除后，框架不再读取其配置和统计解析入口；已落盘的数据保留在 `data/adapters/<source>` 下。
 
 ## 生命周期约束
 

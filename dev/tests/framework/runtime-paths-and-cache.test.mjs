@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
-import {execFileSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 import {runtimePaths} from '../../../src/bootstrap/paths.js'
 import {acquireInstance} from '../../../src/bootstrap/instance-guard.js'
@@ -56,22 +55,13 @@ test('Z59 attachments expire only owned files and never overwrite user data',asy
   assert.equal(fs.statSync(next).mode&0o777,0o600)
   assert.equal(fs.readFileSync(foreign,'utf8'),'keep')
 })
-test('Z61 live PID, interrupted migration and missing recovery source block apply',t=>{
+test('Z61 live PID blocks a second instance',t=>{
   const root=fixture(t),paths=runtimePaths(root,{})
   fs.mkdirSync(paths.run,{recursive:true})
   const release=acquireInstance(paths)
-  const cmd=(...args)=>execFileSync(process.execPath,[path.join(repo,'migao.mjs'),'data',...args],{env:{MIGAO_RUNTIME_DIR:root},stdio:'pipe'})
-  assert.throws(()=>cmd('migrate','--apply'),/active/)
   assert.throws(()=>acquireInstance(paths),/active/)
   release()
-  cmd('check')
-  cmd('journal')
-  const backup=path.join(root,'.migao-data-backup-test')
-  fs.mkdirSync(path.join(backup,'stage'),{recursive:true})
-  assert.throws(()=>cmd('migrate','--dry'),/interrupted/)
-  fs.rmdirSync(paths.data)
-  fs.renameSync(path.join(backup,'stage'),path.join(backup,'data'))
-  assert.throws(()=>cmd('migrate','--apply'),/interrupted/)
+  acquireInstance(paths)()
 })
 test('Z63 namespaces, bounded payloads and TTL always validated before writes',async t=>{
   const redis=memoryRedis()

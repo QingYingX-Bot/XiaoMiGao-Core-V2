@@ -10,7 +10,7 @@ import { isDeepStrictEqual } from 'node:util'
  *
  * 上限值由 CLI 注入子进程的 NODE_OPTIONS（Node 运行中无法改），见 migao.mjs 的 applyNodeOptions。
  */
-import { assertMigrated, configRoot } from '../bootstrap/config-layout.js'
+import { configRoot } from '../bootstrap/config-layout.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -25,7 +25,6 @@ export const TUNE_ORIGINAL = { heap: 0, idle: 30, restartNum: 100, pm2Memory: '5
 const BOT_DEFAULT = fileURLToPath(new URL('../../defaults/core.yaml', import.meta.url))
 const RENDER_DEFAULT = fileURLToPath(new URL('../../defaults/renderers/puppeteer.yaml', import.meta.url))
 function files(root) {
-  assertMigrated(configRoot(root))
   return ['core.yaml','renderers/puppeteer.yaml','pm2.yaml'].map(name => path.join(configRoot(root),name))
 }
 

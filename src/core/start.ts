@@ -1,5 +1,5 @@
 import { acquireInstance } from '../../src/bootstrap/instance-guard.js'
-import { runtimePaths, assertDataLayout } from '../../src/bootstrap/paths.js'
+import { runtimePaths } from '../../src/bootstrap/paths.js'
 /**
  * 启动流程
  */
@@ -27,7 +27,6 @@ if (!(Promise as any).withResolvers) {
 }
 
 export async function ensureDirs() {
-  assertDataLayout()
   const { temp, data, run, logs, cache } = runtimePaths()
   for (const dir of [temp, temp + '/html', data, run, logs, cache])
     try {

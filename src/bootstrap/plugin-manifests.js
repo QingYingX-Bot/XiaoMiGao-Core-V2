@@ -41,7 +41,6 @@ export function pluginConfigDescriptors(root = pluginRoot()) {
       exportName: config.export || 'normalizeConfig',
       summaryExport: config.summaryExport || 'summarizeConfig',
       defaultsExport: config.defaultsExport || 'defaults',
-      legacy: Array.isArray(config.legacy) ? config.legacy.map(String) : [],
     })
   }
   const paths = new Set()
@@ -54,14 +53,6 @@ export function pluginConfigDescriptors(root = pluginRoot()) {
 
 export async function loadPluginConfigModule(descriptor) {
   return import(pathToFileURL(descriptor.schemaFile).href)
-}
-
-export function pluginDataMigrations(root = pluginRoot()) {
-  return pluginManifests(root).flatMap(plugin => {
-    const entry = plugin.metadata.dataMigration
-    if (!entry) return []
-    return [{ name: plugin.name, directory: plugin.directory, file: path.resolve(plugin.directory, String(entry)) }]
-  })
 }
 
 export function pluginStatisticsParsers(root = pluginRoot()) {

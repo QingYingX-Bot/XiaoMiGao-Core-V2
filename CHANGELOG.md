@@ -28,6 +28,7 @@
 
 ### 变更
 
+- 移除旧配置/旧数据迁移工具（`config migrate`、`data check`、`data migrate`）及插件清单的 `config.legacy` / `dataMigration` 字段；旧平铺配置与旧 `jiuli.yaml` 不再读取，`cfg.jiuli` 固定为空对象。
 - `/→#` 消息前缀转换迁入核心配置 `core.yaml → slash_to_hash`（默认开启），不再作为云崽兼容字段由 `compat.yaml` 提供。
 - 统一页脚品牌为 `Created By MiGao v<版本号>`（版本号读取 `package.json`），替换原有 `Created By MiGao · Based on JiuLi`；新增 `MIGAO_NAME` / `migaoVersion` / `migaoFooter` 公共导出。
 - 命令统一要求 `#` 前缀，移除 JiuLi 帮助/菜单别名，并清理统计与榜单旧别名。

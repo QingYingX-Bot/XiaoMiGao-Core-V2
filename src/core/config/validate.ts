@@ -117,7 +117,7 @@ export function validateConfig(name: string, value: any, file: string) {
     for(const key of ['plugin_load_timeout','file_max_bytes','file_max_count'])integer(value,key,1)
     for(const key of ['max_old_space_size','log_length','log_msg_length','log_rule_length','online_msg_exp'])integer(value,key)
   }
-  if (['migao','jiuli'].includes(name)) {
+  if (name === 'migao') {
     for (const key of ['once_instance','event_index','metrics','reload_restart_on_heap_pressure']) boolean(value.perf,key)
     if (value.perf === null) bad('perf')
     object(value.perf,'perf');boolean(value,'redis_fallback')

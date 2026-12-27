@@ -1,10 +1,9 @@
 import { fileURLToPath } from 'node:url'
-import { lstatSync, existsSync, realpathSync, readdirSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import path from 'node:path'
 
 const install = fileURLToPath(new URL('../../', import.meta.url))
 const protectedNames = ['src','lib','defaults','dev','docs','resources','renderers','node_modules','.git']
-const present = p => !!lstatSync(p,{throwIfNoEntry:false})
 
 // Resolve at the instance boundary, never at import time.
 export function runtimePaths(root = process.cwd(), env = process.env) {
@@ -54,21 +53,4 @@ export function pluginData(name, paths = runtimePaths()) {
   if (parts.some(part => !part || part === '.' || part === '..' || /[\\:]/.test(part)))
     throw Error('Invalid plugin data namespace')
   return path.join(paths.plugins, ...parts)
-}
-
-export const legacyEntries = ['stdin', 'framework/count-batches', 'messageJson']
-export function assertDataLayout(paths = runtimePaths(), {migration = false} = {}) {
-  const parent = path.dirname(paths.data)
-  if (existsSync(parent)) {
-    for (const entry of readdirSync(parent,{withFileTypes:true})) {
-      if (!entry.isDirectory() || !entry.name.startsWith('.migao-data-backup-')) continue
-      const recovery = path.join(parent,entry.name)
-      if (present(path.join(recovery,'stage')) ||
-          (!existsSync(paths.data) && present(path.join(recovery,'data'))))
-        throw Error('Review interrupted migration before continuing: '+recovery)
-    }
-  }
-  if (present(paths.data + '.migration-lock')) throw Error('Migration lock present')
-  if (!migration && legacyEntries.some(name => present(path.join(paths.data, name))))
-    throw Error('旧数据目录仍存在，请停机核对后运行 node migao.mjs data migrate --dry')
 }

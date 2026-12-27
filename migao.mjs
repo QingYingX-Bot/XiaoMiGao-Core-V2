@@ -11,9 +11,9 @@
  */
 import { readInstance } from './src/bootstrap/instance-guard.js'
 import { needsBuild, writeCompatForwards, cleanLib } from './src/build/build.js'
-import { runtimePaths, assertDataLayout } from './src/bootstrap/paths.js'
+import { runtimePaths } from './src/bootstrap/paths.js'
 import { frameworkDependencyHint } from './src/bootstrap/plugin-paths.js'
-import { assertMigrated, configRoot, defaultRoot, sections, readObject } from './src/bootstrap/config-layout.js'
+import { configRoot, defaultRoot, sections, readObject } from './src/bootstrap/config-layout.js'
 import { checkInstance, ensurePm2Config, runtimeDirectory } from './src/bootstrap/instance-config.js'
 import { spawnSync, spawn } from 'node:child_process'
 import { createRequire, builtinModules } from 'node:module'
@@ -298,7 +298,6 @@ function ensureBuild({ auto = true } = {}) {
 
 /** 生成默认配置（由框架本体负责，这里只做提示） */
 function ensureConfig() {
-  assertMigrated()
   const dir = configRoot()
   fs.mkdirSync(dir, {recursive:true})
   ensurePm2Config(ROOT, CWD, APP_NAME)
@@ -394,7 +393,6 @@ function cmdInit() {
 }
 
 async function cmdStart(args) {
-  assertDataLayout(runtimePaths(CWD))
   const { flags, rest } = parseArgs(args, {
     flags: ['--fg', '-f'],
     usage: '用法：node migao.mjs s [--fg]',
@@ -498,7 +496,6 @@ async function cmdStop() {
 }
 
 function cmdRestart() {
-  assertDataLayout(runtimePaths(CWD))
   const instance = readInstance(runtimePaths(CWD))
   if (instance?.mode==='external') return fail('外部实例缺少可验证的重启管理器')
   if (instance?.mode==='internal') return process.kill(instance.pid,'SIGUSR2')
@@ -839,7 +836,7 @@ function cmdDeps(args) {
     const manifest = nearestPackage(dir)
     const specs = [...missing.keys()].map(name => {
       const ver = manifest.metadata.dependencies?.[name] || manifest.metadata.devDependencies?.[name]
-      if (name === 'migao' || name === 'jiuli') return `${name}@link:${ROOT}`
+      if (name === 'migao') return `${name}@link:${ROOT}`
       if (ver && /^(link|file):/.test(ver)) {
         const colon = ver.indexOf(':')
         return `${name}@${ver.slice(0,colon+1)}${path.resolve(manifest.directory,ver.slice(colon+1))}`
@@ -898,7 +895,7 @@ function cmdHelp() {
                                   --name 目录名 可指定插件目录名（URL 写前面）
   tune                         一键内存优化（堆上限/浏览器释放），--show 查看、--revert 还原
   build           b             编译内核
-  config          list | check | show | diff | migrate [--dry]
+  config          list | check | show | diff
   deps            d             扫描 plugins/ 下 JS 插件，一键装齐缺失的依赖（--dry 只看不装）
   flush                         清空 pm2 日志文件
   help            h / ?         本说明
@@ -906,7 +903,7 @@ function cmdHelp() {
   等价 npm scripts：pnpm setup / pnpm start / pnpm stop / pnpm rs / pnpm log / pnpm build
 
   服务器上想「进程常驻 + 看实时日志 + 能敲 #重启」，用：
-    node migao.mjs data check | migrate [--dry|--apply] | journal  离线数据维护
+    node migao.mjs data journal   只读查看待确认计数批次
     node migao.mjs m         启动进 tmux（首次新建，之后接管已有会话）
     Ctrl+B 再按 D        脱离，进程继续跑（SSH 断了也不受影响）
     node migao.mjs attach    重新接上：日志与终端输入都还在
@@ -918,13 +915,8 @@ const [cmd = 'help', ...args] = process.argv.slice(2)
 const commands = {
   stats: async () => (await import('./src/cli/statistics.mjs')).stats(args),
   data: () => {
-    const [action, option] = args
-    if (args.length > 2 || !['check','migrate','journal'].includes(action) ||
-        (option && (action !== 'migrate' || !['--apply','--dry'].includes(option))))
-      fail('用法 node migao.mjs data check | migrate [--dry|--apply] | journal')
-    const file = action === 'journal' ? 'count-journal' : 'migrate-data'
-    const result = spawnSync(process.execPath, [path.join(ROOT,'src/cli/maintenance',file + '.mjs'),
-      ...(option === '--apply' ? ['--apply'] : [])], { cwd: CWD, stdio: 'inherit' })
+    if (args.length !== 1 || args[0] !== 'journal') fail('用法 node migao.mjs data journal')
+    const result = spawnSync(process.execPath, [path.join(ROOT,'src/cli/maintenance/count-journal.mjs')], { cwd: CWD, stdio: 'inherit' })
     process.exitCode = result.status ?? 1
   },
   // 安装/初始化
@@ -988,7 +980,7 @@ if (!commands[cmd]) {
   const { pluginAdmin } = await import('./src/cli/plugin-admin.mjs')
   try {
     const paths = runtimePaths(CWD)
-    if (!(await pluginAdmin(cmd, args, { installRoot: ROOT, runtimeRoot: CWD, paths, configRoot: configRoot(), assertDataLayout: () => assertDataLayout(paths), start: options => cmdStart(options?.foreground ? ['--fg'] : []), portBusy: () => portBusy(serverPort()) }))) {
+    if (!(await pluginAdmin(cmd, args, { installRoot: ROOT, runtimeRoot: CWD, paths, configRoot: configRoot(), start: options => cmdStart(options?.foreground ? ['--fg'] : []), portBusy: () => portBusy(serverPort()) }))) {
       warn(`未知命令：${cmd}`); cmdHelp(); process.exitCode = 1
     }
   } catch (error) { fail(error.message) }

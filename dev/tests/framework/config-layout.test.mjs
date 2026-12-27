@@ -24,38 +24,6 @@ function setup(t) {
  }
  return {cwd,root,f,run}
 }
-test('migrate preserves nested settings, merges legacy precedence, rejects conflicting targets and is idempotent',t=>{
- const {f,run,root}=setup(t)
- writeObject(f('config/jiuli'),{perf:{metrics:true,load_concurrency:2}})
- writeObject(f('config/migao'),{perf:{load_concurrency:4},redis_fallback:false})
- writeObject(f('config/bot'),{chromium_path:'/custom/browser',file_watch:false,log_level:'warn'})
- writeObject(f('config/redis'),{db:6,password:'hidden-fixture'})
- writeObject(f('config/other'),{master:['100:private-fixture']})
- run('config check',false)
- run('config migrate --dry')
- assert.deepEqual(fs.readdirSync(root),['config'])
- writeObject(f('permissions'),{master:[]})
- run('config migrate',false)
- assert.ok(fs.existsSync(f('config/other')))
- fs.unlinkSync(f('permissions'))
- run('config migrate')
- assert.equal(readObject(f('plugins')).perf.load_concurrency,4)
- assert.equal(readObject(f('core')).perf.metrics,true)
- assert.equal(readObject(f('renderers/puppeteer')).chromiumPath,'/custom/browser')
- assert.deepEqual(readObject(f('redis')),{db:6,password:'hidden-fixture',redis_fallback:false})
- assert.equal(readObject(f('permissions')).master[0],'100:private-fixture')
- for(const action of ['list','check','show','diff'])assert.doesNotMatch(run('config '+action),/private-fixture|hidden-fixture/)
- assert.match(run('config migrate'),/无待迁移/)
-})
-test('flat legacy directory migrates in place with Redis preserved',t=>{
- const {f,run}=setup(t)
- writeObject(f('other'),{masterQQ:['stdin']})
- writeObject(f('redis'),{db:11})
- run('config migrate')
- assert.equal(readObject(f('redis')).db,11)
- assert.equal(readObject(f('permissions')).masterQQ[0],'stdin')
- run('config check')
-})
 test('custom root owner, tune and PM2 writes agree and preserve arbitrary fields',t=>{
  const {cwd,root,f}=setup(t)
  const prev=process.env.MIGAO_CONFIG_DIR
@@ -87,14 +55,6 @@ test('defaults are independent of instance overlays and lists are replaced',()=>
  assert.throws(()=>mergeConfig(JSON.parse('{"__proto__":{}}')))
  assert.equal(readObject(path.join(defaultRoot,'redis.yaml')).db,9)
 })
-test('migration rolls back files already written when a later parent is unavailable',t=>{
- const {root,f,run}=setup(t)
- writeObject(f('config/bot'),{log_level:'warn',chromium_path:'/custom/browser'})
- fs.writeFileSync(path.join(root,'renderers'),'reserved')
- run('config migrate',false)
- assert.equal(readObject(f('config/bot')).chromium_path,'/custom/browser')
- assert.ok(!fs.existsSync(f('logger')))
-})
 test('system master writes both fields together and preserves a final master',async t=>{
  const {f,root}=setup(t)
  const prev=process.env.MIGAO_CONFIG_DIR
@@ -118,6 +78,7 @@ test('config check rejects invalid backend and adapter limits before startup',t=
  for(const [section,data] of Object.entries({
    'renderers/shotium':{log:{retention_days:1.5}},
    'renderers/puppeteer':{args:'bad'},
+   core:{slash_to_hash:'yes'},
    plugins:{perf:{once_instance:'true'}},
    compat:{yunzai:{legacy:{msg_type_count:'yes'}}}
  })){
@@ -192,21 +153,6 @@ test('Z22 tune targets only one PM2 app in JSON and YAML, with and without backu
  revertTune(cwd,{name:'worker'})
  assert.deepEqual(readObject(pm).apps,[sibling,{...app,node_args:'--trace-gc',max_memory_restart:'512M'}])
 })
-test('Z24 mixed legacy roots and already identical invalid targets fail before moving any source',t=>{
- const {run,f}=setup(t)
- writeObject(f('other'),{master:[]})
- writeObject(f('config/redis'),{db:null})
- run('config migrate --dry',false)
- fs.unlinkSync(f('other'))
- writeObject(f('redis'),{db:null})
- run('config migrate',false)
- assert.ok(fs.existsSync(f('config/redis')))
- fs.unlinkSync(f('config/redis'));fs.unlinkSync(f('redis'))
- writeObject(f('config/bot'),{puppeteer_timeout:123,chromium_path:'/browser'})
- writeObject(f('renderers/puppeteer'),{puppeteerTimeout:0})
- run('config migrate')
- assert.equal(readObject(f('renderers/puppeteer')).puppeteerTimeout,0)
-})
 test('Z24 PM2 diagnostics validate the selected runtime paths, interpreter, process and config root',t=>{
  const {run,f,cwd,root}=setup(t)
  const app={name:'MiGao',cwd,script:path.join(repo,'app.js'),interpreter:process.execPath,env:{MIGAO_CONFIG_DIR:root}}
@@ -215,16 +161,6 @@ test('Z24 PM2 diagnostics validate the selected runtime paths, interpreter, proc
  }
  writeObject(f('pm2'),{});run('config check',false)
  writeObject(f('pm2'),{apps:[app]});run('config check')
-})
-
-test('Z30 legacy owner maps migrate only once and cannot shadow active grants',async()=>{
- const {splitLegacy}=await import('../../../src/bootstrap/config-layout.js')
- const {validateConfig}=await import('../../../lib/core/config/validate.js')
- const legacy={masters:{'100':['100:user']},masterQQs:[123]}
- assert.deepEqual(splitLegacy('other',legacy),{permissions:{master:['100:100:user'],masterQQ:[123]}})
- assert.throws(()=>splitLegacy('other',{...legacy,master:['100:another']}),/Conflicting/)
- assert.throws(()=>splitLegacy('other',{masters:{bot:[null]}}))
- for(const value of [{masters:{}},{masterQQs:[]}])assert.throws(()=>validateConfig('permissions',value,'fixture'))
 })
 
 test('Z28 debounce honors delay, coalescing, zero override, flush and cancel',async t=>{
@@ -312,27 +248,6 @@ test('Z29 skip Snap launchers, symlinks and shell wrappers, accept the next exec
  assert.equal(discovery.findBrowser(cwd,script),valid)
 })
 
-test('Z34 raw migration rejects malformed input before splitting, merging or archiving',async t=>{
- const {f,run,root}=setup(t)
- const {splitLegacy}=await import('../../../src/bootstrap/config-layout.js')
- for(const perf of [null,[],42,'ab']) assert.throws(()=>splitLegacy('migao',{perf}),/perf/)
- writeObject(f('config/migao'),{perf:{load_concurrency:4}})
- const source=f('config/jiuli')
- for(const text of ['null','[]','perf: null','perf: ab','perf: []','perf: {load_concurrency: 0}']){
-  fs.writeFileSync(source,text)
-  for(const action of ['config migrate --dry','config migrate']){
-   run(action,false)
-   assert.equal(fs.readFileSync(source,'utf8'),text)
-   assert.deepEqual(fs.readdirSync(root),['config'])
-  }
- }
- fs.unlinkSync(source)
- writeObject(f('config/other'),{masters:{'100':['100:user']},masterQQs:['stdin']})
- run('config migrate --dry')
- run('config migrate')
- assert.deepEqual(readObject(f('permissions')),{master:['100:100:user'],masterQQ:['stdin']})
-})
-
 test('Z36/Z37 reject malformed scoped grants and ambiguous interpreter aliases',async()=>{
  const {validateConfig}=await import('../../../lib/core/config/validate.js')
  const {checkInstance}=await import('../../../src/bootstrap/instance-config.js')
@@ -343,4 +258,19 @@ test('Z36/Z37 reject malformed scoped grants and ambiguous interpreter aliases',
  checkInstance({apps:[app]})
  for(const patch of [{exec_interpreter:'/bin/sh'},{interpreter:'node'},{exec_interpreter:null}])
   assert.throws(()=>checkInstance({apps:[{...app,...patch}]}),/interpreter/)
+})
+
+test('config migrate is removed and legacy jiuli config is ignored', async t=>{
+ const {f,run,root}=setup(t)
+ const prev=process.env.MIGAO_CONFIG_DIR
+ process.env.MIGAO_CONFIG_DIR=root
+ t.after(()=>{if(prev===undefined)delete process.env.MIGAO_CONFIG_DIR;else process.env.MIGAO_CONFIG_DIR=prev})
+ writeObject(f('jiuli'),{perf:{load_concurrency:2},redis_fallback:false})
+ writeObject(f('core'),{perf:{metrics:true}})
+ run('config check')
+ assert.match(run('config migrate',false),/config list\|check\|show\|diff/)
+ const cfg=new Cfg()
+ assert.deepEqual(cfg.getAllCfg('jiuli'),{})
+ assert.equal(cfg.getPerf().metrics,true)
+ assert.equal(cfg.getPerf().load_concurrency,'auto')
 })
