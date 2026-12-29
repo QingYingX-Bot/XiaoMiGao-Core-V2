@@ -540,9 +540,9 @@ function sizeOf(level: string): 'command' | 'error' | 'default' {
 /** 重复日志折叠窗口（秒，0 关闭）：插件刷同一条日志时终端只留一条 */
 function dedupeWindow() {
   const sec = (globalThis as any).cfg?.bot?.log_dedupe
-  if (sec === 0 || sec === false) return 0
+  if (sec === 0 || sec === false || sec === undefined) return 0
   const n = Number(sec)
-  return (Number.isFinite(n) && n > 0 ? n : 10) * 1000
+  return Number.isFinite(n) && n > 0 ? n * 1000 : 0
 }
 
 /** 上一条日志的重复情况（只用于终端折叠，文件始终完整） */

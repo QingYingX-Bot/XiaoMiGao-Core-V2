@@ -57,7 +57,7 @@
 |`log_object`|`true`|重启|
 |`log_align`|`"  MiGao  "`|重启|
 |`log_style`|`"default"`|重启|
-|`log_dedupe`|`10`|重启|
+|`log_dedupe`|`0`|重启|
 |`log_msg`|`true`|重启|
 |`log_msg_length`|`60`|重启|
 |`log_rule_length`|`80`|重启|
