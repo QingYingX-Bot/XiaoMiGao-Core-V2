@@ -11,7 +11,19 @@ import { runtimePaths } from '../../src/bootstrap/paths.js'
 import path from 'node:path'
 import { pluginStatisticsParsers } from '../../src/bootstrap/plugin-manifests.js'
 import { logDelivery, replyLogs, type CaptureTrace, type MessageCounts } from './log-counts.js'
-import { logger, writeLog } from '../core/log.js'
+import { logEnabled, writeLog } from '../core/log.js'
+import { remainingCleanupMs } from '../core/resource-scope.js'
+
+function settleWithin(work: Promise<unknown>, ms: number): Promise<boolean> {
+  if (ms <= 0) return Promise.resolve(false)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return Promise.race([
+    work.then(() => true, () => true),
+    new Promise<boolean>((resolve) => {
+      timer = setTimeout(() => resolve(false), Math.max(1, ms))
+    }),
+  ]).finally(() => { if (timer) clearTimeout(timer) })
+}
 
 export function settings(paths: any = runtimePaths()) {
   const config = mergeConfig(
@@ -93,6 +105,7 @@ export class Statistics {
   offline?: boolean
   build?: any
   shutdown?: Promise<any>
+  shutdownTimeoutMs = 2200
 
   constructor(paths: any = runtimePaths(), cache: any, config: any = settings(paths), parsers: any = pluginStatisticsParsers()) {
     this.startAt = statisticsStart(config.start_at)
@@ -172,7 +185,7 @@ export class Statistics {
     p.op = op
     this.pending.set(id, p)
     try {
-      const debug = (op === 'capture' || op === 'delivery' || op === 'process') && logger.logger.isLevelEnabled('debug')
+      const debug = (op === 'capture' || op === 'delivery' || op === 'process') && logEnabled('debug', 'Stats')
       this.worker.postMessage({ id, op, data, debug })
     } catch (err) {
       this.pending.delete(id)
@@ -224,7 +237,7 @@ export class Statistics {
     }
   }
   async capture(meta: any, input: any) {
-    if (!this.config.enabled || !input || this.waitingForStart) return
+    if (!this.config.enabled || !input || this.waitingForStart || this.draining || this.closing) return
     const start = performance.now()
     let event = input
     if (!event.normalized) {
@@ -274,7 +287,7 @@ export class Statistics {
       redacted: safe.redacted,
       request: normalized.request || randomUUID(),
     }
-    const trace: CaptureTrace | undefined = normalized.requireDispatch && (timings.hasSubscribers || logger.logger.isLevelEnabled('debug'))
+    const trace: CaptureTrace | undefined = normalized.requireDispatch && (timings.hasSubscribers || logEnabled('debug', 'Stats'))
       ? { start, queued: performance.now() } : undefined
     const result = await this.safe('capture', data, trace)
     if (trace?.stored != null && trace.writing != null && trace.queued != null && timings.hasSubscribers)
@@ -316,7 +329,7 @@ export class Statistics {
   }
   async delivery(meta: any, results: any, original: any, parts: any) {
     const deliveryScene = meta.scene === 'channel' ? 'guild_channel' : (meta.scene || 'group')
-    if (this.waitingForStart || !this.config.enabled || !this.config.capture.outgoing || !this.config.capture[deliveryScene]) return
+    if (this.waitingForStart || this.draining || this.closing || !this.config.enabled || !this.config.capture.outgoing || !this.config.capture[deliveryScene]) return
     const request = randomUUID()
     const at = Date.now()
     const timing = replyLogs.getStore()
@@ -376,6 +389,7 @@ export class Statistics {
     }
   }
   async admit(id: any) {
+    if (this.draining || this.closing) return
     try {
       const counts = this.receipts.get(id)
       const row: any = await this.call('admit', { id, debug: counts?.scene === 'group' })
@@ -390,6 +404,7 @@ export class Statistics {
   }
   process(data: any) {
     this.receipts.delete(data.id)
+    if (this.draining || this.closing) return Promise.resolve()
     return this.safe('process', { ...data, request: randomUUID() })
   }
   invalidate(e?: any) {
@@ -411,13 +426,24 @@ export class Statistics {
       group ? get(account + '/all') : 0,
     ].join('.')
   }
+  identityAliases() {
+    try {
+      const value = (globalThis as any).Bot?.statisticsIdentityAliases
+      const pairs = typeof value === 'function' ? value() : []
+      return Array.isArray(pairs) ? pairs : []
+    } catch {
+      return []
+    }
+  }
   async query(op: any, options: any = {}) {
+    const aliases = op === 'rank' ? this.identityAliases() : undefined
+    const request = aliases ? { ...options, identityAliases: aliases } : options
     const key = [
       op,
       this.epoch,
       hash(
         JSON.stringify([
-          options,
+          request,
           new Intl.DateTimeFormat('sv-SE', {
             timeZone: options.mode === 'water' ? 'Asia/Shanghai' : this.config.timezone,
           }).format(Date.now()),
@@ -438,7 +464,7 @@ export class Statistics {
       }
     }
     const revision = this.revisionFor(options),
-      value = await this.call(op, options)
+      value = await this.call(op, request)
     if (cached && revision === this.revisionFor(options))
       try {
         const saved = await this.cache.set(
@@ -457,7 +483,12 @@ export class Statistics {
     return this.query('overview', o)
   }
   async waterAdmin(options: any) {
-    const n = await this.call('waterAdmin', options)
+    const n = await this.call('waterAdmin', { ...options, identityAliases: this.identityAliases() })
+    if (n) this.invalidate()
+    return n
+  }
+  async waterDedupe() {
+    const n = await this.call('waterDedupe', { identityAliases: this.identityAliases() })
     if (n) this.invalidate()
     return n
   }
@@ -467,7 +498,7 @@ export class Statistics {
   lookupTarget(o: any) {
     return this.call('lookupTarget', o)
   }
-  accountReport(account: string) {
+  accountReport(account?: string) {
     return this.call('accountReport', { account })
   }
   robots(o: any) {
@@ -478,7 +509,7 @@ export class Statistics {
   }
   /** 渲染明细写入：best-effort，不阻塞渲染，也不走恢复日志 */
   renderEvent(data: any) {
-    if (!this.config.enabled || !this.worker || this.dead || this.waitingForStart || data?.ts < this.startAt) return Promise.resolve()
+    if (!this.config.enabled || !this.worker || this.dead || this.waitingForStart || this.draining || this.closing || data?.ts < this.startAt) return Promise.resolve()
     return this.call('renderEvent', data).catch(() => {})
   }
   /** 渲染统计查询（明细表直接聚合，不做缓存以免看到旧数据） */
@@ -536,18 +567,45 @@ export class Statistics {
     this.shutdown = this.drain()
     return this.shutdown
   }
+  private async waitWrites(cap: number, remaining: () => number) {
+    while (this.writes.size && remaining() > 0) {
+      const done = await settleWithin(Promise.allSettled([...this.writes]), Math.min(cap, remaining()))
+      if (!done) break
+    }
+  }
   async drain() {
     clearInterval(this.backupTimer)
     if (!this.worker || this.dead || this.closing) return
     this.draining = true
-    while (this.writes.size) await Promise.allSettled([...this.writes])
-    await this.media.close()
-    while (this.writes.size) await Promise.allSettled([...this.writes])
-    await Promise.allSettled(
-      [...this.pending.values()].filter((p) => p.op === 'backup').map((p) => p.promise),
-    )
+    const budget = Math.max(0, remainingCleanupMs(this.shutdownTimeoutMs) - 80)
+    const started = performance.now()
+    const remaining = () => Math.max(0, budget - (performance.now() - started))
+    // Persist accepted writes first, but never let a stuck writer consume the
+    // framework's whole shutdown budget. Unacknowledged writes still live in
+    // the recovery journal and replay idempotently on the next start.
+    await this.waitWrites(Math.min(500, budget * 0.35), remaining)
+    if (remaining() > 0) {
+      const mediaBudget = Math.min(350, Math.max(1, remaining() * 0.5))
+      await settleWithin(this.media.close(Math.min(150, mediaBudget)), mediaBudget)
+    }
+    await this.waitWrites(Math.min(300, budget * 0.2), remaining)
+    const backups = [...this.pending.values()].filter((p) => p.op === 'backup').map((p) => p.promise)
+    if (backups.length && remaining() > 0)
+      await settleWithin(Promise.allSettled(backups), Math.min(1000, remaining() * 0.5))
+    if (!this.worker || this.dead) { this.closing = true; return }
+    const worker = this.worker
+    if (remaining() <= 0) {
+      this.closing = true
+      this.dead = true
+      void worker.terminate().catch(() => {})
+      return
+    }
     const close = this.call('close')
     this.closing = true
-    await close
+    const settled = await settleWithin(close, Math.max(1, remaining() - 40))
+    if (settled) return
+    this.dead = true
+    writeLog('debug', 'Stats', ['统计关闭超时，已结束 worker'])
+    await settleWithin(worker.terminate().catch(() => {}), Math.max(20, Math.min(200, remaining())))
   }
 }

@@ -43,7 +43,7 @@ test('commandStats aggregates handled commands and permission outcomes', (t) => 
     request: 'cmd-2',
   })
   const result = db.commandStats({ account: '456', from: '0001-01-01', to: db.day(), limit: 10 })
-  assert.equal(db.version, 6)
+  assert.equal(db.version, 7)
   assert.equal(result.total, 1)
   assert.equal(result.uniqueCommands, 1)
   assert.equal(db.commandStats({ account: '456', group: 'g' }).total, 1)
@@ -157,7 +157,6 @@ test('loader records only the final handled rule metadata and permission reason'
   l.checkLimit = () => true
   l.dealEvent = (e) => { e.only_reply_at = true; e.msg = '#测试 参数' }
   l.reply = () => {}
-  l.setLimit = () => {}
   class Skip extends Plugin {
     constructor() { super({ name: 'skip', priority: 1, event: 'message', rule: [{ reg: '^#测试', fnc: 'handle' }] }) }
     handle() { return false }
@@ -219,7 +218,6 @@ test('loader appends command token to hit log and keeps message stats debug sepa
   l.checkBlack = () => true
   l.checkLimit = () => true
   l.reply = () => {}
-  l.setLimit = () => {}
   class Hit extends Plugin {
     displayName = '测试命中'
     constructor() { super({ name: 'hit', priority: 2, event: 'message', rule: [{ reg: '^#测试', fnc: 'handle', permission: 'all' }] }) }

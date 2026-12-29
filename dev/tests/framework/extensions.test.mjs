@@ -54,12 +54,12 @@ test('adapter synchronous failure can retry and closes exactly once per attempt'
  await Promise.all([l.stop(),l.stop()])
  assert.equal(closed,2);assert.equal(l.status()[0].state,'stopped')
 })
-test('same group and user in separate accounts do not share cooldown',async()=>{
+test('group messages are not dropped by removed cooldown settings',async()=>{
  const l=new PluginsLoader(), config={groupCD:1000,singleCD:1000}
- const e={self_id:'a',group_id:'same',user_id:'same',message_type:'group',message:[],raw_message:'x'}
- l.setLimit(e,config)
- assert.equal(l.checkLimit({...e,self_id:'b'},config),true)
- assert.equal(l.checkLimit(e,config),false)
+ const e={self_id:'a',group_id:'same',user_id:'same',message_type:'group',message:[],raw_message:'x',message_id:'1'}
+ assert.equal(l.checkLimit(e,config),true)
+ assert.equal(l.checkLimit({...e,message_id:'2',raw_message:'y'},config),true)
+ assert.equal(l.checkLimit({...e,self_id:'b',message_id:'3',raw_message:'z'},config),true)
  await l.stop()
 })
 test('scoped resources and contexts are removed only for their owner',async()=>{
@@ -104,7 +104,7 @@ test('module graph reload refreshes nested files independently for two extension
  await l.stop();assert.equal(await l.reloadKey('graph-a'),false)
 })
 test('permissions, before interception and rule errors preserve next-event processing',async()=>{
- const l=new PluginsLoader();l.pushCount=()=>{};l.checkBlack=()=>true;l.checkLimit=()=>true;l.dealEvent=e=>{e.only_reply_at=true};l.reply=()=>{};l.setLimit=()=>{}
+ const l=new PluginsLoader();l.pushCount=()=>{};l.checkBlack=()=>true;l.checkLimit=()=>true;l.dealEvent=e=>{e.only_reply_at=true};l.reply=()=>{}
  cfg.updatePermissions(s=>{s.master=['a:u'];s.masterQQ=['u']})
  try {
   let calls=0
@@ -168,7 +168,7 @@ test('closeout: absolute plugin root handles nested deletion and new entries',{t
 })
 
 test('closeout: an event running in A does not retain B or execute its stale snapshot',async()=>{
- const l=new PluginsLoader();l.pushCount=()=>{};l.checkBlack=()=>true;l.checkLimit=()=>true;l.dealEvent=e=>{e.only_reply_at=true};l.reply=()=>{};l.setLimit=()=>{}
+ const l=new PluginsLoader();l.pushCount=()=>{};l.checkBlack=()=>true;l.checkLimit=()=>true;l.dealEvent=e=>{e.only_reply_at=true};l.reply=()=>{}
  let release,bCalls=0
  class A extends Plugin{constructor(){super({name:'a',event:'message',priority:1})}async accept(){await new Promise(r=>release=r)}}
  class B extends Plugin{constructor(){super({name:'b',event:'message',priority:2})}accept(){bCalls++}}

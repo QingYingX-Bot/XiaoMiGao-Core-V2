@@ -9,7 +9,7 @@ import { sep as pathSeparator } from 'node:path'
 import { pluginResources } from '../src/bootstrap/plugin-paths.js'
 import BasePlugin from './core/plugin.js'
 import type { MiGaoEvent, Rule, Task, HandlerConfig, PluginOptions, RenderOptions } from './core/types.js'
-import { logger, chalk } from './core/log.js'
+import { logger, chalk, writeTerminalNotice } from './core/log.js'
 import cfg from './core/config/index.js'
 
 export type {
@@ -26,7 +26,7 @@ export type {
   PluginMetric,
 } from './core/types.js'
 
-export { logger, chalk }
+export { logger, chalk, writeTerminalNotice }
 export { default as cfg } from './core/config/index.js'
 export { default as util } from './core/util.js'
 export { default as segment, getSegment } from './core/segment.js'

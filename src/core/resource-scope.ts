@@ -2,6 +2,11 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 const cleanupDeadline = new AsyncLocalStorage<number>()
 /** Owned cleanup callbacks. A deadline bounds waiting, not the underlying operation. */
 export interface CleanupIssue { owner: string; resource: string; error: unknown }
+/** Remaining time in the current cleanup callback, capped by a default budget. */
+export function remainingCleanupMs(defaultMs: number) {
+  const deadline = cleanupDeadline.getStore()
+  return deadline == null ? defaultMs : Math.max(0, Math.min(defaultMs, deadline - Date.now()))
+}
 export async function within<T>(work: () => T | Promise<T>, timeoutMs: number, label: string): Promise<T> {
   const deadline = Math.min(Date.now() + timeoutMs, cleanupDeadline.getStore() ?? Infinity)
   timeoutMs = Math.max(1, deadline - Date.now())

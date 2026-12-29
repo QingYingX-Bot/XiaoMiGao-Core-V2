@@ -34,6 +34,7 @@ ranking:
   trend_days: 7
   avatar: true
   avatar_hosts: [q1.qlogo.cn, q2.qlogo.cn, q3.qlogo.cn, q4.qlogo.cn, q.qlogo.cn]
+  avatar_cache_days: 7
   format: image
 cache:
   enabled: true

@@ -2,20 +2,26 @@
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile, lstat, readdir, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
-const ttl = 7 * 86400000
+const DEFAULT_TTL = 7 * 86400000
+const MAX_AVATAR_BYTES = 512 * 1024
+const ttlOf = (options = {}) => {
+  const days = Number(options.cacheDays)
+  return Number.isFinite(days) && days > 0 ? days * 86400000 : DEFAULT_TTL
+}
 async function directory(root) {
   const dir = join(root, 'avatars')
   await mkdir(dir, { recursive: true, mode: 0o700 })
   if (!(await lstat(dir)).isDirectory()) throw Error('Invalid avatar directory')
   return dir
 }
-export async function clearAvatars(root, expired = false) {
+export async function clearAvatars(root, expired = false, options = {}) {
   const dir = await directory(root)
   let n = 0
   for (const key of await readdir(dir)) {
     if (!/^[a-f0-9]{64}\.uri$/.test(key)) continue
     const file = join(dir, key)
     const st = await lstat(file).catch(() => null)
+    const ttl = ttlOf(options)
     if (st?.isFile() && (!expired || Date.now() - st.mtimeMs >= ttl)) {
       if (
         await unlink(file).then(
@@ -50,22 +56,39 @@ export async function avatar(input, root, options = {}) {
       url.username ||
       url.password ||
       privateHost(url.hostname) ||
-      (allowed.length && !allowed.includes(url.hostname))
+      (allowed.length && !allowed.includes(url.hostname)) ||
+      /^thirdqq\.qlogo\.cn$/i.test(url.hostname)
     )
       return ''
     const dir = await directory(root)
     if (Date.now() - lastSweep > 86400000) {
       lastSweep = Date.now()
-      await clearAvatars(root, true)
+      await clearAvatars(root, true, options)
     }
     const file = join(dir, createHash('sha256').update(input).digest('hex') + '.uri')
     const st = await lstat(file).catch(() => null)
     if (st && !st.isFile()) return ''
-    if (st && st.size < 180000 && Date.now() - st.mtimeMs < ttl) {
+    if (st && st.size < MAX_AVATAR_BYTES * 2 && Date.now() - st.mtimeMs < ttlOf(options)) {
       const src = await readFile(file, 'utf8')
       if (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(src)) return src
     }
-    const res = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(1200) })
+    let res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(2000) })
+    for (let hop = 0; hop < 3 && res.status >= 300 && res.status < 400; hop++) {
+      const location = res.headers.get('location')
+      await res.body?.cancel()
+      if (!location) return ''
+      const next = new URL(location, url)
+      if (
+        next.protocol !== 'https:' ||
+        next.port ||
+        next.username ||
+        next.password ||
+        privateHost(next.hostname) ||
+        (allowed.length && !allowed.includes(next.hostname)) ||
+        /^thirdqq\.qlogo\.cn$/i.test(next.hostname)
+      ) return ''
+      res = await fetch(next, { redirect: 'manual', signal: AbortSignal.timeout(2000) })
+    }
     const mime = res.headers.get('content-type')
     if (!res.ok || !/^image\/(png|jpeg|webp)$/.test(mime)) {
       await res.body?.cancel()
@@ -75,7 +98,7 @@ export async function avatar(input, root, options = {}) {
     const parts = []
     for await (const chunk of res.body) {
       size += chunk.length
-      if (size > 131072) return ''
+      if (size > MAX_AVATAR_BYTES) return ''
       parts.push(chunk)
     }
     const src = 'data:' + mime + ';base64,' + Buffer.concat(parts).toString('base64')

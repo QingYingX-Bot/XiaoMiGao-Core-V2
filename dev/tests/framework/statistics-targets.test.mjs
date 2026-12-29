@@ -22,10 +22,16 @@ test('four query targets use real scoped data, trusted mappings and never substi
     rmSync(root, { recursive:true, force:true })
   })
   await stats.start()
-  globalThis.Bot = { statistics: stats, bots: { '456': { nickname: '小米糕', adapter: { name: 'QQBot' } } } }
+  globalThis.Bot = {
+    statistics: stats,
+    bots: {
+      '456': { nickname: '小米糕', adapter: { name: 'QQBot' } },
+      '789012': { nickname: '备用米糕', adapter: { name: 'QQBot' } },
+    },
+  }
   for (const [token,user,group,bot] of [
     ['#本人','me','g','456'], ['#其他','openid','g','456'], ['#别群','openid','else','456'],
-    ['#私人','openid','','456'], ['#离线','openid','g','789'],
+    ['#私人','openid','','456'], ['#离线','offline','g','789012'],
   ]) {
     const row = await stats.capture({...meta, app:bot, bot}, messageEvent(token, {
       user, content:token, scene:group ? 'group':'private', conversation:group || user, conversationName:group,
@@ -42,7 +48,7 @@ test('four query targets use real scoped data, trusted mappings and never substi
   }
   assert.match(await show('水群统计 321'), /else统计/)
   assert.match(await show('水群统计', {group_id:null,isPrivate:true}), /全部群聊统计/)
-  assert.match(await show('水群统计', {group_id:null,isPrivate:true}), /小米糕\(456\)/)
+  assert.match(await show('水群统计', {group_id:null,isPrivate:true}), /全部机器人/)
   assert.match(await show('水群查询 123'), /发言 2 条/)
   assert.match(await show('水群查询'), /发言 1 条/)
   assert.match(await show('命令统计'), /#本人/)
@@ -53,8 +59,15 @@ test('four query targets use real scoped data, trusted mappings and never substi
   }
   assert.match(await show('命令统计 123', {isPrivate:true,group_id:null}), /仅可在群内/)
   assert.match(await show('命令统计 123', {isMaster:true}), /#私人/)
-  assert.match(await show('水群机器人'), /机器人统计 · 小米糕\(456\)/)
-  assert.match(await show('水群机器人 789', {isMaster:true}), /#离线/)
+  assert.match(await show('水群机器人'), /机器人统计 · 全部机器人/)
+  assert.match(await show('水群机器人 789012', {isMaster:true}), /#离线/)
+  assert.match(await show('水群机器人 收发 789012'), /机器人统计 · .*789012/)
+  assert.match(await show('水群机器人', {message:[{type:'at', qq:'789012'}]}), /机器人统计 · .*789012/)
+  const robotPlugin = new MessageStats()
+  robotPlugin.e = { ...e, msg: '#机器人统计 789012', isMaster: true }
+  robotPlugin.reply = text => text
+  assert.match(await robotPlugin.robots(robotPlugin.e), /机器人统计 · .*789012/)
+  assert.match(await robotPlugin.robots({ ...robotPlugin.e, msg: '#机器人统计 999' }), /未找到该机器人账号/)
   for (const cmd of ['水群统计','水群查询','命令统计','水群机器人'])
     assert.match(await show(cmd+' 999'), /未找到/)
 })

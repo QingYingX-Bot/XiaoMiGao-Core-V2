@@ -31,8 +31,23 @@ export function validateConfig(name: string, value: any, file: string) {
     for (const key of ['masters','masterQQs']) if (Object.hasOwn(value,key)) bad(key)
 
   }
+  const logLevels = ['trace','debug','info','command','mark','warn','error','fatal','off']
   if (value.log_level !== undefined && ['bot','logger'].includes(name) &&
-      !['trace','debug','info','command','mark','warn','error','fatal','off'].includes(value.log_level)) bad('log_level')
+      !logLevels.includes(value.log_level)) bad('log_level')
+  if (value.log_channels !== undefined && ['bot','logger'].includes(name)) {
+    if (!value.log_channels || typeof value.log_channels !== 'object' || Array.isArray(value.log_channels)) bad('log_channels')
+    const logChannels = value.log_channels as Record<string, any>
+    for (const [channel, conf] of Object.entries(logChannels)) {
+      if (!['framework','stats','adapter','sdk'].includes(channel)) bad('log_channels')
+      if (conf === false || conf === 'off') continue
+      if (!conf || typeof conf !== 'object' || Array.isArray(conf)) bad(`log_channels.${channel}`)
+      for (const [key, level] of Object.entries(conf)) {
+        if (!['console','file'].includes(key)) bad(`log_channels.${channel}.${key}`)
+        if (level !== false && level !== 'off' && (typeof level !== 'string' || !logLevels.includes(level)))
+          bad(`log_channels.${channel}.${key}`)
+      }
+    }
+  }
   const integer = (object: any, key: string, min = 0, max = Number.MAX_SAFE_INTEGER) => {
     const n = object?.[key]
     if (n !== undefined && (!Number.isSafeInteger(n) || n < min || n > max)) bad(key)
@@ -59,6 +74,7 @@ export function validateConfig(name: string, value: any, file: string) {
     integer(value.ranking,'trend_days',1,365)
     boolean(value.ranking,'avatar')
     if(value.ranking?.avatar_hosts!==undefined&&(!Array.isArray(value.ranking.avatar_hosts)||value.ranking.avatar_hosts.some((x:unknown)=>typeof x!=='string'||!x)))bad('ranking.avatar_hosts')
+    integer(value.ranking,'avatar_cache_days',1,365)
     boolean(value.cache,'enabled')
     for (const k of ['overview_ttl','ranking_ttl'])integer(value.cache,k,1,86400)
     if(value.ranking?.format!==undefined&&!['image','text'].includes(value.ranking.format))bad('ranking.format')
@@ -148,5 +164,5 @@ export function validateConfig(name: string, value: any, file: string) {
     boolean(value.cache?.disk,'enabled')
     integer(value.cache?.disk,'max_entries',1,100000)
   }
-  if(name === 'group')for(const group of Object.values(value) as any[]){if (!group) bad('group');object(group,'group');integer(group,'groupCD');integer(group,'singleCD');for(const key of ['enable','disable','botAlias'])list(key,group[key],true)}
+  if(name === 'group')for(const group of Object.values(value) as any[]){if (!group) bad('group');object(group,'group');for(const key of ['enable','disable','botAlias'])list(key,group[key],true)}
 }

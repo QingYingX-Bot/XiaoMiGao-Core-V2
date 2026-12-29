@@ -97,7 +97,7 @@ function portBusyHint(port) {
   return [
     `端口 ${port} 已被占用：已经有一个 MiGao（或其它程序）在运行，本次不再重复启动。`,
     `  查占用：Linux  ss -ltnp | grep :${port}    Windows  netstat -ano | findstr :${port}`,
-    '  已有实例：QQ 里发 #重启；或 node migao.mjs attach 接回；pm2 实例用 node migao.mjs stop',
+    '  已有实例：QQ 里发 #重启；tmux 会话用 node migao.mjs attach 接回；前台/PM2 实例用 node migao.mjs stop',
     '  插件更新后的自动重启会另起后台实例，更新完请用框架的 #重启',
   ].join('\n')
 }
@@ -257,6 +257,23 @@ async function cmdSession(args = []) {
   return { status: 1 }
 }
 
+/** 当前运行的实例不是 tmux/screen 会话时，说明 attach 没东西可接，给出准确路径 */
+function attachHint() {
+  try {
+    const current = readInstance(runtimePaths(CWD))
+    if (!current) return ''
+    if (current.mode === 'internal') {
+      return `  当前实例是前台守护模式（PID ${current.pid}），不是 tmux 会话：请回到启动它的终端，或先 node migao.mjs stop 再重新 node migao.mjs start --fg`
+    }
+    if (current.mode === 'pm2') {
+      return `  当前实例由 PM2 启动（PID ${current.pid}）：用 node migao.mjs log 看日志、node migao.mjs rs 重启，不要用 attach`
+    }
+    return `  当前实例是后台外部模式（PID ${current.pid}）：用 node migao.mjs log 看日志、node migao.mjs stop 停止`
+  } catch {
+    return ''
+  }
+}
+
 /** 接回已有会话 */
 function cmdAttach() {
   if (process.env.TMUX || process.env.STY) {
@@ -264,12 +281,23 @@ function cmdAttach() {
   }
   if (hasCmd('tmux')) {
     const has = spawnCmd('tmux', ['has-session', '-t', SESSION], { stdio: 'ignore' })
-    if (has.status !== 0) fail(`没有名为 ${SESSION} 的会话，先执行：node migao.mjs m`)
+    if (has.status !== 0) {
+      const hint = attachHint()
+      fail(`没有名为 ${SESSION} 的 tmux 会话${hint ? `\n${hint}` : '，先执行：node migao.mjs m'}`)
+    }
     info(`接上会话 ${SESSION} …`)
     return run('tmux', ['attach', '-t', SESSION])
   }
-  if (hasCmd('screen')) return run('screen', ['-D', '-R', SESSION])
-  fail('没找到 tmux / screen，无法接回会话')
+  if (hasCmd('screen')) {
+    const has = spawnCmd('screen', ['-ls'], { shell: true, encoding: 'utf8' })
+    if (!String(has.stdout || '').includes(`.${SESSION}`)) {
+      const hint = attachHint()
+      fail(`没有名为 ${SESSION} 的 screen 会话${hint ? `\n${hint}` : '，先执行：node migao.mjs m'}`)
+    }
+    return run('screen', ['-D', '-R', SESSION])
+  }
+  const hint = attachHint()
+  fail(`没找到 tmux / screen，无法接回会话${hint ? `\n${hint}` : ''}`)
 }
 
 /** 依赖检查 */

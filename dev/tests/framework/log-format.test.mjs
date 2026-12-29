@@ -52,12 +52,80 @@ test('log scene strips repeated bot prefixes and shortens scoped identifiers', (
   assert.ok(util.describeScene(bound, true).includes(logger.yellow('群主')))
 })
 
+test('log at extraction omits self mention because scene tags already show @Bot', () => {
+  const event = {
+    self_id: '3911591474',
+    message: [
+      { type: 'reply', id: 1 },
+      { type: 'at', qq: 3911591474, text: '@米糕？' },
+      { type: 'at', qq: 2621529331, text: '@清影' },
+      { type: 'text', text: ' qwe' },
+    ],
+  }
+  assert.deepEqual(util.extractAts(event), ['@清影'])
+})
+
+test('log origin labels distinguish adapters while preserving full account ids', () => {
+  assert.equal(util.formatOrigin('ICQQ', '3911591474'), '[ICQQ 3911591474]')
+  assert.equal(util.formatOrigin('QQBot', '4015469418'), '[QBot 4015469418]')
+  assert.equal(util.describeOrigin({ adapter_name: 'ICQQ', self_id: '3911591474' }), '[ICQQ 3911591474]')
+  assert.equal(util.describeOrigin({ adapter_id: 'QQ', self_id: '3911591474' }), '[ICQQ 3911591474]')
+  assert.equal(util.describeOrigin({ adapter_name: 'QQBot', self_id: '4015469418' }), '[QBot 4015469418]')
+  assert.ok(util.formatOrigin('ICQQ', '3911591474', true).includes(logger.cyanBright('ICQQ')))
+  assert.ok(util.formatOrigin('QQBot', '4015469418', true).includes(logger.magentaBright('QBot')))
+  assert.equal(util.formatAccount('3911591474', 'ICQQ'), '[3911591474]')
+  assert.equal(util.formatAccount('4015469418', 'QQBot'), '[4015469418]')
+  assert.ok(util.formatAccount('3911591474', 'ICQQ', true).includes(logger.cyanBright('3911591474')))
+  assert.ok(util.formatAccount('4015469418', 'QQBot', true).includes(logger.magentaBright('4015469418')))
+})
+
 test('terminal prompt is cleared before log output and restored afterwards', async (t) => {
-  const { setTerminalPrompt } = await import('../../../lib/core/log.js')
+  const { setTerminalPrompt, writeTerminalNotice } = await import('../../../lib/core/log.js')
   const order = []
   t.mock.method(console, 'log', () => order.push('log'))
+  let terminal = ''
+  t.mock.method(process.stderr, 'write', (x) => { terminal += x; return true })
   t.after(() => setTerminalPrompt(null))
   setTerminalPrompt({ clear: () => order.push('clear'), restore: () => order.push('restore') })
   util.makeLog('info', 'prompt fixture', 'Render')
   assert.deepEqual(order, ['clear', 'log', 'restore'])
+  order.length = 0
+  writeTerminalNotice('terminal only\n')
+  assert.deepEqual(order, ['clear', 'restore'])
+  assert.equal(terminal, 'terminal only\n')
+})
+
+test('media-only messages get an INFO log summary without overwriting adapter metadata', async () => {
+  const { PluginsLoader } = await import('../../../lib/core/loader.js')
+  const loader = new PluginsLoader()
+  const event = {
+    self_id: '456',
+    post_type: 'message',
+    message_type: 'group',
+    sub_type: 'normal',
+    group_id: '123',
+    user_id: '789',
+    sender: { user_id: '789', nickname: 'tester' },
+    message: [{ type: 'image', file: 'a.png', url: 'https://example.test/a.png' }],
+  }
+  loader.dealEvent(event)
+  assert.equal(event.msg, undefined)
+  assert.equal(event.__mediaLog, '[图片]')
+
+  const face = {
+    ...event,
+    __mediaLog: undefined,
+    message: [{ type: 'face', id: 14 }],
+  }
+  loader.dealEvent(face)
+  assert.equal(face.msg, undefined)
+  assert.equal(face.__mediaLog, '表情(14)')
+
+  const rich = {
+    ...event,
+    __mediaLog: '[图片 100×100 12B]',
+    message: [{ type: 'image', file: 'a.png' }],
+  }
+  loader.dealEvent(rich)
+  assert.equal(rich.__mediaLog, '[图片 100×100 12B]')
 })

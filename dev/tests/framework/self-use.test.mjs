@@ -16,10 +16,10 @@ test('native framework identity reports real version and log command uses config
  assert.equal(cfg.frameworkName,'MiGao');assert.equal(cfg.frameworkVersion,pkg.version)
  const {default:SendLog}=await import('../../../plugins/system/sendLog.js')
  setLogDir(path.join(root,'custom-logs'))
- const command=new SendLog();assert.match(command.logFile,/custom-logs\/migao\./)
+ const command=new SendLog();assert.match(command.logFile,/custom-logs\/debug\/framework\./)
  fs.mkdirSync(path.dirname(command.logFile),{recursive:true});fs.writeFileSync(command.logFile,'current MiGao log\n')
  assert.deepEqual(await command.getLog(command.logFile),['current MiGao log'])
- assert.equal(runtimeLogPath('2000-01-01'),path.join(root,'custom-logs/migao.2000-01-01.log'))
+ assert.equal(runtimeLogPath('2000-01-01'),path.join(root,'custom-logs/debug/framework.2000-01-01.log'))
 })
 test('Redis failures expose categories without copying sensitive server error text',()=>{
  assert.match(redisFailureKind(Error('WRONGPASS secret-do-not-log')),/认证/)

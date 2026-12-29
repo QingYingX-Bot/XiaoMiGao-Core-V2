@@ -4,8 +4,72 @@ export const currentUser = e => e.statisticsIdentity?.user || rawId(e.sender?.ra
 export const currentGroup = e => e.isPrivate ? undefined : e.statisticsIdentity?.group || rawId(e.group_id)
 export const currentAccount = e => e.statisticsIdentity?.account || rawId(e.account?.id || e.self_id)
 
+/** 当前实例已登记的机器人账号，按 QQ 号、平台 ID 和内部账号 ID 建索引。 */
+export function knownRobotAccounts() {
+  const Bot = globalThis.Bot
+  const map = new Map()
+  const add = (key, bot) => {
+    if (key == null || key === '') return
+    const id = String(bot?.uin ?? bot?.info?.id ?? key)
+    const name = String(bot?.nickname || bot?.info?.username || '')
+    map.set(String(key), { id, name, bot })
+  }
+  for (const [id, bot] of Object.entries(Bot?.bots || {})) {
+    add(id, bot)
+    add(bot?.uin, bot)
+    add(bot?.info?.id, bot)
+    add(bot?.info?.platform_id, bot)
+    add(bot?.sdk?.uin, bot)
+  }
+  for (const id of Bot?.uin || []) add(id, Bot?.[id])
+  return map
+}
+
+function mentionCandidates(e) {
+  const values = []
+  for (const item of e.message || []) {
+    if (item?.type !== 'at' || item.is_you) continue
+    values.push(item.qq, item.user_id, item.id, item.data?.qq, item.data?.user_id)
+  }
+  values.push(e.statisticsIdentity?.mention, e.at)
+  return values.map(rawId).filter(Boolean)
+}
+
+/**
+ * 解析 #水群机器人 / #机器人统计 后接的机器人 QQ 号或 @机器人。
+ * 不匹配时返回 error，调用方应直接提示用户。
+ */
+export function resolveRobotTarget(e, args = [], options = {}) {
+  const accounts = knownRobotAccounts()
+  const mentions = mentionCandidates(e)
+  for (const candidate of mentions) {
+    const hit = accounts.get(candidate)
+    if (hit) return { id: hit.id, name: hit.name, args: [...args] }
+    if (/^\d{5,12}$/.test(candidate)) return { id: candidate, name: '', args: [...args] }
+    return { error: '未找到该机器人账号' }
+  }
+  const rest = [...args]
+  for (let i = 0; i < rest.length; i++) {
+    const token = rawId(String(rest[i] ?? '').replace(/^@/, ''))
+    const hit = accounts.get(token)
+    if (hit) {
+      rest.splice(i, 1)
+      return { id: hit.id, name: hit.name, args: rest }
+    }
+    if (/^\d{5,12}$/.test(token)) {
+      rest.splice(i, 1)
+      return { id: token, name: '', args: rest }
+    }
+  }
+  if (options.rejectUnknownNumeric) {
+    const unknown = rest.find((value) => /^\d+$/.test(String(value)))
+    if (unknown) return { error: '未找到该机器人账号' }
+  }
+  return { args: rest }
+}
+
 export async function resolveTarget(e, kind, args, account) {
-  const mentions = e.message?.filter?.(x => x.type === 'at' && !x.is_you && rawId(x.qq) !== account) || []
+  const mentions = e.message?.filter?.(x => x.type === 'at' && !x.is_you && rawId(x.qq) !== String(account ?? '')) || []
   const candidate = e.statisticsIdentity?.mention || rawId(mentions[0]?.user_id ?? mentions[0]?.qq ?? e.at)
   const mention = candidate && String(candidate) !== String(account) ? candidate : undefined
   if (args.length > 1 || mentions.length > 1 || (mention && (kind !== 'user' || args.length)) ||

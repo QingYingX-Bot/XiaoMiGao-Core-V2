@@ -72,7 +72,7 @@ export async function start() {
     const issues = await bot.shutdown()
     if (issues.length) throw new AggregateError(issues.map((i: any) => i.error), 'Shutdown failed')
   }, code => {
-    logger.mark(code ? '[MiGao] 退出时有资源清理失败，请检查日志' : '[MiGao] 已安全退出')
+    logger.mark(code ? '退出时有资源清理失败，请检查日志' : '已安全退出')
     flushLog()
     process.exit(code)
   })

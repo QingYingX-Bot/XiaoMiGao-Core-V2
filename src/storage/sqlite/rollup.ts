@@ -1,6 +1,6 @@
 import { dashboard } from './dashboard.js'
 import { readCommandCounts, readGroupCounts } from './log-counts.js'
-import { waterQuery, waterType } from './water.js'
+import { repairAvatars, waterQuery, waterType } from './water.js'
 import { period, parserVersion, hash, parseEvent } from '../../statistics/parser.js'
 import { statfsSync, lstatSync } from 'node:fs'
 import { checkTotals, deepCheck, sums, predicate, repairActivity } from './checks.js'
@@ -805,6 +805,7 @@ export const aggregates: Record<string, any> = {
     )
   },
   rank(options: any = {}) {
+    repairAvatars(this)
     if (options.mode === 'water') return waterQuery(this, options)
     let {
       account,
@@ -1022,7 +1023,8 @@ export const aggregates: Record<string, any> = {
       const totals = this.get(
         `SELECT sum(r.message_count) n,sum(r.content_weight) chars,count(distinct r.day) days,
         count(distinct a.id||':'||u.platform_id) active,count(distinct c.id) groups,max(r.last_message_at) lastAt,
-        coalesce(nullif(u.nickname,''),substr(u.platform_id,-8)) name,${avatarSql('u.avatar_url')} avatar` + filtered,
+        coalesce(nullif(u.nickname,''),substr(u.platform_id,-8)) name,
+        coalesce(${avatarSql('u.avatar_url')},CASE WHEN a.adapter='icqq' AND u.platform_id GLOB '[0-9]*' AND u.platform_id NOT GLOB '*[^0-9]*' THEN 'https://q1.qlogo.cn/g?b=qq&nk='||u.platform_id||'&s=640' END) avatar` + filtered,
         ...params,
       )
       if (personal && totals.n)
@@ -1061,7 +1063,8 @@ export const aggregates: Record<string, any> = {
     }
     const rows = this.all(
       `WITH totals AS (SELECT a.id account_id,u.id,u.platform_id,coalesce(${group ? "nullif(b.card,'')," : ''}
-        nullif(u.nickname,''),substr(u.platform_id,-8)) name,${avatarSql('u.avatar_url')} avatar,
+        nullif(u.nickname,''),substr(u.platform_id,-8)) name,
+        coalesce(${avatarSql('u.avatar_url')},CASE WHEN a.adapter='icqq' AND u.platform_id GLOB '[0-9]*' AND u.platform_id NOT GLOB '*[^0-9]*' THEN 'https://q1.qlogo.cn/g?b=qq&nk='||u.platform_id||'&s=640' END) avatar,
         sum(r.message_count) n,sum(r.content_weight) chars,sum(r.image_count+r.gif_count) images,
         count(distinct r.day) days,max(r.last_message_at) lastAt
         ${source} GROUP BY a.id,u.platform_id),
@@ -1078,15 +1081,16 @@ export const aggregates: Record<string, any> = {
     }
     return { ...head, rows }
   },
-  accountReport({ account }: any) {
-    if (!account) throw Error('Missing robot account')
+  accountReport({ account }: any = {}) {
     const today = this.day()
+    const accountSql = account ? ' AND a.bot_id=?' : ''
+    const accountArgs = account ? [String(account)] : []
     const days = this.all(`SELECT d.day,
       sum(coalesce(group_received,0)+coalesce(private_received,0)+coalesce(guild_received,0)) received,
       sum(coalesce(group_sent,0)+coalesce(private_sent,0)+coalesce(guild_sent,0)) sent
       FROM account_daily d JOIN accounts a ON a.id=d.account_id
-      WHERE generation_id=? AND a.bot_id=? AND d.day<=? GROUP BY d.day ORDER BY d.day`,
-      this.active.id, account, today)
+      WHERE generation_id=?${accountSql} AND d.day<=? GROUP BY d.day ORDER BY d.day`,
+      this.active.id, ...accountArgs, today)
     const periods = ['today','week','month','total'].map(range => {
       const from = period(range,today)[0]
       return days.reduce((sum: any, d: any) => {
@@ -1099,16 +1103,18 @@ export const aggregates: Record<string, any> = {
       count(*) FILTER(WHERE status IN ('failed','rejected')) failed,
       round(avg(duration_ms) FILTER(WHERE status='sent')) ms
       FROM message_deliveries d JOIN accounts a ON a.id=d.account_id
-      WHERE a.bot_id=? AND local_day(attempted_at) BETWEEN ? AND ?`, account, month, today)
+      WHERE 1=1${accountSql} AND local_day(attempted_at) BETWEEN ? AND ?`, ...accountArgs, month, today)
     const renders = this.get(`SELECT count(*) n FROM render_events
-      WHERE bot_id=? AND is_probe=0 AND day BETWEEN ? AND ?`,account,month,today).n
+      WHERE is_probe=0 AND day BETWEEN ? AND ?${account ? ' AND bot_id=?' : ''}`, month, today, ...accountArgs).n
     return { periods, delivery, renders, days:days.filter((d: any) => d.day >= period(7,today)[0]), today }
   },
   dashboard,
-  robotStats({ from, to }: any) {
+  robotStats({ from, to, account }: any) {
     const render = this.version >= 6
       ? '(SELECT count(*) FROM render_events r WHERE r.bot_id=a.bot_id AND r.is_probe=0 AND r.day BETWEEN ? AND ?)'
       : 'NULL'
+    const accountWhere = account ? ' WHERE a.bot_id=?' : ''
+    const accountArgs = account ? [String(account)] : []
     return this.all(
       `SELECT a.adapter,a.bot_id bot,a.nickname,a.app_id app,${render} renders,
        (SELECT count(distinct m.id) FROM messages m JOIN message_processing p ON p.message_id=m.id
@@ -1117,10 +1123,10 @@ export const aggregates: Record<string, any> = {
        sum(coalesce(d.group_received,0)+coalesce(d.private_received,0)+coalesce(d.guild_received,0)) received,
        sum(coalesce(d.group_sent,0)+coalesce(d.private_sent,0)+coalesce(d.guild_sent,0)) sent
        FROM accounts a LEFT JOIN account_daily d ON d.account_id=a.id AND d.generation_id=? AND d.day BETWEEN ? AND ?
-       GROUP BY a.id ORDER BY received DESC,sent DESC,a.id`,
+       ${accountWhere} GROUP BY a.id ORDER BY received DESC,sent DESC,a.id`,
       ...(this.version >= 6 ? [from,to] : []),
       Date.parse(from + 'T00:00:00Z') - 86400000, Date.parse(to + 'T00:00:00Z') + 172800000,
-      from, to, this.active.id, from, to,
+      from, to, this.active.id, from, to, ...accountArgs,
     )
   },
   /** 命令调用统计：只统计带命令前缀的最终分发结果，不返回聊天正文 */

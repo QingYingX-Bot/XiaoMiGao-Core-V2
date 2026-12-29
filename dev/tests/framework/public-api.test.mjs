@@ -42,7 +42,7 @@ test('class and DSL templates load, dispatch and unload without ecosystem direct
  const {PluginsLoader}=await import('../../../lib/core/loader.js')
  const bot=new core.JiuLiBot();await core.injectGlobals(bot)
  const loader=new PluginsLoader(),replies=[]
- loader.pushCount=()=>{};loader.checkBlack=()=>true;loader.checkLimit=()=>true;loader.dealEvent=e=>{e.only_reply_at=true};loader.reply=()=>{};loader.setLimit=()=>{}
+ loader.pushCount=()=>{};loader.checkBlack=()=>true;loader.checkLimit=()=>true;loader.dealEvent=e=>{e.only_reply_at=true};loader.reply=()=>{};
  for(const form of ['plugin-class','plugin-dsl']){
   const file=join(root,form+'.mjs')
   fs.writeFileSync(file,fs.readFileSync(join(repo,'src','cli','templates',form,'index.js'),'utf8').replaceAll('{{name}}',form).replaceAll('{{ClassName}}','FixtureClass'))

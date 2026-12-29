@@ -1,5 +1,5 @@
 import { accountLabel } from './account-label.mjs'
-import { resolveTarget, currentAccount, currentUser, currentGroup } from './message-stats/targets.mjs'
+import { resolveTarget, resolveRobotTarget, currentAccount, currentUser, currentGroup } from './message-stats/targets.mjs'
 import { personalSummary, robotSummary } from './message-stats/summary.mjs'
 import { showClassic } from './message-stats/views.mjs'
 import { wrapHtml } from './message-stats/classic/templates.mjs'
@@ -23,7 +23,7 @@ export default class MessageStats extends MiGaoPlugin {
       event: 'message',
       priority: 300,
       rule: [
-        { reg: /^#机器人统计(?:\s+(?:日|周|月|年|总|今日|本周|本月|今年|累计|近?\d+[天日]))?$/, fnc: 'robots', permission: 'master' },
+        { reg: /^#机器人统计(?:\s.*)?$/, fnc: 'robots', permission: 'master' },
         {
           reg: /^#(水群可见性|水群刷新昵称|水群清理缓存)(?:\s.*)?$/,
           fnc: 'show',
@@ -33,7 +33,7 @@ export default class MessageStats extends MiGaoPlugin {
           reg: /^#(?!水群机器人\s+全局(?:\s|$)|水群统计\s+榜(?:\s|$))(水群(日|周|月|年|总)?榜|昨日水群榜|上月水群榜|水群统计|我的统计|水群信息|水群查询群列表|水群查询|水群机器人|统计范围|水群帮助)(?:\s.*)?$/,
           fnc: 'show',
         },
-        { reg: /^#水群(校验|重算|重解析|备份|健康)$/, permission: 'master', fnc: 'manage' },
+        { reg: /^#水群(校验|重算|重解析|备份|健康|去重)$/, permission: 'master', fnc: 'manage' },
       ],
     })
   }
@@ -42,7 +42,9 @@ export default class MessageStats extends MiGaoPlugin {
     if (!Bot.statistics?.config?.enabled) return this.reply('消息统计未开启')
     if (Bot.statistics.waitingForStart) return this.reply('统计尚未开始 · ' + Bot.statistics.config.start_at)
     const words = e.msg.trim().split(/\s+/)
-    return robotSummary(this, words.slice(1))
+    const target = resolveRobotTarget(e, words.slice(1), { rejectUnknownNumeric: true })
+    if (target.error) return this.reply(target.error)
+    return robotSummary(this, target.args, target.id ? { id: target.id, name: target.name } : undefined)
   }
   async manage(e) {
     if (!e.isMaster) return false
@@ -56,6 +58,10 @@ export default class MessageStats extends MiGaoPlugin {
     if (op === '备份') {
       await service.call('backup')
       return this.reply('本地备份完成')
+    }
+    if (op === '去重') {
+      const n = await service.waterDedupe?.()
+      return this.reply(`已标记 ${n ?? 0} 条跨适配器重复消息`)
     }
     const r = await (op === '校验' ? service.call('verify', { deep: true }) : service.health())
     return this.reply(
@@ -85,6 +91,7 @@ export default class MessageStats extends MiGaoPlugin {
     const stats = Bot.statistics
     if (!stats?.config.enabled) return this.reply('消息统计未开启')
     let [cmd, ...args] = e.msg.slice(1).trim().split(/\s+/)
+    let robotTarget
     if (cmd === '水群统计') {
       if (args[0] === '榜') return false
       const actions = new Map([['帮助', '水群帮助'], ['信息', '水群信息'], ['范围', '统计范围']])
@@ -94,17 +101,27 @@ export default class MessageStats extends MiGaoPlugin {
       if (args[0] === '群列表') cmd = '水群查询群列表'
     } else if (cmd === '水群机器人') {
       if (args[0] === '全局') return false
+      const target = resolveRobotTarget(e, args, { rejectUnknownNumeric: false })
+      if (target.error) return this.reply(target.error)
+      args = target.args
+      if (target.id) robotTarget = { id: target.id, name: target.name }
       if (args[0] === '收发') {
         cmd = '水群机器人收发'
         args.shift()
+      }
+      if (cmd === '水群机器人' && !args.length) cmd = '水群机器人收发'
+      if (cmd === '水群机器人' && args.some((arg) => /^\d+$/.test(String(arg)))) {
+        return this.reply('未找到该机器人账号')
       }
     }
     if (stats.waitingForStart && !['水群帮助','水群可见性','水群清理缓存','水群刷新昵称'].includes(cmd))
       return this.reply('统计尚未开始 · ' + stats.config.start_at)
     const id = e.statisticsIdentity || {}
-    let account = currentAccount(e)
+    const actorAccount = currentAccount(e)
+    let account = robotTarget?.id
+    let accountName = robotTarget?.name
     let group = currentGroup(e)
-    if (!account || (!e.isGroup && !e.isPrivate && !e.group_id && !e.user_id))
+    if (!actorAccount || (!e.isGroup && !e.isPrivate && !e.group_id && !e.user_id))
       return this.reply('请在群内或私聊查询')
     if ((e.isGroup || e.group_id) && !group) return this.reply('未能识别群')
     const user = currentUser(e)
@@ -112,15 +129,13 @@ export default class MessageStats extends MiGaoPlugin {
     let mention =
       id.mention ||
       raw(
-        e.message?.find((x) => x.type === 'at' && !x.is_you && x.qq !== 'all' && String(x.qq) !== account)
+        e.message?.find((x) => x.type === 'at' && !x.is_you && x.qq !== 'all' && String(x.qq) !== String(account ?? ''))
           ?.qq || e.at,
       )
     let groupName = e.group_name || e.group?.group_name
-    let robotReport = false
-    let accountName
-    if (cmd === '水群统计' || cmd === '水群查询' || (cmd === '水群机器人' &&
-        (!args.length || !/^(群|活跃|日|今天|今日|当天|周|本周|这周|月|本月|这个月|年|今年|本年|总|全部|累计|历史|所有|近?\d+[天日])$/.test(args[0])))) {
-      const kind = cmd === '水群查询' ? 'user' : cmd === '水群统计' ? 'group' : 'account'
+    const robotReport = cmd === '水群机器人收发'
+    if (cmd === '水群统计' || cmd === '水群查询') {
+      const kind = cmd === '水群查询' ? 'user' : 'group'
       const target = await resolveTarget(e, kind, args, account)
       if (target.error) return this.reply(target.error)
       if (kind === 'group' && args.length) {
@@ -128,17 +143,12 @@ export default class MessageStats extends MiGaoPlugin {
         groupName = target.name || group
       } else if (kind === 'user') {
         mention = target.id
-      } else if (kind === 'account') {
-        account = target.id
-        accountName = target.name
-        robotReport = true
-        cmd = '水群机器人收发'
       }
       args = []
     }
     const admin = (o) => {
       if (!e.isMaster) throw Error('仅主人可修改')
-      return stats.waterAdmin({ ...o, account })
+      return stats.waterAdmin({ ...o, ...(account ? { account } : {}) })
     }
     if (['水群清理缓存', '水群刷新昵称'].includes(cmd)) {
       if (!e.isMaster) return this.reply('仅主人可执行')
@@ -160,20 +170,20 @@ export default class MessageStats extends MiGaoPlugin {
     /** 私聊/全局概览走消息库 overview；测试桩没有该方法时返回 null 由视图按空数据渲染 */
     const overview = async (options = {}) => {
       if (typeof stats.overview !== 'function') return null
-      return stats.overview({ ...options, account: options.account ?? account })
+      return stats.overview({ ...options, ...((options.account ?? account) ? { account: options.account ?? account } : {}) })
     }
     const store = {
       admin,
       avatars: new Map(),
       names: new Map(),
-      query: (o) => stats.rank({ ...o, account, mode: 'water' }),
+      query: (o) => stats.rank({ ...o, ...(account ? { account } : {}), mode: 'water' }),
       avatar: async (url, id) => {
         if (config.format !== 'image') return ''
         const fallback = id ? e.statisticsAvatar?.(id) : ''
         const target = usableAvatar(url, e) || usableAvatar(fallback, e)
         if (!target) return ''
         try {
-          return await avatar(target, stats.dir, { hosts: config.avatar_hosts })
+          return await avatar(target, stats.dir, { hosts: config.avatar_hosts, cacheDays: config.avatar_cache_days })
         } catch {
           return ''
         }
@@ -182,7 +192,7 @@ export default class MessageStats extends MiGaoPlugin {
     let reply
     await showClassic(
       {
-        account, robotReport, accountLabel: accountLabel(account, accountName),
+        account, robotReport, accountLabel: account ? accountLabel(account, accountName) : '全部机器人',
         userId: user,
         scene: group ? 'group' : 'private',
         targetId: group,
@@ -198,7 +208,7 @@ export default class MessageStats extends MiGaoPlugin {
           store,
           overview,
           accountReport: stats.accountReport && (() => stats.accountReport(account)),
-          commands: stats.commands && (options => stats.commands({ ...options, account, limit: 10 })),
+          commands: stats.commands && (options => stats.commands({ ...options, ...(account ? { account } : {}), limit: 10 })),
           messageStats: {
             startAt: stats.config.start_at,
             hideLeftMembers: stats.config.policy?.hide_left_members,

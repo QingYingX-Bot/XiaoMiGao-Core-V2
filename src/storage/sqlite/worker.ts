@@ -1,6 +1,6 @@
 import { statSync } from 'node:fs'
 import { readMessageCounts, renderCounts } from './log-counts.js'
-import { waterAdmin, project } from './water.js'
+import { waterAdmin, project, dedupeMessages } from './water.js'
 import { parentPort, workerData, Worker } from 'node:worker_threads'
 import { pathToFileURL } from 'node:url'
 import { Database } from './database.js'
@@ -123,15 +123,24 @@ port.on('message', async (req) => {
     })
     if (op === 'lookupTarget') {
       const { kind, account, id: target } = data
-      const accounts = db.all('SELECT id,nickname name FROM accounts WHERE bot_id=? LIMIT 2',
-        kind === 'account' ? target : account)
-      if (accounts.length > 1) return send(id, { ambiguous: true })
-      if (!accounts.length || kind === 'account') return send(id, accounts[0])
-      const sql = kind === 'group'
-        ? "SELECT name FROM conversations WHERE account_id=? AND scene='group' AND platform_id=?"
-        : "SELECT nickname name FROM user_identities WHERE account_id=? AND platform_id=? LIMIT 1"
-      return send(id, db.get(sql, accounts[0].id, target))
+      if (kind === 'account') {
+        const accounts = db.all('SELECT id,nickname name FROM accounts WHERE bot_id=? LIMIT 2', String(target))
+        if (accounts.length > 1) return send(id, { ambiguous: true })
+        return send(id, accounts[0] || null)
+      }
+      const accountIds = account
+        ? db.all('SELECT id FROM accounts WHERE bot_id=?', String(account)).map((row: any) => row.id)
+        : db.all('SELECT id FROM accounts').map((row: any) => row.id)
+      if (!accountIds.length) return send(id, null)
+      const marks = accountIds.map(() => '?').join(',')
+      const rows = kind === 'group'
+        ? db.all(`SELECT DISTINCT name FROM conversations WHERE account_id IN (${marks}) AND scene='group' AND platform_id=? LIMIT 2`, ...accountIds, String(target))
+        : db.all(`SELECT DISTINCT nickname name FROM user_identities WHERE account_id IN (${marks}) AND platform_id=? LIMIT 2`, ...accountIds, String(target))
+      if (rows.length > 1) return send(id, { ambiguous: true })
+      return send(id, rows[0] || null)
     }
+    if (op === 'waterDedupe')
+      return send(id, db.tx(() => dedupeMessages(db, data?.identityAliases || [])))
     if (op === 'waterAdmin')
       return send(
         id,
@@ -189,9 +198,26 @@ port.on('message', async (req) => {
       await warming?.catch(() => {})
       const activeReader = reader
       if (activeReader) {
-        const closed = new Promise(resolve => activeReader.once('exit', resolve))
+        let exited = false
+        let timer: ReturnType<typeof setTimeout> | undefined
+        const closed = new Promise<void>(resolve => activeReader.once('exit', () => {
+          exited = true
+          resolve()
+        }))
         activeReader.postMessage({ op: 'close' })
-        await closed
+        try {
+          await Promise.race([
+            closed,
+            new Promise<void>(resolve => {
+              timer = setTimeout(resolve, 250)
+              timer.unref?.()
+            }),
+          ])
+        } finally {
+          if (timer) clearTimeout(timer)
+        }
+        if (!exited) await activeReader.terminate().catch(() => {})
+        reader = undefined
       }
     }
     const result = await db[op](data)

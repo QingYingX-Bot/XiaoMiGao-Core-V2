@@ -15,11 +15,12 @@ import { aggregates } from './rollup.js'
 
 const val = (x: any) => (x == null ? null : typeof x === 'boolean' ? +x : x)
 const json = (x: any) => JSON.stringify(x ?? null)
+const PLACEHOLDER_AVATAR = /^https?:\/\/thirdqq\.qlogo\.cn\/bqqthird\/?$/i
 const usableAvatar = (value: any) => {
   if (typeof value !== 'string') return undefined
   const text = value.trim()
   if (!text || text.length > 2048 || /[\u0000-\u001f\u007f]/.test(text)) return undefined
-  return text
+  return PLACEHOLDER_AVATAR.test(text) ? undefined : text
 }
 export interface Database { [key: string]: any }
 export class Database {
@@ -185,18 +186,27 @@ export class Database {
   identity(account: any, conv: any, a: any, at: any, source: any = 'unknown') {
     const id = a?.memberId || a?.userId || a?.id
     if (!id) return null
+    // Prefer the stable account-level user identity when both member and user
+    // ids are present. Group-scoped member ids (QQBot member_openid) are not
+    // stable across adapters and must still alias to the numeric QQ id.
+    // QQBot exposes a stable user_openid alongside a group-scoped member
+    // openid. Prefer the stable account-level identity so cross-adapter
+    // aliases can merge the same real user across ICQQ and QQBot.
+    const stableUser = a.userId ?? a.memberId ?? a.id
     const key = {
       account_id: account,
-      identity_type: a.memberId ? 'member' : a.userId ? 'user' : 'author',
-      scope_key: a.memberId ? String(conv) : 'account',
-      platform_id: String(id),
+      identity_type: a.userId ? 'user' : a.memberId ? 'member' : 'author',
+      scope_key: a.userId ? 'account' : a.memberId ? String(conv) : 'account',
+      platform_id: String(stableUser),
     }
     const old = this.get(
       'SELECT user_id FROM user_identities WHERE account_id=? AND identity_type=? AND scope_key=? AND platform_id=?',
       ...Object.values(key),
     )
     const nickname = a.nickname || a.username || a.card
-    const avatar = usableAvatar(a.avatar)
+    const numeric = /^\d+$/.test(String(a.memberId || a.userId || a.id || '')) ? String(a.memberId || a.userId || a.id) : ''
+    const accountAdapter = this.get('SELECT adapter FROM accounts WHERE id=?', account)?.adapter?.toLowerCase()
+    const avatar = usableAvatar(a.avatar) ?? (accountAdapter === 'icqq' && numeric ? `https://q1.qlogo.cn/g?b=qq&nk=${numeric}&s=640` : undefined)
     const user =
       old?.user_id ||
       this.add('users', {
@@ -288,7 +298,8 @@ export class Database {
       : { ...sender }
     a.nickname ??= a.username
     a.card ??= a.memberNickname
-    const avatar = usableAvatar(a.avatar)
+    const numericSender = /^\d+$/.test(String(a.memberId || a.userId || a.id || '')) ? String(a.memberId || a.userId || a.id) : ''
+    const avatar = usableAvatar(a.avatar) ?? (adapter.toLowerCase() === 'icqq' && numericSender ? `https://q1.qlogo.cn/g?b=qq&nk=${numericSender}&s=640` : undefined)
     const idx = event.message?.index ?? event.index
     const mid = event.message?.id ?? event.id
     const request = event.request || randomUUID()
@@ -422,11 +433,20 @@ export class Database {
     receipt(id, false)
     const original = event.raw ?? event
     const payload = json(original)
+    const rawFormat = event.raw?.raw_format
+      || (event.raw
+        ? String(event.source || '').toLowerCase() === 'qqbot'
+          ? 'qqbot.raw'
+          : String(event.source || '').toLowerCase() === 'icqq'
+            ? 'icqq.raw'
+            : 'json'
+        : 'json')
+    const rawVersion = event.raw?.raw_version || (event.raw ? 2 : 1)
     this.add('message_payloads', {
       message_id: id,
       payload_json: payload,
-      payload_format: 'json',
-      payload_version: 1,
+      payload_format: rawFormat,
+      payload_version: rawVersion,
       payload_size: Buffer.byteLength(payload),
       payload_checksum: hash(payload),
       redacted_fields_json: json(event.redacted),

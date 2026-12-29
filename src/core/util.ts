@@ -14,7 +14,7 @@ import { Buffer } from 'node:buffer'
 import { fileTypeFromBuffer } from 'file-type'
 import { ulid } from 'ulid'
 import cfg from './config/index.js'
-import { isBadgeLogStyle, logger, writeLog } from './log.js'
+import { effectiveChannelLevel, isBadgeLogStyle, logger, logEnabled, writeLog } from './log.js'
 
 class Util {
   /** 最近发言过的 user_id → 昵称缓存（徽章日志里用于 @ 显示名字） */
@@ -73,12 +73,14 @@ class Util {
     return `@${label || this.shortId(item?.qq, e?.self_id)}`
   }
 
-  /** 提取消息中的所有 @ 列表（用于徽章日志前缀展示） */
+  /** 提取消息中的非自身 @ 列表；@机器人本身由场景标签统一展示，避免日志正文重复。 */
   extractAts(e: any) {
     if (!Array.isArray(e?.message)) return []
     const ats: string[] = []
     for (const item of e.message) {
-      if (item?.type === 'at') ats.push(this.formatAt(item, e))
+      if (item?.type !== 'at') continue
+      if (e?.self_id !== undefined && item?.qq == e.self_id) continue
+      ats.push(this.formatAt(item, e))
     }
     return ats
   }
@@ -254,6 +256,47 @@ class Util {
     return tags
   }
 
+  /** 日志归属标签：适配器 + 账号，例如 [ICQQ 3911591474] / [QBot 4015469418] */
+  formatOrigin(adapter: any, account: any, colored = false) {
+    let name = String(adapter ?? '').trim()
+    if (/^(?:qq|icqq)$/i.test(name)) name = 'ICQQ'
+    else if (/^qqbot$/i.test(name)) name = 'QBot'
+    let id = account == null || account === '' ? '' : String(account)
+    if (name && id && name === id) id = ''
+    if (!name && !id) return ''
+    if (!colored) return `[${[name, id].filter(Boolean).join(' ')}]`
+    const adapterColor = name === 'ICQQ'
+      ? logger.cyanBright
+      : name === 'QBot'
+        ? logger.magentaBright
+        : logger.gray
+    const open = logger.gray('[')
+    const close = logger.gray(']')
+    return `${open}${name ? adapterColor(name) : ''}${name && id ? logger.gray(' ') : ''}${id ? logger.gray(id) : ''}${close}`
+  }
+
+  /** 原生适配器日志的账号标签：来源列已经显示适配器时只补账号。 */
+  formatAccount(account: any, adapter: any, colored = false) {
+    const id = account == null || account === '' ? '' : String(account)
+    if (!id) return ''
+    if (!colored) return `[${id}]`
+    const name = String(adapter ?? '').trim()
+    const color = /^(?:qq|icqq)$/i.test(name)
+      ? logger.cyanBright
+      : /^qqbot$/i.test(name)
+        ? logger.magentaBright
+        : logger.gray
+    return `${logger.gray('[')}${color(id)}${logger.gray(']')}`
+  }
+
+  /** 从事件读取适配器和账号，生成统一的日志归属标签。 */
+  describeOrigin(e: any, colored = false) {
+    if (!e) return ''
+    const adapter = e.adapter_name || e.bot?.adapter?.name || e.account?.source || e.adapter_id || e.bot?.adapter?.id
+    const account = e.self_id ?? e.account?.id ?? e.bot?.uin
+    return this.formatOrigin(adapter, account, colored)
+  }
+
   /** 事件场景描述（日志用），如 `群 测试群(888777666) · 测试用户(10001) · 主人` */
   describeScene(e: any, colored = false): string {
     if (isBadgeLogStyle()) return this.describeSceneBadge(e, colored)
@@ -340,32 +383,19 @@ class Util {
     return id
   }
 
-  isLogLevelEnabled(level: string) {
-    let target: any
-    switch (level) {
-      case 'trace':
-      case 'debug':
-      case 'info':
-        target = logger.logger.defaultLogger
-        break
-      case 'command':
-      case 'warn':
-      case 'mark':
-        target = logger.logger.commandLogger
-        break
-      case 'error':
-      case 'fatal':
-        target = logger.logger.errorLogger
-        break
-    }
-    return target?.isLevelEnabled?.(level) ?? true
+  isLogLevelEnabled(level: string, id?: any, channel?: string) {
+    return logEnabled(level, id, channel)
   }
 
-  makeLog(level: string, msg: any, id?: any, force?: boolean) {
-    if (!this.isLogLevelEnabled(level)) return
+  effectiveLogLevel(channel?: string, id?: any) {
+    return effectiveChannelLevel(channel, id)
+  }
+
+  makeLog(level: string, msg: any, id?: any, force?: boolean, channel?: string) {
+    if (!this.isLogLevelEnabled(level, id, channel)) return
     const list: any[] = []
     for (const i of Array.isArray(msg) ? msg : [msg]) list.push(this.Loging(i))
-    writeLog(level, id === false ? false : id, list, !!force)
+    writeLog(level, id === false ? false : id, list, !!force, channel)
   }
 
   makeError(msg: string, ...obj: any[]) {

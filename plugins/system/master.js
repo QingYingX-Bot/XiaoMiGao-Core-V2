@@ -1,5 +1,5 @@
 import { ulid } from 'ulid'
-import { MiGaoPlugin, cfg } from 'migao'
+import { MiGaoPlugin, cfg, writeTerminalNotice } from 'migao'
 
 const pending = new Map()
 const lifetime = 120
@@ -99,7 +99,10 @@ export default class Master extends MiGaoPlugin {
     pending.set(key, entry)
     setTimeout(() => { if (pending.get(key) === entry) pending.delete(key) }, lifetime * 1000).unref()
     // No logger, chat reply or persistent command history may carry the challenge.
-    process.stderr.write('\n[MiGao] ' + key.replace(/[\x00-\x1f\x7f]/g, '') + ' 设置主人验证码（两分钟有效） ' + entry.value + '\n')
+    const safe = value => String(value).replace(/[\x00-\x1f\x7f]/g, '')
+    writeTerminalNotice(
+      `[MiGao] 设置主人验证码 · 机器人 ${safe(entry.bot)} · 用户 ${safe(entry.user)} · 2 分钟内有效 · ${entry.value}\n`,
+    )
     this.setContext('verify', false, lifetime)
     return this.reply(`[${this.e.user_id}] 请输入验证码`, true)
   }

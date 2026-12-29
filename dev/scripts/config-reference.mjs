@@ -15,7 +15,7 @@ function effect(name, key) {
   if (name === 'core' && key === 'perf.count_flush_ms') return '仅旧宿主兼容，新统计忽略'
   if (name === 'compat' && key.startsWith('legacy.')) return '热读（经 cfg.bot 暴露给旧插件）'
   if (name === 'pm2') return 'PM2 重载'
-  if (['groups', 'permissions'].includes(name) || (name === 'logger' && key === 'log_level') ||
+  if (['groups', 'permissions'].includes(name) || (name === 'logger' && (key === 'log_level' || key.startsWith('log_channels'))) ||
       (name === 'core' && ['no_handler_tip', 'no_handler_tip_prefix'].includes(key))) return '热读'
   return '重启'
 }

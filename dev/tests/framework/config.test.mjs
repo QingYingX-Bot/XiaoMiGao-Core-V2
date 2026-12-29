@@ -77,8 +77,8 @@ test('Level write errors are visible and do not commit in-memory state',async()=
 })
 test('core config false zero empty arrays and deletion retain documented precedence',()=>{
  const file='config/groups.yaml'
- fs.writeFileSync(file,'default:\n  groupCD: 10\n  singleCD: 20\n"a:default":\n  groupCD: 30\ng:\n  groupCD: 40\n"a:g":\n  groupCD: 0\n  enable: []\n')
- cfg.reload(file,'groups');assert.equal(cfg.getGroup('a','g').groupCD,0);assert.deepEqual(cfg.getGroup('a','g').enable,[])
- fs.writeFileSync(file,'default:\n  groupCD: 10\n')
- cfg.reload(file,'groups');assert.equal(cfg.getGroup('a','g').groupCD,10)
+ fs.writeFileSync(file,'default:\n  addRecall: 10\n"a:default":\n  addRecall: 30\ng:\n  addRecall: 40\n"a:g":\n  addRecall: 0\n  enable: []\n')
+ cfg.reload(file,'groups');assert.equal(cfg.getGroup('a','g').addRecall,0);assert.deepEqual(cfg.getGroup('a','g').enable,[])
+ fs.writeFileSync(file,'default:\n  addRecall: 10\n')
+ cfg.reload(file,'groups');assert.equal(cfg.getGroup('a','g').addRecall,10)
 })

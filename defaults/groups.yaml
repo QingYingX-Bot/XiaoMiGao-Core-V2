@@ -1,6 +1,4 @@
 default:
-  groupCD: 500
-  singleCD: 2000
   onlyReplyAt: 0
   onlyReplyMaster: 0
   botAlias:

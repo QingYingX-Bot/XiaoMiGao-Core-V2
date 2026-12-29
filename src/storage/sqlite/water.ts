@@ -13,11 +13,86 @@ const instant = 'coalesce(m.received_at,m.event_at)'
 const date = 'datetime(' + instant + "/1000,'unixepoch','+8 hours')"
 const avatarSql = (col: any) =>
   `CASE WHEN ${col} IS NULL OR ${col}='' THEN NULL ELSE ${col} END`
-const memberAvatarSql = `coalesce(${avatarSql('b.avatar_url')},${avatarSql('u.avatar_url')})`
+const usableAvatarSql = (col: any) => `CASE WHEN lower(${col})='https://thirdqq.qlogo.cn/bqqthird' THEN NULL ELSE ${avatarSql(col)} END`
+const memberAvatarSql = `coalesce(${usableAvatarSql('b.avatar_url')},${usableAvatarSql('u.avatar_url')},
+ CASE WHEN a.adapter='icqq' AND u.platform_id<>'self' AND u.platform_id GLOB '[0-9]*' AND u.platform_id NOT GLOB '*[^0-9]*'
+ THEN 'https://q1.qlogo.cn/g?b=qq&nk='||u.platform_id||'&s=640' END)`
+
+const isReadOnly = (db: any) => Boolean(db.sql?.readOnly) || db.get('PRAGMA query_only')?.query_only === 1
+function aliasPairs(db: any, options: any = {}): any[] {
+  let pairs: any[] = []
+  try {
+    const loaded = options?.identityAliases ?? db.cfg?.identity_aliases
+    if (loaded && typeof loaded === 'object') pairs = Array.isArray(loaded) ? loaded : Object.values(loaded).flat()
+    if (!pairs.length && typeof (globalThis as any).Bot?.statisticsIdentityAliases === 'function') pairs = (globalThis as any).Bot.statisticsIdentityAliases()
+  } catch {}
+  return normalizeAliases(pairs)
+}
+function normalizeAliases(pairs: any) {
+  return (Array.isArray(pairs) ? pairs : []).flatMap(item => {
+    const adapter = String(item?.adapter ?? '').trim().toLowerCase()
+    const openid = String(item?.openid ?? item?.alias ?? '').trim()
+    const number = String(item?.number ?? item?.platform_id ?? '').trim()
+    if (!openid || !number || openid === number) return []
+    return adapter ? [{ adapter, platformId: number, alias: openid }, { adapter, platformId: openid, alias: number }] : [{ adapter: 'qqbot', platformId: number, alias: openid }, { adapter: 'icqq', platformId: openid, alias: number }]
+  })
+}
+function canonicalAliasValue(db: any, options: any, value: any) {
+  if (value == null) return value
+  const loaded = options?.identityAliases ?? db.cfg?.identity_aliases
+  const pairs = Array.isArray(loaded) ? loaded : loaded && typeof loaded === 'object' ? Object.values(loaded).flat() : []
+  for (const item of pairs as any[]) {
+    const openid = String(item?.openid ?? '')
+    const number = String(item?.number ?? '')
+    if (openid && number && openid === String(value)) return number
+  }
+  return String(value)
+}
+// Keep aliases in a query-local CTE instead of TEMP tables. This is accepted by
+// read-only report connections and avoids stale alias state between requests.
+const aliasCte = (db: any, options: any = {}) => {
+  const rows = aliasPairs(db, options)
+  if (!rows.length) return 'WITH identity_aliases(adapter,platform_id,alias) AS (SELECT NULL,NULL,NULL WHERE 0) '
+  const values = rows.map((x) => `('${String(x.adapter).replaceAll("'", "''")}','${String(x.platformId).replaceAll("'", "''")}','${String(x.alias).replaceAll("'", "''")}')`).join(',')
+  return `WITH identity_aliases(adapter,platform_id,alias) AS (VALUES ${values}) `
+}
+const withAliasCtes = (cte: string, body: string) => {
+  const next = body.trimStart()
+  if (next.startsWith('WITH ')) return cte + next.slice(5)
+  if (/^totals AS \(/i.test(next)) return cte + ', ' + next
+  return cte + next
+}
+const canonicalIdentity = (conversation = 'c', identity = 'u') =>
+  `coalesce((SELECT min(alias) FROM identity_aliases a WHERE a.adapter=lower(coalesce((SELECT adapter FROM accounts WHERE id=${identity}.account_id),'')) AND a.platform_id=${identity}.platform_id),${identity}.platform_id)`
+// 群会话也使用绑定表归并：QQBot 的群 OpenID 与 ICQQ 的数字群号必须落到同一统计范围，
+// 否则同一群的历史消息会在本群榜里被拆成两个 group。
+const canonicalGroup = (conversation = 'c') =>
+  `coalesce((SELECT min(alias) FROM identity_aliases a WHERE a.adapter=lower(coalesce((SELECT adapter FROM accounts WHERE id=${conversation}.account_id),'')) AND a.platform_id=${conversation}.platform_id),${conversation}.platform_id)`
+const groupKey = `(CASE WHEN ${canonicalGroup()} GLOB '[0-9]*' AND ${canonicalGroup()} NOT GLOB '*[^0-9]*' THEN ${canonicalGroup()} ELSE (SELECT p.platform_id FROM conversations p JOIN accounts pa ON pa.id=p.account_id WHERE p.scene='group' AND pa.adapter=a.adapter AND p.platform_id GLOB '[0-9]*' AND p.platform_id NOT GLOB '*[^0-9]*' AND (p.platform_id=${canonicalGroup()} OR EXISTS(SELECT 1 FROM identity_aliases x WHERE x.adapter=lower(coalesce(pa.adapter,'')) AND x.platform_id=p.platform_id AND x.alias=${canonicalGroup()})) LIMIT 1) END)`
+
+// Stored rows cannot retain a placeholder avatar. Fill the deterministic QQ avatar
+// only when reading; this also repairs archives written before the ICQQ parser fix.
+export function repairAvatars(db: any) {
+  if (db.sql?.readOnly || db.get('PRAGMA query_only').query_only === 1) return 0
+  return db.tx(() => {
+    const current = 'https://thirdqq.qlogo.cn/bqqthird'
+    const icqq = "account_id IN (SELECT id FROM accounts WHERE adapter='icqq')"
+    db.run("UPDATE user_identities SET avatar_url=NULL WHERE lower(coalesce(avatar_url,''))=?", current)
+    db.run("UPDATE users SET avatar_url=NULL WHERE lower(coalesce(avatar_url,''))=? AND id IN (SELECT user_id FROM user_identities WHERE lower(coalesce(avatar_url,''))=?)", current, current)
+    db.run("UPDATE members SET avatar_url=NULL WHERE lower(coalesce(avatar_url,''))=? AND identity_id IN (SELECT id FROM user_identities WHERE lower(coalesce(avatar_url,''))=?)", current, current)
+    db.run("UPDATE user_identities SET avatar_url='https://q1.qlogo.cn/g?b=qq&nk='||platform_id||'&s=640' WHERE (avatar_url IS NULL OR avatar_url='') AND platform_id<>'self' AND platform_id GLOB '[0-9]*' AND platform_id NOT GLOB '*[^0-9]*' AND " + icqq)
+    db.run("UPDATE users SET avatar_url='https://q1.qlogo.cn/g?b=qq&nk='||(SELECT u.platform_id FROM user_identities u WHERE u.user_id=users.id AND u.platform_id<>'self' AND u.platform_id GLOB '[0-9]*' AND u.platform_id NOT GLOB '*[^0-9]*' ORDER BY u.id LIMIT 1)||'&s=640' WHERE (avatar_url IS NULL OR avatar_url='') AND id IN (SELECT u.user_id FROM user_identities u WHERE u.platform_id<>'self' AND u.platform_id GLOB '[0-9]*' AND u.platform_id NOT GLOB '*[^0-9]*' AND " + icqq.replace('account_id','u.account_id') + ")")
+    db.run("UPDATE members SET avatar_url=(SELECT 'https://q1.qlogo.cn/g?b=qq&nk='||u.platform_id||'&s=640' FROM user_identities u JOIN conversations c ON c.account_id=u.account_id WHERE u.id=identity_id AND c.id=conversation_id AND u.platform_id<>'self' AND u.platform_id GLOB '[0-9]*' AND u.platform_id NOT GLOB '*[^0-9]*' AND " + icqq.replace('account_id','u.account_id') + ") WHERE (avatar_url IS NULL OR avatar_url='') AND identity_id IN (SELECT u.id FROM user_identities u WHERE u.platform_id<>'self' AND u.platform_id GLOB '[0-9]*' AND u.platform_id NOT GLOB '*[^0-9]*' AND " + icqq.replace('account_id','u.account_id') + ")")
+  })
+}
 
 // The projection lives only on this SQLite connection. A generation change or a
 // retroactive exclusion rebuilds it. Delayed admissions below the cursor are replayed once.
 export function project(db: any, batch: any = Infinity, inTransaction = false) {
+  // Live report workers use a read-only SQLite connection, where even TEMP
+  // writes are rejected with SQLITE_READONLY. They only need a source view,
+  // so the read-only path below rebuilds the same aggregate directly in SQL.
+  if (isReadOnly(db)) return false
   if (!db.get("SELECT 1 FROM sqlite_temp_schema WHERE name='water_cursor'"))
     db.sql.exec(`
  CREATE TEMP TABLE water_cursor(g INTEGER, high INTEGER);
@@ -33,6 +108,9 @@ export function project(db: any, batch: any = Infinity, inTransaction = false) {
  CREATE TEMP TRIGGER water_repair AFTER UPDATE OF processing_state,recalled_at,parser_version ON main.messages
  WHEN new.id<=(SELECT high FROM water_cursor) AND (new.processing_state='blacklist' AND old.processing_state<>'pending'
  OR new.recalled_at IS NOT old.recalled_at OR new.parser_version IS NOT old.parser_version)
+ BEGIN UPDATE water_cursor SET g=0; END;
+ CREATE TEMP TRIGGER water_duplicate AFTER UPDATE OF duplicate_of ON main.messages
+ WHEN new.id<=(SELECT high FROM water_cursor) AND new.duplicate_of IS NOT old.duplicate_of
  BEGIN UPDATE water_cursor SET g=0; END;`)
   const update = () => {
     const { g, high } = db.get('select * from water_cursor')
@@ -48,7 +126,7 @@ export function project(db: any, batch: any = Infinity, inTransaction = false) {
  ${waterType},substr(${date},12,2),count(*),
  sum(f.content_weight+CASE WHEN m.parser_version=1 THEN classic_length(m.plain_text)-f.visible_chars+f.reply_count ELSE 0 END),max(${instant}),min(${instant})
  FROM messages m CROSS JOIN message_features f CROSS JOIN conversations c
- WHERE ${filter} AND f.message_id=m.id AND f.parser_version=m.parser_version AND c.id=m.conversation_id AND c.scene='group'
+ WHERE m.duplicate_of IS NULL AND ${filter} AND f.message_id=m.id AND f.parser_version=m.parser_version AND c.id=m.conversation_id AND c.scene='group'
  AND (m.direction='out' OR (m.direction='in' AND m.sender_kind='human' AND m.sender_identity_id IS NOT NULL AND ${predicate(db.rules)}))
  GROUP BY 1,2,3,4,5
  ON CONFLICT DO UPDATE SET n=n+excluded.n,words=words+excluded.words,last=max(last,excluded.last),first=min(first,excluded.first)`,
@@ -68,9 +146,12 @@ const share = (rows: any[]) => {
   for (const x of rows) x.share = sum ? Math.round((x.msgCount / sum) * 10000) / 10000 : 0
   return sum
 }
-const base = ` FROM water w JOIN conversations c ON c.id=w.conversation_id
+// The base is resolved per query so the read-only report connection can use the
+// same SQL without a TEMP projection.
+const baseFrom = (waterSource: any) => ` FROM ${waterSource} w JOIN conversations c ON c.id=w.conversation_id
  JOIN accounts a ON a.id=c.account_id LEFT JOIN user_identities u ON u.id=w.uid
- LEFT JOIN members b ON b.conversation_id=c.id AND b.identity_id=w.uid WHERE a.bot_id=?`
+ LEFT JOIN members b ON b.conversation_id=c.id AND b.identity_id=w.uid WHERE 1=1`
+const accountFilter = (account: any) => account ? ' AND a.bot_id=?' : ''
 const people = " AND w.uid>0 AND u.platform_id<>''"
 function personal(rows: any, ranges: any) {
   return ranges.map(({ from, to }: any) => {
@@ -126,34 +207,51 @@ function personal(rows: any, ranges: any) {
     }
   })
 }
-export function waterQuery(db: any, { account, group, user, from, to, senderKind, topN, rankFor, granularity, ranges, view }: any) {
-  if (!account) throw Error('Missing water account')
-  project(db)
-  const args = [String(account)]
+const readonlyWaterSource = (db: any) => `SELECT substr(${date},1,10) day,m.conversation_id,CASE WHEN m.direction='out' THEN 0 ELSE m.sender_identity_id END uid,
+ ${waterType} kind,substr(${date},12,2) hour,count(*) n,
+ sum(f.content_weight+CASE WHEN m.parser_version=1 THEN classic_length(m.plain_text)-f.visible_chars+f.reply_count ELSE 0 END) words,
+ max(${instant}) last,min(${instant}) first
+ FROM messages m CROSS JOIN message_features f CROSS JOIN conversations c
+ WHERE m.duplicate_of IS NULL AND f.message_id=m.id AND f.parser_version=m.parser_version AND c.id=m.conversation_id AND c.scene='group'
+ AND (m.direction='out' OR (m.direction='in' AND m.sender_kind='human' AND m.sender_identity_id IS NOT NULL AND ${predicate(db.rules)}))
+ GROUP BY 1,2,3,4,5`
+export function waterQuery(db: any, { account, group, user, from, to, senderKind, topN, rankFor, granularity, ranges, view, identityAliases }: any) {
+  const readonly = isReadOnly(db)
+  if (!readonly) {
+    repairAvatars(db)
+    project(db)
+  }
+  const waterSource = readonly ? '(' + readonlyWaterSource(db) + ')' : 'water'
+  const cte = aliasCte(db, { identityAliases })
+  const qget = (q: any, ...v: any[]): any => db.get(withAliasCtes(cte, q), ...v)
+  const qall = (q: any, ...v: any[]): any => db.all(withAliasCtes(cte, q), ...v)
+  const args = account ? [String(account)] : []
+  const accountSql = accountFilter(account)
+  const rankKey = rankFor == null ? rankFor : canonicalAliasValue(db, { identityAliases }, rankFor)
   if (view === 'scope') {
-    return db.get(
-      `SELECT min(w.day) earliest,count(distinct c.id) groups,count(distinct u.platform_id) users` +
-        base +
+    return qget(
+      `SELECT min(w.day) earliest,count(distinct coalesce(${groupKey}, c.platform_id)) groups,count(distinct ${canonicalIdentity()}) users` +
+        baseFrom(waterSource) + accountSql +
         people,
       ...args,
     )
   }
-  if (view === 'visibility' || view === 'history') return visibility(db, account, group, view)
+  if (view === 'visibility' || view === 'history') return visibility(db, account, group, view, waterSource, identityAliases)
   const bot = senderKind === 'self'
-  let source = base + (bot ? ' AND w.uid=0' : people)
+  let source = baseFrom(waterSource) + accountSql + (bot ? ' AND w.uid=0' : people)
   if (group) {
-    source += ' AND c.platform_id=?'
-    args.push(String(group))
+    source += ' AND (' + canonicalGroup() + '=? OR c.platform_id=? OR EXISTS (SELECT 1 FROM identity_aliases x WHERE x.platform_id=? AND x.alias=c.platform_id))'
+    args.push(String(group), String(group), String(group))
   }
   if (user) {
-    source += ' AND u.platform_id=?'
-    args.push(String(user))
+    source += ' AND (' + canonicalIdentity() + '=? OR u.platform_id=? OR EXISTS (SELECT 1 FROM identity_aliases x WHERE x.platform_id=? AND x.alias=u.platform_id))'
+    args.push(String(user), String(user), String(user))
   }
   const visible = bot || !db.rules.hide_left_members ? '' : ' AND NOT ' + hidden
   if (ranges) {
     if (!user || ranges.length !== 5) throw Error('Missing member or periods')
     return personal(
-      db.all(
+      qall(
         `SELECT w.*,u.platform_id key,u.nickname name,b.card,${memberAvatarSql} avatar` +
           source +
           visible +
@@ -167,25 +265,34 @@ export function waterQuery(db: any, { account, group, user, from, to, senderKind
   args.push(from, to)
   const excluded =
     visible && view === 'rank'
-      ? db.get('SELECT count(distinct b.id) members,sum(w.n) messages' + source + ' AND ' + hidden, ...args)
+      ? qget(
+          `SELECT count(*) members,coalesce(sum(hidden_count),0) messages FROM (
+             SELECT ${canonicalIdentity()}, ${canonicalGroup()} group_key,
+               sum(w.n) hidden_count
+             ${source} AND ${hidden}
+             GROUP BY 1,2
+           )`,
+          ...args,
+        )
       : null
   source += visible
   const limit = Math.max(1, Math.min(500, Number(topN) || 10))
   const result: any = { hidden: excluded, targets: [], users: [], series: [], segments: [], platforms: [] }
-  if (view === 'rank' || user) {
-    const rows = db.all(
-      `WITH totals AS (SELECT u.platform_id key,u.nickname name,b.card,${memberAvatarSql} avatar,
+  if (view === 'rank' || (user && granularity !== 'total')) {
+    const rows = qall(
+      `totals AS (SELECT ${canonicalIdentity()} key,
+ max(u.nickname) name,max(coalesce(b.card,'')) card,${memberAvatarSql} avatar,
  sum(w.n) msgCount,sum(w.words) wordCount,count(distinct w.day) activeDays,max(w.last) lastAt
- ${source} GROUP BY u.platform_id), ranked AS (SELECT *,rank() OVER(ORDER BY msgCount DESC) position,
+ ${source} GROUP BY ${canonicalIdentity()}), ranked AS (SELECT *,rank() OVER(ORDER BY msgCount DESC) position,
  row_number() OVER(ORDER BY msgCount DESC,key) rn,count(*) OVER() activeUsers,sum(msgCount) OVER() total FROM totals)
  SELECT * FROM ranked WHERE rn<=? OR key=? ORDER BY rn`,
       ...args,
       limit,
-      rankFor,
+      rankKey,
     )
     result.users = rows.slice(0, limit)
     const denominator = share(result.users)
-    const mine = rows.find((x: any) => x.key === rankFor)
+    const mine = rows.find((x: any) => x.key === rankKey)
     if (mine) {
       mine.share = denominator ? Math.round((mine.msgCount / denominator) * 10000) / 10000 : 0
       result.rankFor = { user: mine, rank: mine.position }
@@ -193,34 +300,34 @@ export function waterQuery(db: any, { account, group, user, from, to, senderKind
     result.summary = { msgCount: rows[0]?.total || 0, activeUsers: rows[0]?.activeUsers || 0 }
     if (view === 'rank') return result
   }
-  result.summary = db.get(
-    'SELECT coalesce(sum(w.n),0) msgCount,coalesce(sum(w.words),0) wordCount,count(distinct u.platform_id) activeUsers' +
+  result.summary = qget(
+    'SELECT coalesce(sum(w.n),0) msgCount,coalesce(sum(w.words),0) wordCount,count(distinct ' + canonicalIdentity() + ') activeUsers' +
       source,
     ...args,
   )
-  if (view === 'active') return result
+  if (view === 'active' && granularity !== 'total') return result
   if (granularity === 'total') {
-    result.targets = db.all(
-      `SELECT c.platform_id key,c.name,${avatarSql('c.avatar_url')} avatar,sum(w.n) msgCount` +
+    result.targets = qall(
+      `SELECT coalesce(${groupKey},c.platform_id) key,max(c.name) name,max(${avatarSql('c.avatar_url')}) avatar,sum(w.n) msgCount` +
         source +
-        ' GROUP BY c.id ORDER BY msgCount DESC,c.platform_id LIMIT ?',
+        ` GROUP BY 1 ORDER BY msgCount DESC,1 LIMIT ?`,
       ...args,
       limit,
     )
     share(result.targets)
   } else {
     const bucket = granularity === 'hourOfDay' ? 'w.hour' : granularity === 'hour' ? "w.day||' '||w.hour||':00'" : 'w.day'
-    result.series = db.all(
+    result.series = qall(
       'SELECT ' + bucket + ' bucket,sum(w.n) msgCount' + source + ' GROUP BY 1 ORDER BY 1',
       ...args,
     )
   }
-  result.segments = db.all(
+  result.segments = qall(
     'SELECT w.kind key,sum(w.n) msgCount' + source + ' GROUP BY 1 ORDER BY 2 DESC,1',
     ...args,
   )
   share(result.segments)
-  result.platforms = db.all(
+  result.platforms = qall(
     'SELECT a.adapter key,sum(w.n) msgCount' + source + ' GROUP BY a.adapter ORDER BY 2 DESC,1',
     ...args,
   )
@@ -229,47 +336,76 @@ export function waterQuery(db: any, { account, group, user, from, to, senderKind
 }
 const members = ` FROM members b JOIN conversations c ON c.id=b.conversation_id JOIN accounts a ON a.id=c.account_id
  JOIN user_identities u ON u.id=b.identity_id`
-function visibility(db: any, account: any, group: any, view: any) {
+function visibility(db: any, account: any, group: any, view: any, waterSource: any = 'water', identityAliases: any = undefined) {
   const past = view === 'history'
-  const filter = " WHERE c.scene='group' AND a.bot_id=?" + (group ? ' AND c.platform_id=?' : '')
-  const args = group ? [account, group] : [account]
-  const count =
-    '(SELECT coalesce(sum(w.n),0) FROM water w WHERE w.uid=b.identity_id AND w.conversation_id=c.id)'
-  const stats = db.get(
-    'SELECT count(*) active,coalesce(sum(' +
-      count +
-      '),0) hiddenMessages' +
-      members +
-      filter +
-      ' AND ' +
-      hidden,
+  const cte = aliasCte(db, { identityAliases })
+  const qget = (q: any, ...v: any[]): any => db.get(withAliasCtes(cte, q), ...v)
+  const qall = (q: any, ...v: any[]): any => db.all(withAliasCtes(cte, q), ...v)
+  const memberSource = ` FROM members b
+ JOIN conversations c ON c.id=b.conversation_id
+ JOIN accounts a ON a.id=c.account_id
+ JOIN user_identities u ON u.id=b.identity_id`
+  const gkey = canonicalGroup()
+  const ukey = canonicalIdentity()
+  const targetGroup = group
+    ? qget(
+        `SELECT ${canonicalGroup()} key FROM conversations c JOIN accounts a ON a.id=c.account_id
+         WHERE ${account ? 'a.bot_id=? AND ' : ''}c.scene='group' AND c.platform_id=? LIMIT 1`,
+        ...(account ? [String(account), String(group)] : [String(group)]),
+      )?.key || String(group)
+    : undefined
+  const filter = " WHERE c.scene='group'" + (targetGroup
+    ? ` AND (${canonicalGroup()})=?`
+    : account ? ' AND a.bot_id=?' : '')
+  const args = targetGroup ? [String(targetGroup)] : account ? [String(account)] : []
+  const hiddenFlag = `CASE WHEN b.membership_state='left' OR b.visibility='hidden' THEN 1 ELSE 0 END`
+  const hiddenAggregate = `CASE WHEN max(${hiddenFlag})=1 THEN 1 ELSE 0 END`
+  const since = `coalesce(max(CASE WHEN b.membership_state='left' THEN b.left_at END),max(b.updated_at))`
+  const historyJoin = past ? ` JOIN membership_history h ON h.member_id=b.id` : ''
+  const historyFilter = past ? " AND h.current_state='left'" : ''
+  const userMatch = (alias: string) =>
+    `w.uid IN (SELECT iu.id FROM user_identities iu JOIN accounts ia ON ia.id=iu.account_id
+      WHERE ${canonicalIdentity('ic', 'iu')}=${ukey})`
+  const hiddenCount = (alias: string) =>
+    `(SELECT coalesce(sum(w.n),0) FROM ${waterSource} w JOIN conversations wc ON wc.id=w.conversation_id
+      JOIN accounts ${alias} ON ${alias}.id=wc.account_id
+      WHERE wc.scene='group' AND ${canonicalGroup('wc')}=${gkey} AND ${userMatch(alias)})`
+  const stats = qget(
+    `SELECT count(*) active,coalesce(sum(hidden_count),0) hiddenMessages FROM (
+      SELECT ${hiddenCount('a')} hidden_count,${hiddenAggregate} is_hidden
+      ${memberSource}${historyJoin}${filter}${historyFilter}
+      GROUP BY ${ukey},${gkey}
+    ) WHERE is_hidden=1`,
     ...args,
   )
-  const rows = db.all(
-    `SELECT c.name,c.platform_id targetId,u.platform_id userId,coalesce(b.card,u.nickname) nickname,${count} hiddenCount,` +
-      (past ? 'h.reason,h.effective_at' : "'membership.remove' reason,coalesce(b.left_at,b.updated_at)") +
-      ' sinceMs' +
-      members +
-      (past ? ' JOIN membership_history h ON h.member_id=b.id' : '') +
-      filter +
-      ' AND ' +
-      (past ? "h.current_state='left'" : hidden) +
-      ' ORDER BY sinceMs DESC LIMIT 200',
+  const rows = qall(
+    `SELECT min(c.name) name,min(c.platform_id) targetId,min(u.platform_id) userId,
+      min(coalesce(b.card,u.nickname)) nickname,${hiddenCount('a')} hiddenCount,
+      ${past ? "max(h.reason) reason,max(h.effective_at) sinceMs" : `'membership.remove' reason,${since} sinceMs`}
+      ${memberSource}${historyJoin}${filter}${historyFilter}
+      GROUP BY ${ukey},${gkey}
+      HAVING ${past ? '1=1' : hiddenAggregate + '=1'}
+      ORDER BY sinceMs DESC LIMIT 200`,
     ...args,
   )
   return { rows, stats }
 }
-export function waterAdmin(db: any, { account, group, user, profiles }: any) {
-  if (!account || !group || (!user && !profiles)) throw Error('Missing water member scope')
+export function waterAdmin(db: any, { account, group, user, profiles, identityAliases }: any) {
+  if (!group || (!user && !profiles)) throw Error('Missing water member scope')
   let changed = 0
+  const cte = aliasCte(db, { identityAliases })
+  const adminGroup = canonicalGroup()
   for (const x of profiles || [{ user }]) {
-    const row = db.get(
+    const row = db.get(withAliasCtes(cte,
       'SELECT b.*' +
         members +
-        " WHERE a.bot_id=? AND c.scene='group' AND c.platform_id=? AND u.platform_id=?" +
-        (profiles ? '' : ' AND ' + hidden),
-      account,
-      group,
+        " WHERE " + (account ? "a.bot_id=? AND " : "") + "c.scene='group' AND (" + adminGroup + "=? OR c.platform_id=? OR EXISTS (SELECT 1 FROM identity_aliases x WHERE x.platform_id=? AND x.alias=c.platform_id)) AND u.platform_id=?" +
+        (profiles ? '' : ' AND ' + hidden)
+    ),
+      ...(account ? [String(account)] : []),
+      String(group),
+      String(group),
+      String(group),
       x.user,
     )
     if (!row) continue
@@ -297,6 +433,58 @@ export function waterAdmin(db: any, { account, group, user, profiles }: any) {
       })
     }
     changed++
+  }
+  return changed
+}
+
+/**
+ * 只对正式绑定群做历史跨适配器去重：同一正式群、同一发送者、同一内容和
+ * 10 秒内出现 ICQQ/QQBot 两份时，保留 ICQQ，标记另一份 duplicate_of。
+ * 未绑定群不会产生相同的 canonical group，因此不会被合并。
+ */
+export function dedupeMessages(db: any, identityAliases: any = []) {
+  if (isReadOnly(db)) return 0
+  const cte = aliasCte(db, { identityAliases })
+  const rows = db.all(withAliasCtes(cte, `
+    SELECT m.id,m.received_at,m.event_at,m.sender_name_snapshot,m.sender_card_snapshot,
+      m.plain_text,m.content,m.primary_type,a.adapter,
+      ${canonicalGroup()} group_key,
+      ${canonicalIdentity()} user_key
+    FROM messages m
+    JOIN conversations c ON c.id=m.conversation_id
+    JOIN accounts a ON a.id=m.account_id
+    LEFT JOIN user_identities u ON u.id=m.sender_identity_id
+    WHERE c.scene='group' AND m.direction='in' AND m.duplicate_of IS NULL
+      AND coalesce(m.processing_state,'recorded') NOT IN ('pending','unverified','blacklist')
+    ORDER BY m.id
+  `))
+  const groups = new Map<string, any[]>()
+  for (const row of rows) {
+    const group = String(row.group_key ?? '')
+    if (!/^[1-9]\d{4,11}$/.test(group)) continue
+    const sender = String(row.sender_card_snapshot || row.sender_name_snapshot || row.user_key || '').trim()
+    if (!sender) continue
+    const content = String(row.plain_text ?? row.content ?? '').trim()
+    const type = String(row.primary_type ?? '')
+    if (!content && !type) continue
+    const key = [group, sender, type, content].join('\0')
+    const list = groups.get(key) || []
+    list.push({ ...row, at: Number(row.received_at || row.event_at || 0), adapter: String(row.adapter || '').toLowerCase() })
+    groups.set(key, list)
+  }
+  let changed = 0
+  for (const list of groups.values()) {
+    const icqq = list.filter(row => row.adapter === 'icqq')
+    if (!icqq.length) continue
+    for (const row of list) {
+      if (row.adapter === 'icqq') continue
+      const match = icqq
+        .filter(item => Math.abs(item.at - row.at) <= 10000)
+        .sort((a, b) => Math.abs(a.at - row.at) - Math.abs(b.at - row.at))[0]
+      if (!match) continue
+      db.run('UPDATE messages SET duplicate_of=? WHERE id=? AND duplicate_of IS NULL', match.id, row.id)
+      changed++
+    }
   }
   return changed
 }

@@ -167,7 +167,23 @@ export class Cfg {
   isMasterEvent(e: any): boolean {
     if (!this.hasValidIdentity(e)) return false
     const users = this.master[e.self_id]
-    return Array.isArray(users) && users.includes(String(e.user_id))
+    if (!Array.isArray(users)) return false
+    const userId = String(e.user_id)
+    if (users.includes(userId)) return true
+    /** 绑定真实号码后 e.user_id 会变成 QQ 号；仍用适配器保留的原始平台 ID 匹配旧主人项。 */
+    const identity = e.statisticsIdentity
+    if (!identity || String(identity.account ?? '') !== String(e.self_id)) return false
+    const platformUser = identity.user == null ? '' : String(identity.user)
+    if (!platformUser) return false
+    const scopedPrefix = String(e.self_id)
+    return users.some((entry) => {
+      const value = String(entry)
+      if (value === platformUser) return true
+      if (!value.startsWith(scopedPrefix)) return false
+      const rest = value.slice(scopedPrefix.length)
+      return rest === platformUser ||
+        (rest.length === platformUser.length + 1 && !/[A-Za-z0-9]/.test(rest[0]) && rest.slice(1) === platformUser)
+    })
   }
 
   get masterQQ(): Array<number | string> {
@@ -321,7 +337,7 @@ export class Cfg {
 
   async change_logger() {
     const { setLog } = await import('../log.js')
-    setLog(this.getAllCfg('bot').log_level)
+    setLog()
   }
 }
 

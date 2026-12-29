@@ -16,7 +16,9 @@ export class Media {
   root: string
   queue: any[]
   tasks: Set<any>
+  active: Map<any, { id: any; index: any; marked: boolean }>
   controller: AbortController
+  closing?: Promise<void>
   initial?: Promise<number>
   used?: number
 
@@ -26,11 +28,12 @@ export class Media {
     this.root = path.join(dir, 'media')
     this.queue = []
     this.tasks = new Set()
+    this.active = new Map()
     this.controller = new AbortController()
   }
   enqueue(id: any, attachments: any, offset: any = 0) {
     const cfg = this.config
-    if (cfg.mode === 'metadata' || !Array.isArray(attachments)) return
+    if (this.closing || cfg.mode === 'metadata' || !Array.isArray(attachments)) return
     attachments.forEach((a, index) => {
       index += offset
       if (!a?.url || (cfg.mode !== 'full' && !cfg.types.includes(mediaType(a)))) return
@@ -43,11 +46,18 @@ export class Media {
     this.start()
   }
   start() {
+    if (this.closing) return
     while (this.tasks.size < this.config.concurrency && this.queue.length) {
       const { id, index, url } = this.queue.shift()
+      const item = { id, index, marked: false }
+      const mark = (result: any) => {
+        if (item.marked) return Promise.resolve()
+        item.marked = true
+        return this.record({ id, index, ...result })
+      }
       const task = this.download(url)
         .catch(async () => {
-          if (this.controller.signal.aborted) return { status: 'interrupted' }
+          if (this.closing || this.controller.signal.aborted) return { status: 'interrupted' }
           try {
             return await this.download(url)
           } catch (err) {
@@ -58,18 +68,21 @@ export class Media {
                 : e.code === 'ERR_INVALID_URL'
                   ? 'invalid_url'
                   : e.mediaStatus || (e.code ? 'storage_error' : 'network_error')
-            return { status: this.controller.signal.aborted ? 'interrupted' : status }
+            return { status: this.closing || this.controller.signal.aborted ? 'interrupted' : status }
           }
         })
-        .then((result) => this.record({ id, index, ...result }))
+        .then(mark)
         .finally(() => {
           this.tasks.delete(task)
+          this.active.delete(task)
           this.start()
         })
       this.tasks.add(task)
+      this.active.set(task, item)
     }
   }
   async download(input: any) {
+    if (this.controller.signal.aborted) throw Object.assign(Error('Interrupted'), { mediaStatus: 'interrupted' })
     const cfg = this.config,
       url = new URL('https://' + input.replace(/^(?:https?:)?\/\//i, ''))
     if (
@@ -126,11 +139,37 @@ export class Media {
     }
     return { path: 'media/' + digest, hash: digest, status: 'saved' }
   }
-  async close() {
-    await Promise.allSettled(
-      this.queue.splice(0).map(({ id, index }) => this.record({ id, index, status: 'interrupted' })),
-    )
-    this.controller.abort()
-    await Promise.allSettled(this.tasks)
+  close(waitMs = 250) {
+    if (this.closing) return this.closing
+    this.closing = (async () => {
+      const pending: Promise<unknown>[] = []
+      const markInterrupted = (item: { id: any; index: any; marked: boolean }) => {
+        if (item.marked) return
+        item.marked = true
+        pending.push(Promise.resolve().then(() => this.record({ id: item.id, index: item.index, status: 'interrupted' })).catch(() => {}))
+      }
+      for (const { id, index } of this.queue.splice(0)) {
+        pending.push(Promise.resolve().then(() => this.record({ id, index, status: 'interrupted' })).catch(() => {}))
+      }
+      this.controller.abort()
+      if (this.tasks.size && waitMs > 0) {
+        let timer: ReturnType<typeof setTimeout> | undefined
+        try {
+          await Promise.race([
+            Promise.allSettled([...this.tasks]),
+            new Promise<void>((resolve) => {
+              timer = setTimeout(resolve, waitMs)
+            }),
+          ])
+        } finally {
+          if (timer) clearTimeout(timer)
+        }
+      }
+      for (const item of this.active.values()) markInterrupted(item)
+      this.active.clear()
+      this.tasks.clear()
+      await Promise.allSettled(pending)
+    })()
+    return this.closing
   }
 }

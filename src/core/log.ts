@@ -27,6 +27,30 @@ const LEVEL_RANK: Record<string, number> = {
   off: 7,
 }
 
+export type LogChannelName = 'framework' | 'stats' | 'adapter' | 'sdk'
+export type LogSinkLevel = LogLevel | false
+export interface LogChannelConfig {
+  console: LogSinkLevel
+  file: LogSinkLevel
+}
+interface ResolvedChannel {
+  category: LogChannelName
+  adapter?: string
+  account?: string
+  key: string
+}
+
+const CHANNEL_DEFAULTS: Record<LogChannelName, LogChannelConfig> = {
+  framework: { console: 'info', file: 'debug' },
+  /** Stats 每条消息的 DEBUG 增量不能淹没终端，但保留在独立调试文件。 */
+  stats: { console: 'warn', file: 'debug' },
+  adapter: { console: 'info', file: 'debug' },
+  /** SDK 协议与原始消息只进 SDK 文件，终端只保留 SDK 自身的警告和错误。 */
+  sdk: { console: 'warn', file: 'trace' },
+}
+const CHANNEL_NAMES = Object.keys(CHANNEL_DEFAULTS) as LogChannelName[]
+let channelConfigs: Record<LogChannelName, LogChannelConfig> = cloneChannels(CHANNEL_DEFAULTS)
+
 export interface LoggerChannel {
   isLevelEnabled(level: string): boolean
   trace(...args: any[]): void
@@ -47,6 +71,107 @@ let logLevel: LogLevel = 'info'
 let logDir = runtimePaths().logs
 let writeFile = true
 
+function cloneChannels(source: Record<LogChannelName, LogChannelConfig>): Record<LogChannelName, LogChannelConfig> {
+  return Object.fromEntries(CHANNEL_NAMES.map((name) => [name, { ...source[name] }])) as Record<LogChannelName, LogChannelConfig>
+}
+function normalizeSink(value: any, fallback: LogSinkLevel): LogSinkLevel {
+  if (value === false || value === 'off' || value === 'none' || value === null) return false
+  if (typeof value === 'string' && value in LEVEL_RANK && value !== 'off') return value as LogLevel
+  return fallback
+}
+function normalizeChannels(raw: any): Record<LogChannelName, LogChannelConfig> {
+  const out = cloneChannels(CHANNEL_DEFAULTS)
+  if (!raw || typeof raw !== 'object') return out
+  for (const name of CHANNEL_NAMES) {
+    if (!Object.hasOwn(raw, name)) continue
+    const item = raw[name]
+    if (item === false || item === 'off') {
+      out[name] = { console: false, file: false }
+      continue
+    }
+    if (item && typeof item === 'object') {
+      out[name] = {
+        console: item.console !== undefined ? normalizeSink(item.console, out[name].console) : out[name].console,
+        file: item.file !== undefined ? normalizeSink(item.file, out[name].file) : out[name].file,
+      }
+    }
+  }
+  return out
+}
+function channelsAt(level: LogLevel): Record<LogChannelName, LogChannelConfig> {
+  const sink: LogSinkLevel = level === 'off' ? false : level
+  return Object.fromEntries(CHANNEL_NAMES.map((name) => [name, { console: sink, file: sink }])) as Record<LogChannelName, LogChannelConfig>
+}
+function safeSegment(value: any) {
+  return String(value ?? '').trim().replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 64)
+}
+function resolveChannel(explicit?: string, id?: any): ResolvedChannel {
+  const raw = typeof explicit === 'string' ? explicit.trim() : ''
+  if (raw) {
+    const [kind, source, account] = raw.split(':')
+    const category = (CHANNEL_NAMES as string[]).includes(kind) ? (kind as LogChannelName) : 'framework'
+    if (category === 'adapter' || category === 'sdk') {
+      const adapter = safeSegment(source || id || (category === 'sdk' ? 'sdk' : 'adapter')) || 'adapter'
+      const acct = safeSegment(account || '')
+      return { category, adapter, account: acct, key: [category, adapter, acct].filter(Boolean).join(':') }
+    }
+    return { category, key: category }
+  }
+  const name = String(id ?? '').trim()
+  const lower = name.toLowerCase()
+  if (lower === 'icqq' || lower === 'qqbot') {
+    const adapter = lower === 'icqq' ? 'ICQQ' : 'QQBot'
+    return { category: 'adapter', adapter, key: `adapter:${adapter}` }
+  }
+  if (lower === 'stats') return { category: 'stats', key: 'stats' }
+  return { category: 'framework', key: 'framework' }
+}
+function levelAllowed(level: string, threshold: LogSinkLevel | LogLevel) {
+  if (threshold === false) return false
+  return (LEVEL_RANK[level] ?? -1) >= (LEVEL_RANK[threshold] ?? Infinity)
+}
+function channelFileAllowed(level: string, info: ResolvedChannel) {
+  if (!writeFile || logLevel === 'off') return false
+  const conf = channelConfigs[info.category]
+  return conf ? levelAllowed(level, conf.file) : false
+}
+function channelConsoleAllowed(level: string, info: ResolvedChannel) {
+  if (logLevel === 'off') return false
+  const conf = channelConfigs[info.category]
+  return conf ? levelAllowed(level, conf.console) : false
+}
+function anySinkAllowed(level: string) {
+  if (logLevel === 'off') return false
+  for (const name of CHANNEL_NAMES) {
+    const conf = channelConfigs[name]
+    if (conf.console !== false && levelAllowed(level, conf.console)) return true
+    if (writeFile && conf.file !== false && levelAllowed(level, conf.file)) return true
+  }
+  return false
+}
+export function logEnabled(level: string, id?: any, channel?: string) {
+  const info = resolveChannel(channel, id)
+  return channelConsoleAllowed(level, info) || channelFileAllowed(level, info)
+}
+
+/** 某个通道当前所有可用输出中允许的最详细等级；用于适配器决定 SDK 是否生成调试日志。 */
+export function effectiveChannelLevel(channel?: string, id?: any): LogLevel {
+  if (logLevel === 'off') return 'off'
+  const info = resolveChannel(channel, id)
+  const conf = channelConfigs[info.category]
+  let best: LogLevel | undefined
+  const consider = (threshold: LogSinkLevel | LogLevel, enabled = true) => {
+    if (!enabled || threshold === false) return
+    const level = threshold as LogLevel
+    if (!best || LEVEL_RANK[level] < LEVEL_RANK[best]) best = level
+  }
+  if (conf) {
+    consider(conf.console)
+    if (writeFile) consider(conf.file)
+  }
+  return best ?? 'off'
+}
+
 /** 交互式终端提示符钩子：写日志前擦除当前行，写完后再恢复提示符与已输入内容。 */
 export interface TerminalPrompt {
   clear(): void
@@ -57,8 +182,52 @@ export function setTerminalPrompt(prompt: TerminalPrompt | null) {
   terminalPrompt = prompt
 }
 
-export function runtimeLogPath(day: string, kind: 'main' | 'error' = 'main') {
-  return kind === 'error' ? path.join(logDir, 'error', `error.${day}.log`) : path.join(logDir, `migao.${day}.log`)
+/** 仅写入交互式终端，不落日志文件；写入前后擦除并恢复 readline 提示符。 */
+export function writeTerminalNotice(text: string) {
+  const prompt = terminalPrompt
+  prompt?.clear()
+  try {
+    process.stderr.write(text)
+  } finally {
+    prompt?.restore()
+  }
+}
+
+/** 兼容旧接口：主日志现在就是 framework 通道文件；错误日志同样按通道分散保存。 */
+export function runtimeLogPath(day: string, _kind: 'main' | 'error' = 'main') {
+  return path.join(logDir, 'debug', `framework.${day}.log`)
+}
+
+/** 列出某天的通道日志文件，供日志发送等只读工具聚合使用。 */
+export function logFilesForDay(day: string, scope: 'business' | 'all' = 'business'): string[] {
+  const suffix = `.${day}.log`
+  const groups = scope === 'all' ? ['debug', 'adapters', 'sdk'] : ['debug', 'adapters']
+  const files: string[] = []
+  for (const group of groups) {
+    let names: string[]
+    try {
+      names = fs.readdirSync(path.join(logDir, group))
+    } catch {
+      continue
+    }
+    for (const name of names) {
+      if (!name.endsWith(suffix)) continue
+      if (scope === 'business' && group === 'debug' && !name.startsWith('framework.')) continue
+      files.push(path.join(logDir, group, name))
+    }
+  }
+  return files.sort()
+}
+
+function channelFilePath(info: ResolvedChannel, day: string) {
+  if (info.category === 'framework') return path.join(logDir, 'debug', `framework.${day}.log`)
+  if (info.category === 'stats') return path.join(logDir, 'debug', `stats.${day}.log`)
+  const name = [info.adapter || info.category, info.account].filter(Boolean).join('-')
+  return path.join(logDir, info.category === 'sdk' ? 'sdk' : 'adapters', `${name}.${day}.log`)
+}
+
+export function channelLogPath(channel: string | undefined, day: string, id?: any) {
+  return channelFilePath(resolveChannel(channel, id), day)
 }
 
 /** 流式追加写日志，按天分文件 */
@@ -73,29 +242,25 @@ class FileWriter {
   private seq = new Map<string, number>()
   /** 已切到同步追加的文件：切了之后不再走流，避免同一批数据被写两次 */
   synced = new Set<string>()
-  private activeFiles = new Set<string>()
+  private rotationKey = ''
 
   rotate(dir: string, day: string) {
     if (!writeFile) return
-    const main = path.join(dir, `migao.${day}.log`)
-    if (this.activeFiles.has(main)) return
-    this.activeFiles = new Set([
-      main,
-      path.join(dir, `command.${day}.log`),
-      path.join(dir, 'error.log'),
-      path.join(dir, 'error', `error.${day}.log`),
-    ])
-    for (const [file, stream] of this.streams) {
-      if (!this.activeFiles.has(file) && !stream.writableEnded) stream.end()
+    const root = path.resolve(dir)
+    const key = `${root}\0${day}`
+    if (this.rotationKey === key) return
+    this.rotationKey = key
+    const keep = (file: string) => {
+      const resolved = path.resolve(file)
+      return resolved.startsWith(root + path.sep) && path.basename(file).endsWith(`.${day}.log`)
     }
-    for (const file of this.synced) {
-      if (!this.activeFiles.has(file) && !this.streams.has(file) && !this.pending.get(file)?.length) {
-        this.synced.delete(file)
-        this.pending.delete(file)
-        this.pendingBytes.delete(file)
-        this.seq.delete(file)
-      }
+    for (const [file, stream] of [...this.streams]) {
+      if (keep(file)) continue
+      if (!stream.writableEnded) stream.end()
+      this.streams.delete(file)
+      this.cleanupRetired(file)
     }
+    for (const file of [...this.synced]) if (!keep(file)) this.cleanupRetired(file)
   }
 
   private release(file: string, stream: fs.WriteStream) {
@@ -105,7 +270,7 @@ class FileWriter {
 
   /** 已轮转掉的日文件：流关闭 + pending 清空后把整套簿记一起释放 */
   private cleanupRetired(file: string) {
-    if (this.streams.has(file) || this.activeFiles.has(file)) return
+    if (this.streams.has(file)) return
     if (this.pending.get(file)?.length) return
     this.pending.delete(file)
     this.pendingBytes.delete(file)
@@ -208,7 +373,7 @@ class FileWriter {
     this.pendingBytes.clear()
     this.seq.clear()
     this.synced.clear()
-    this.activeFiles.clear()
+    this.rotationKey = ''
   }
 }
 
@@ -253,7 +418,7 @@ function renderArgs(args: any[]): string {
 
 /** Redact credential-shaped fields and configured HTTP credentials before any sink. */
 export function redactLog(text: string) {
-  let safe = text.replace(/((?:access_token|authorization|password|passwd|secret|token)[\"']?\s*[:=]\s*[\"']?)([^\s&\"',}]+)/gi, '$1[REDACTED]')
+  let safe = text.replace(/((?:access_token|authorization|password|passwd|secret|token|rkey)[\"']?\s*[:=]\s*[\"']?)([^\s&\"',}]+)/gi, '$1[REDACTED]')
   try {
     for (const value of Object.values((globalThis as any).cfg?.server?.auth ?? {}))
       if (typeof value === 'string' && value.length >= 4) safe = safe.split(value).join('[REDACTED]')
@@ -341,84 +506,79 @@ function trackRepeat(key: string, level: string, id: any) {
   return { print: true, folded }
 }
 
-function output(level: string, args: any[], id?: string | false, raw = false) {
-  if (!isEnabled(level)) return
+function formatLine(text: string, lvl: string, sourceId: any, raw = false) {
+  const badge = isBadgeLogStyle()
+  const levelStyle = badge && lvl === 'mark'
+    ? chalk.magentaBright
+    : badge && lvl === 'warn'
+      ? chalk.yellowBright
+      : LEVEL_STYLE[lvl] || ((str: string) => str)
+  /** id 为 false 表示这行不带来源列；raw 用于长 id（如 `10001 => 20002`），不做对齐 */
+  const source = sourceId ?? DEFAULT_ID
+  const name = raw ? String(source) : alignId(String(source))
+  const color = String(source) === DEFAULT_ID ? chalk.bold.green : badge ? chalk.blueBright : chalk.blue
+  const tag = sourceId === false ? '' : `${color(`[${name}]`)} `
+  const label = (LEVEL_LABEL[lvl] || lvl.toUpperCase()).padEnd(5)
+  const time = badge ? chalk.gray(timeStr()) : timeStr()
+  return `${time} ${levelStyle(label)} ${tag}${text}`
+}
+
+function capLine(msg: string) {
+  return msg.length > MAX_LOG_LINE
+    ? `${msg.slice(0, MAX_LOG_LINE)}…[单行超限，已截断 ${msg.length - MAX_LOG_LINE} 字符]`
+    : msg
+}
+
+function printConsole(msg: string, lvl: string) {
+  const prompt = terminalPrompt
+  prompt?.clear()
+  try {
+    if (sizeOf(lvl) === 'error') console.error(msg)
+    else console.log(msg)
+  } finally {
+    prompt?.restore()
+  }
+}
+
+function output(level: string, args: any[], id?: string | false, raw = false, channel?: string) {
+  const info = resolveChannel(channel, typeof id === 'string' ? id : undefined)
+  const consoleOk = channelConsoleAllowed(level, info)
+  const channelFileOk = channelFileAllowed(level, info)
+  if (!consoleOk && !channelFileOk) return
   const plain = renderArgs(args)
-  const size = sizeOf(level)
+  const msg = capLine(redactLog(formatLine(plain, level, id, raw)))
 
-  /** 按「等级 + 来源列 + 内容」拼一行；折叠汇总复用同一个格式 */
-  const format = (text: string, lvl: string, sourceId: any) => {
-    const badge = isBadgeLogStyle()
-    const levelStyle = badge && lvl === 'mark'
-      ? chalk.magentaBright
-      : badge && lvl === 'warn'
-        ? chalk.yellowBright
-        : LEVEL_STYLE[lvl] || ((str: string) => str)
-    /** id 为 false 表示这行不带来源列；raw 用于长 id（如 `10001 => 20002`），不做对齐 */
-    const source = sourceId ?? DEFAULT_ID
-    const name = raw ? String(source) : alignId(String(source))
-    const color = String(source) === DEFAULT_ID ? chalk.bold.green : badge ? chalk.blueBright : chalk.blue
-    const tag = sourceId === false ? '' : `${color(`[${name}]`)} `
-    const label = (LEVEL_LABEL[lvl] || lvl.toUpperCase()).padEnd(5)
-    const time = badge ? chalk.gray(timeStr()) : timeStr()
-    return `${time} ${levelStyle(label)} ${tag}${text}`
+  if (consoleOk) {
+    const { print, folded } = trackRepeat(`${level}|${String(id)}|${info.key}|${plain}`, level, id)
+    if (folded) {
+      printConsole(capLine(redactLog(formatLine(
+        `↑ 相同内容 ${Math.max(1, Math.round((folded.at - folded.startedAt) / 1000))} 秒内重复 ${folded.count} 次，已折叠（完整日志见 ${logDir}）`,
+        folded.level,
+        folded.id,
+      ))), folded.level)
+    }
+    if (print) printConsole(msg, level)
   }
 
-  /** 终端 + 文件；文件里始终是完整日志（含被折叠的每一条），print=false 时只写文件 */
-  const emit = (text: string, lvl: string, sourceId: any, print = true) => {
-    let msg = redactLog(format(text, lvl, sourceId))
-    if (msg.length > MAX_LOG_LINE)
-      msg = `${msg.slice(0, MAX_LOG_LINE)}…[单行超限，已截断 ${msg.length - MAX_LOG_LINE} 字符]`
-    if (print) {
-      const prompt = terminalPrompt
-      prompt?.clear()
-      try {
-        if (sizeOf(lvl) === 'error') console.error(msg)
-        else console.log(msg)
-      } finally {
-        prompt?.restore()
-      }
-    }
-
-    // Test fixtures may deliberately use a fake clock or exercise failures.
-    if (process.env.NODE_TEST_CONTEXT && (path.resolve(logDir) === installationLogs ||
-        (process.env.MIGAO_LOG_DIR && logDir === path.resolve(process.env.MIGAO_LOG_DIR)))) return
-    const line = `${stripColor(msg)}\n`
-    const day = dateStr()
-    fileWriter.rotate(logDir, day)
-    fileWriter.write(runtimeLogPath(day), line)
-    /** 云崽的日志文件名，插件会直接读这两个文件（如按指令/错误列日志） */
-    if (sizeOf(lvl) === 'command') fileWriter.write(path.join(logDir, `command.${day}.log`), line)
-    if (sizeOf(lvl) === 'error') {
-      fileWriter.write(path.join(logDir, 'error.log'), line)
-      fileWriter.write(runtimeLogPath(day, 'error'), line)
-    }
-  }
-
-  const { print, folded } = trackRepeat(`${level}|${String(id)}|${plain}`, level, id)
-  /** 同一内容刷屏时，终端只留第一条 + 折叠计数；写文件不受影响 */
-  if (folded)
-    emit(
-      `↑ 相同内容 ${Math.max(1, Math.round((folded.at - folded.startedAt) / 1000))} 秒内重复 ${folded.count} 次，已折叠（完整日志见 ${logDir}）`,
-      folded.level,
-      folded.id,
-    )
-  emit(plain, level, id, print)
+  // Test fixtures may deliberately use a fake clock or exercise failures.
+  if (!writeFile) return
+  if (process.env.NODE_TEST_CONTEXT && (path.resolve(logDir) === installationLogs ||
+      (process.env.MIGAO_LOG_DIR && logDir === path.resolve(process.env.MIGAO_LOG_DIR)))) return
+  const line = `${stripColor(msg)}\n`
+  const day = dateStr()
+  fileWriter.rotate(logDir, day)
+  if (channelFileOk) fileWriter.write(channelFilePath(info, day), line)
 }
 
 /** 带来源列的写入入口：框架内部（util.makeLog）用它把模块名放进日志左边那列 */
-export function writeLog(level: string, id: string | false | undefined, args: any[], raw = false) {
-  output(level, args, id, raw)
-}
-
-function isEnabled(level: string) {
-  return LEVEL_RANK[level] >= LEVEL_RANK[logLevel]
+export function writeLog(level: string, id: string | false | undefined, args: any[], raw = false, channel?: string) {
+  output(level, args, id, raw, channel)
 }
 
 /** 只放行本通道包含的等级 */
 function createChannel(...levels: string[]): LoggerChannel {
   const channel: any = {}
-  channel.isLevelEnabled = (level: string) => levels.includes(level) && isEnabled(level)
+  channel.isLevelEnabled = (level: string) => levels.includes(level) && anySinkAllowed(level)
   for (const level of levels) {
     channel[level] = (...args: any[]) => output(level, args)
   }
@@ -432,7 +592,7 @@ const errorLogger = createChannel('error', 'fatal')
 /** 全等级直通通道，logger.logger 同时挂载它和三个子通道 */
 const anyLogger: LoggerChannel = (() => {
   const channel: any = {
-    isLevelEnabled: (level: string) => isEnabled(level),
+    isLevelEnabled: (level: string) => anySinkAllowed(level),
   }
   for (const level of ['trace', 'debug', 'info', 'command', 'mark', 'warn', 'error', 'fatal']) {
     channel[level] = (...args: any[]) => output(level, args)
@@ -473,8 +633,12 @@ for (const level of levels) {
   ;(logger as any)[level] = (...args: any[]) => (anyLogger as any)[level](...args)
 }
 
+function normalizeLevel(level: any): LogLevel {
+  return typeof level === 'string' && level in LEVEL_RANK ? level as LogLevel : 'info'
+}
 logger.setLevel = (level: LogLevel) => {
-  logLevel = level in LEVEL_RANK ? level : 'info'
+  logLevel = normalizeLevel(level)
+  channelConfigs = channelsAt(logLevel)
 }
 logger.getLevel = () => logLevel
 logger.setWriteFile = (enable: boolean) => {
@@ -490,7 +654,14 @@ export function flushLog() {
   fileWriter.flushSync()
 }
 
-/** 按配置初始化日志等级 */
-export function setLog(level?: LogLevel) {
-  logger.setLevel(level || (globalThis as any).cfg?.bot?.log_level || 'info')
+/** 按配置初始化日志等级。显式传入 level 时沿用旧行为，所有通道临时跟随该等级。 */
+export function setLog(level?: LogLevel, channelConfig?: any) {
+  if (level) {
+    logLevel = normalizeLevel(level)
+    channelConfigs = channelConfig !== undefined ? normalizeChannels(channelConfig) : channelsAt(logLevel)
+    return
+  }
+  const bot = (globalThis as any).cfg?.bot ?? {}
+  logLevel = normalizeLevel(bot.log_level)
+  channelConfigs = normalizeChannels(channelConfig ?? bot.log_channels)
 }

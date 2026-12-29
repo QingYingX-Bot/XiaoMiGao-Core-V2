@@ -7,3 +7,16 @@ log_dedupe: 10
 log_msg: true
 log_msg_length: 60
 log_rule_length: 80
+log_channels:
+  framework:
+    console: info
+    file: debug
+  stats:
+    console: warn
+    file: debug
+  adapter:
+    console: info
+    file: debug
+  sdk:
+    console: warn
+    file: debug

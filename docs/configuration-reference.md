@@ -37,8 +37,6 @@
 
 |字段|默认值|生效|
 |---|---|---|
-|`default.groupCD`|`500`|热读|
-|`default.singleCD`|`2000`|热读|
 |`default.onlyReplyAt`|`0`|热读|
 |`default.onlyReplyMaster`|`0`|热读|
 |`default.botAlias`|`["米糕"]`|热读|
@@ -63,6 +61,14 @@
 |`log_msg`|`true`|重启|
 |`log_msg_length`|`60`|重启|
 |`log_rule_length`|`80`|重启|
+|`log_channels.framework.console`|`"info"`|热读|
+|`log_channels.framework.file`|`"debug"`|热读|
+|`log_channels.stats.console`|`"warn"`|热读|
+|`log_channels.stats.file`|`"debug"`|热读|
+|`log_channels.adapter.console`|`"info"`|热读|
+|`log_channels.adapter.file`|`"debug"`|热读|
+|`log_channels.sdk.console`|`"warn"`|热读|
+|`log_channels.sdk.file`|`"debug"`|热读|
 
 ## permissions.yaml
 
@@ -218,6 +224,7 @@
 |`ranking.trend_days`|`7`|重启|
 |`ranking.avatar`|`true`|重启|
 |`ranking.avatar_hosts`|`["q1.qlogo.cn","q2.qlogo.cn","q3.qlogo.cn","q4.qlogo.cn","q.qlogo.cn"]`|重启|
+|`ranking.avatar_cache_days`|`7`|重启|
 |`ranking.format`|`"image"`|重启|
 |`cache.enabled`|`true`|重启|
 |`cache.overview_ttl`|`15`|重启|

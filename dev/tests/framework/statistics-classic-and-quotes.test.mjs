@@ -225,6 +225,8 @@ test('Z210 native owner challenge is local, one-use and scoped to the requesting
   t.mock.method(process.stderr, 'write', (x) => { local += x; return true })
   m.master()
   const token = local.match(/MIGAO-VERIFY-[A-Z0-9]{26}/)[0]
+  assert.match(local, /设置主人验证码 · 机器人 456 · 用户 u · 2 分钟内有效/)
+  assert.doesNotMatch(local, /\["456","u"\]/)
   assert.ok(!replies.join('').includes(token))
   m.e.msg = token
   m.e.self_id = '789'
@@ -245,4 +247,40 @@ test('Z212–Z215 unfiltered overview exposes matching identity and scene user c
   assert.equal(overview.users, 2)
   assert.equal(overview.groupUsers, 1)
   assert.equal(overview.privateUsers, 1)
+})
+
+test('statistics aliases are query-local and do not create a temporary identity table', (t) => {
+  const { db } = setup(t)
+  db.cfg.identity_aliases = [{ adapter: 'qqbot', openid: 'openid-user', number: '2621529331' }]
+  db.rank({ mode: 'water', account: '456', from: '1970-01-01', to: '2099-01-01', granularity: 'total', view: 'rank' })
+  assert.equal(db.get("select count(*) n from sqlite_temp_schema where name='identity_aliases'").n, 0)
+})
+
+test('ICQQ archive and avatar repair keep numeric users on QQ avatars without stale placeholders', (t) => {
+  const { db, add } = setup(t)
+  add({ nickname: '错头像', sender: { avatar: 'https://thirdqq.qlogo.cn/bqqthird' } }, 'g', 'o1')
+  db.run("UPDATE accounts SET adapter='icqq' WHERE app_id=?", '456')
+  db.run("UPDATE conversations SET platform_id='780710871' WHERE platform_id='g'")
+  add({ name: 'numeric', nickname: '数字用户', sender: { id: '2621529331', userId: '2621529331', memberId: '2621529331', avatar: 'https://q1.qlogo.cn/g?b=qq&s=640&nk=2621529331' } }, '780710871', '2621529331')
+  const rows = db.rank({ mode: 'water', account: '456', from: '1970-01-01', to: '2099-01-01', granularity: 'total', view: 'rank' }).users
+  assert.equal(rows.find((x) => x.key === '2621529331').avatar, 'https://q1.qlogo.cn/g?b=qq&s=640&nk=2621529331')
+  assert.notEqual(rows.find((x) => x.key === 'o1')?.avatar, 'https://thirdqq.qlogo.cn/bqqthird')
+})
+
+
+test('QQBot group OpenID and ICQQ group number merge in water ranks and targets', (t) => {
+  const { db, add, opts } = setup(t)
+  db.cfg.identity_aliases = [
+    { adapter: 'qqbot', openid: 'BE3DDDDFB0B526F4CB71481881E15C81', number: '780710871' },
+  ]
+  add({ nickname: '清影' }, 'BE3DDDDFB0B526F4CB71481881E15C81', '2621529331', { app: '4015469418', bot: '4015469418' })
+  add({ nickname: '清影' }, '780710871', '2621529331', { app: '3911591474', bot: '3911591474' })
+  const byGroup = db.rank({ ...opts, account: '3911591474', group: '780710871' })
+  assert.equal(byGroup.summary.msgCount, 1)
+  const all = db.rank({ ...opts, account: '3911591474', from: '1970-01-01', to: '2099-01-01', granularity: 'total', view: 'active' })
+  assert.equal(all.targets.length, 1)
+  assert.equal(all.targets[0].key, '780710871')
+  assert.equal(all.targets[0].msgCount, 1)
+  const userRows = db.rank({ ...opts, account: '3911591474', user: '2621529331', ranges: Array(5).fill(opts) })
+  assert.equal(userRows[0].users[0].msgCount, 1)
 })

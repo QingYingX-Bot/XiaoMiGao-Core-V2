@@ -1140,6 +1140,153 @@ ${stage}`
   get gl() {
     return this.getGroupMap()
   }
+
+  /** 查询宿主内的账号；不依赖 Bot Proxy 的随机回落。 */
+  accounts(options: { adapter?: string; online?: boolean } = {}) {
+    const onlineIds = new Set(Array.from(this.uin as any[], (id: any) => String(id)))
+    const adapter = options.adapter == null ? '' : String(options.adapter).toLowerCase()
+    const result: any[] = []
+    for (const [id, bot] of Object.entries(this.bots)) {
+      const isOnline = onlineIds.has(String(id))
+      if (options.online === true && !isOnline) continue
+      if (options.online === false && isOnline) continue
+      const adapterName = String(bot?.adapter?.name || bot?.adapter?.id || '')
+      const adapterId = String(bot?.adapter?.id || '')
+      if (adapter && adapter !== adapterName.toLowerCase() && adapter !== adapterId.toLowerCase()) continue
+      result.push({
+        id: String(id),
+        accountId: String(id),
+        adapter: adapterName,
+        adapterId,
+        online: isOnline,
+        name: String(bot?.nickname || bot?.name || ''),
+      })
+    }
+    return result
+  }
+
+  /** 同步读取适配器群缓存中的成员状态；没有缓存证据时返回 unknown。 */
+  cachedGroupMembership(accountId: any, groupId: any): 'in' | 'out' | 'unknown' {
+    const id = String(accountId ?? '')
+    const gid = String(groupId ?? '')
+    const bot = this.bots[id]
+    if (!bot || !gid) return 'unknown'
+    if (typeof bot.adapter?.groupMembershipCache === 'function') {
+      try {
+        const state = bot.adapter.groupMembershipCache(id, gid)
+        if (state === 'in' || state === 'out' || state === 'unknown') return state
+      } catch {}
+    }
+    const groups = bot.gl
+    if (groups?.has) {
+      const numeric = Number(gid)
+      if (groups.has(gid) || (Number.isSafeInteger(numeric) && groups.has(numeric))) return 'in'
+    }
+    return 'unknown'
+  }
+
+  /** 查询账号是否在群；适配器可覆盖为实时探测，否则退回缓存。 */
+  async groupMembership(accountId: any, groupId: any, options: { verify?: boolean } = {}) {
+    const id = String(accountId ?? '')
+    const gid = String(groupId ?? '')
+    const bot = this.bots[id]
+    const adapterName = String(bot?.adapter?.name || bot?.adapter?.id || '')
+    const base = {
+      accountId: id,
+      adapter: adapterName,
+      groupId: gid,
+      state: 'unknown' as 'in' | 'out' | 'unknown',
+      source: (options.verify ? 'probe' : 'cache') as 'probe' | 'cache',
+      updatedAt: Date.now(),
+    }
+    if (!bot || !gid) return base
+    if (typeof bot.adapter?.groupMembership === 'function') {
+      try {
+        const result = await bot.adapter.groupMembership(id, gid, options)
+        if (typeof result === 'string') {
+          const state = result === 'in' || result === 'out' ? result : 'unknown'
+          return { ...base, state, source: options.verify ? 'probe' : 'cache' }
+        }
+        if (result && typeof result === 'object') {
+          const state = result.state === 'in' || result.state === 'out' ? result.state : 'unknown'
+          return {
+            ...base,
+            ...result,
+            accountId: id,
+            adapter: adapterName,
+            groupId: gid,
+            state,
+            source: result.source || base.source,
+            updatedAt: result.updatedAt || Date.now(),
+          }
+        }
+      } catch {}
+    }
+    return { ...base, state: this.cachedGroupMembership(id, gid) }
+  }
+
+  /** 返回当前在指定群内的账号列表。 */
+  async findAccountsInGroup(
+    groupId: any,
+    options: { adapter?: string; online?: boolean; verify?: boolean } = {},
+  ) {
+    const accounts = this.accounts({ adapter: options.adapter, online: options.online ?? true })
+    const result: any[] = []
+    for (const account of accounts) {
+      const membership = await this.groupMembership(account.id, groupId, { verify: options.verify })
+      if (membership.state === 'in') result.push(membership)
+    }
+    return result
+  }
+
+  /**
+   * 计算群消息主处理账号。路由只依赖当前在线状态和群缓存，
+   * 不读取或写入任何绑定 handler。
+   */
+  routeGroupMessage(input: any = {}) {
+    const gid = String(input.groupId ?? '')
+    const currentAccount = String(input.accountId ?? '')
+    const currentAdapter = String(input.adapter ?? '').toLowerCase()
+    if (!gid || !currentAccount) return { skip: false, reason: 'missing_route_input' }
+
+    const order = new Map(Array.from(this.uin as any[], (id: any, index: number) => [String(id), index]))
+    const icqqAccounts = this.accounts({ adapter: 'ICQQ', online: true })
+      .sort((a, b) => (order.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (order.get(b.id) ?? Number.MAX_SAFE_INTEGER) || a.id.localeCompare(b.id))
+    const icqq = icqqAccounts.find(account => this.cachedGroupMembership(account.id, gid) === 'in')
+    if (icqq) {
+      const skip = currentAccount !== String(icqq.id)
+      return {
+        skip,
+        primary: icqq,
+        reason: skip ? 'icqq_in_group' : 'icqq_current',
+      }
+    }
+
+    if (currentAdapter === 'icqq') {
+      const qqbotOnline = this.accounts({ adapter: 'QQBot', online: true }).length > 0
+      const currentInGroup = this.cachedGroupMembership(currentAccount, gid) === 'in'
+      const mapped = Object.values(this.bots).some(bot => bot?.identityByNumber?.group?.has?.(gid))
+      if (mapped && qqbotOnline && !currentInGroup) return { skip: true, reason: 'fallback_qqbot' }
+      return { skip: false, reason: currentInGroup ? 'icqq_only' : 'icqq_last_resort' }
+    }
+
+    const qqbot = this.accounts({ adapter: 'QQBot', online: true })
+      .sort((a, b) => (order.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (order.get(b.id) ?? Number.MAX_SAFE_INTEGER) || a.id.localeCompare(b.id))
+      .find(account => this.bots[account.id]?.identityByNumber?.group?.has?.(gid))
+    if (qqbot) {
+      const skip = currentAccount !== String(qqbot.id)
+      return { skip, primary: qqbot, reason: skip ? 'qqbot_primary' : 'qqbot_current' }
+    }
+
+    return { skip: false, reason: 'no_icqq_in_group' }
+  }
+
+  /** 兼容旧调用：是否应由其他主账号处理，避免重复回复和统计。 */
+  shouldSkipDuplicateGroupMessage(input: any = {}) {
+    if (input.bypass) return false
+    return this.routeGroupMessage(input).skip
+  }
+
   get gml() {
     const map = new Map()
     for (const bot_id of this.uin)

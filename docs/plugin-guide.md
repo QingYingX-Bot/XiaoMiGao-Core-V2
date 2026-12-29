@@ -66,6 +66,13 @@ export default class Example extends MiGaoPlugin {
 
 补充边界：模板 Markdown 的扁平、嵌套 data 和 SDK 格式统一校验。渲染后端导入及初始化共享默认 10 秒期限，工厂第二参数 {signal} 可用于取消；超时返回的对象仍须能够清理。相关边界由框架回归覆盖，详见[运行契约](runtime-contracts.md)。
 
+## 跨适配器账号与群路由
+
+- `Bot.accounts({ adapter?, online? })` 返回宿主内账号快照（`id`、`adapter`、`adapterId`、`online`、`name`），不依赖 `Bot.uin` 的随机回落。
+- `Bot.cachedGroupMembership(accountId, groupId)` 只读适配器缓存，返回 `in` / `out` / `unknown`；`Bot.groupMembership(accountId, groupId, { verify })` 可调用适配器实时探测；`Bot.findAccountsInGroup(groupId, { adapter?, online?, verify? })` 返回在群账号。
+- `Bot.routeGroupMessage({ accountId, adapter, groupId })` 按当前在线和群缓存动态计算主处理账号，不持久化 handler：ICQQ 在线且在群时优先 ICQQ；ICQQ 离线、退群或状态未知时回退 QQBot。
+- `Bot.shouldSkipDuplicateGroupMessage({ accountId, groupId, bypass? })` 是上述路由的兼容判断；其他适配器的同群消息应跳过统计归档和分发。`bypass` 用于绑定、官方专属等例外命令。
+
 ## 配置更新
 
 普通插件使用 makeConfig 时，配置位于实例 config/plugins/ 目录。启用监听后，新增、修改、删除文件都会从原始默认值和当前覆盖重新构建。配置对象引用保持不变，嵌套值可能替换。保留字段及适配器独立监听见[配置指南](configuration.md)。

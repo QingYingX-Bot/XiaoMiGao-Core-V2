@@ -133,7 +133,7 @@ async function replyRank(ctx, spec) {
   const onList = myRow ? result.users.some((user) => String(user.key) === String(myRow.key)) : false
   const me = myRow && !onList ? myRow : undefined
   if (me && display.avatar !== false) {
-    const [url] = await resolveAvatars([avatarUrlOf(ctx.services.store, me.key)], {
+    const [url] = await resolveAvatars([{ store: ctx.services.store, id: me.key, url: result.rankFor.user.avatar }], {
       root: process.cwd(),
       cacheDays: display.avatarCacheDays,
     })
@@ -317,7 +317,7 @@ async function replyGroupStats(ctx) {
   const emptyNote = empty ? '没有可统计的群发言' : undefined
   const html = botMessageCard({
     title: `${scopeLabel}统计`,
-    subtitle: `机器人 ${(ctx.accountLabel || ctx.account)} · ${trendRange.label} · ${trendRange.from} ~ ${trendRange.to}`,
+    subtitle: `机器人 ${(ctx.accountLabel || ctx.account || '全部机器人')} · ${trendRange.label} · ${trendRange.from} ~ ${trendRange.to}`,
     metrics: metrics.slice(0,4).map(([label,n]) => ({ label, value: fmt(n) })),
     privateStats: { title: '活跃概览', items: metrics.slice(4).map(([label,n]) => ({ label, value: fmt(n) })) },
     hourly: { title: '发言时段 · ' + trendRange.label, labels: Array.from({length:24},(_,h) => h + '时'),
@@ -346,7 +346,7 @@ async function replyGroupStats(ctx) {
   })
   await replyHtmlOrText(ctx, display, 'bot.message.card', html, () =>
     [
-      `${scopeLabel}统计 · 机器人 ${(ctx.accountLabel || ctx.account)} · ${trendRange.from} ~ ${trendRange.to}`,
+      `${scopeLabel}统计 · 机器人 ${(ctx.accountLabel || ctx.account || '全部机器人')} · ${trendRange.from} ~ ${trendRange.to}`,
       metrics.map(([label,n]) => label + ' ' + fmt(n)).join(' · '),
       ...listText(lists),
       '',
@@ -617,7 +617,7 @@ async function replyGlobalStats(ctx) {
       ? notStartedText(floor)
       : '这段时间没有可统计的消息'
     : undefined
-  const title = ctx.robotReport ? '机器人统计 · ' + (ctx.accountLabel || ctx.account) : '消息统计 · 当前机器人'
+  const title = ctx.robotReport ? '机器人统计 · ' + (ctx.accountLabel || ctx.account || '全部机器人') : '消息统计 · 当前机器人'
   const month = parseRange('月')
   const lists = []
   const strips = []
@@ -745,7 +745,7 @@ async function replyQuery(ctx) {
   const ranges = QUERY_PERIODS.map((period) => ({ label: period.label, ...period.range(earliest) }))
   const results = await store.query({ ranges, user: target })
   store.avatars.set(target, results.at(-1).users[0]?.avatar)
-  const self = results[results.length - 1].users[0]
+    const self = results[results.length - 1].users[0]
   const empty = !self
   const emptyNote = empty
     ? isEmptyBecauseNotStarted(floor)
@@ -767,7 +767,7 @@ async function replyQuery(ctx) {
           root: process.cwd(),
           cacheDays: display.avatarCacheDays,
         })
-  const notes = ['全部群', '机器人 ' + (ctx.accountLabel || ctx.account)]
+  const notes = ['全部群', '机器人 ' + (ctx.accountLabel || ctx.account || '全部机器人')]
   if (ctx.scene === 'group') {
     const rank = await store.query({ ...parseRange('月'), view: 'rank', group: ctx.targetId, rankFor: target, topN: 1 })
     if (rank.rankFor) notes.push(`本群本月 ${fmt(rank.rankFor.user.msgCount)} 条 · 第 ${rank.rankFor.rank} 名`)
@@ -1063,7 +1063,7 @@ async function replyHtmlOrText(ctx, display, templateKey, html, textBuilder) {
 async function resolveRowAvatars(ctx, users, display) {
   if (display.avatar === false || !users.length) return []
   return resolveAvatars(
-    users.map((user) => avatarUrlOf(ctx.services.store, user.key)),
+    users.map((user) => ({ store: ctx.services.store, id: user.key, url: user.avatar })),
     { root: process.cwd(), cacheDays: display.avatarCacheDays },
   )
 }

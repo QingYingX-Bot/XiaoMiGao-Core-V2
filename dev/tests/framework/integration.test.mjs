@@ -108,7 +108,7 @@ test('all renderer backends stop once, including static engines', async () => {
 test('baseline: accept, false continuation and hooks retain dispatch order', async () => {
   const l = new PluginsLoader(), order = []
   l.pushCount = () => {}; l.checkBlack = () => true; l.checkLimit = () => true
-  l.dealEvent = e => { e.only_reply_at = true }; l.reply = () => {}; l.setLimit = () => {}
+  l.dealEvent = e => { e.only_reply_at = true }; l.reply = () => {}
   for (const [name, result, priority] of [['a', false, 1], ['b', true, 2]]) {
     class Sample extends Plugin {
       constructor() { super({ name, priority, event: 'message', rule: [{ reg: '^fixture$', fnc: 'handle' }] }) }

@@ -3,7 +3,7 @@ import { isSensitiveText } from '../core/privacy.js'
 
 export const hash = (data: any) => createHash('sha256').update(data).digest('hex')
 export const parserVersion = 2
-const secret = /^(auth_?token|access_?token|refresh_?token|authorization|app_?secret|cookie|password|secret|token|file_info)$/i
+const secret = /^(auth_?token|access_?token|refresh_?token|authorization|app_?secret|cookie|password|secret|token|file_info|ticket|randstr|qimei|sig|auth_key|rkey|signature)$/i
 
 /** Normalize camelCase keys without imposing platform-specific field names. */
 export function canonical(value: any) {
@@ -38,6 +38,14 @@ export function snapshot(value: any) {
       return secret.test(key) ? undefined : '[redacted]'
     }
     if (typeof item === 'bigint') return String(item)
+    if (typeof Buffer !== 'undefined' && (Buffer.isBuffer(item) || ArrayBuffer.isView(item))) {
+      redacted.add('binary')
+      return `[binary ${(item as any).byteLength ?? (item as any).length ?? 0}B]`
+    }
+    if (item && typeof item === 'object' && (item as any).type === 'Buffer' && Array.isArray((item as any).data)) {
+      redacted.add('binary')
+      return `[binary ${(item as any).data.length}B]`
+    }
     if (typeof item !== 'string') return item
     if (/^(?:auth_token|access_token|authorization|appsecret)=/i.test(item) || isSensitiveText(item)) {
       redacted.add('credential')

@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import { MiGaoPlugin } from 'migao'
-import { runtimeLogPath } from '../../lib/core/log.js'
+import { logFilesForDay, runtimeLogPath } from '../../lib/core/log.js'
 
 /** 日志尾部读取窗口（字节）；足够容纳上千行日志，避免整文件读入 */
 const TAIL_BYTES = 4 * 1024 * 1024
@@ -29,6 +29,18 @@ function parseLogCommand(msg) {
   const lineNum = match ? Math.max(1, Math.min(MAX_LINES, Number(match[1]))) : 100
   const keyWord = (match ? match[2] : rest)?.trim() || ''
   return { isError, lineNum, keyWord }
+}
+
+const TIME_RE = /^(\d{2}:\d{2}:\d{2}\.\d{3})\s/
+
+function splitBlocks(raw) {
+  const blocks = []
+  for (const line of raw.split(/\r?\n/).map((item) => item.replace(ANSI_RE, '').trimEnd()).filter(Boolean)) {
+    const match = line.match(TIME_RE)
+    if (match || !blocks.length) blocks.push({ time: match?.[1] || '', lines: [line] })
+    else blocks.at(-1).lines.push(line)
+  }
+  return blocks
 }
 
 async function readTail(file, maxBytes = TAIL_BYTES) {
@@ -77,8 +89,12 @@ export default class SendLog extends MiGaoPlugin {
     return runtimeLogPath(localDay())
   }
 
-  get errFile() {
-    return runtimeLogPath(localDay(), 'error')
+  get logFiles() {
+    return logFilesForDay(localDay())
+  }
+
+  get errFiles() {
+    return logFilesForDay(localDay(), 'all')
   }
 
   async sendLog() {
@@ -86,9 +102,26 @@ export default class SendLog extends MiGaoPlugin {
     this.lineNum = parsed.lineNum
     this.keyWord = parsed.keyWord
 
-    const logFile = parsed.isError ? this.errFile : this.logFile
+    const files = parsed.isError ? this.errFiles : this.logFiles
+    const blocks = []
+    for (const file of files) blocks.push(...splitBlocks(await readTail(file)))
+    blocks.sort((a, b) => a.time.localeCompare(b.time))
+    let filtered = parsed.isError
+      ? blocks.filter((block) => block.lines.some((line) => /\b(?:ERROR|FATAL)\b/.test(line)))
+      : blocks
+    if (this.keyWord)
+      filtered = filtered.filter((block) => block.lines.join('\n').includes(this.keyWord))
+
+    const limit = Math.max(1, Math.min(this.maxNum, Number(this.lineNum) || 100))
+    const selected = []
+    let lines = 0
+    for (let i = filtered.length - 1; i >= 0 && lines < limit; i -= 1) {
+      selected.push(filtered[i])
+      lines += filtered[i].lines.length
+    }
+    selected.reverse()
+    const log = selected.flatMap((block) => block.lines)
     const type = this.keyWord || (parsed.isError ? '错误' : '运行')
-    const log = await this.getLog(logFile)
     if (!log.length) return this.reply(`暂无相关日志：${type}`)
 
     return this.reply(await Bot.makeForwardArray([`最近${log.length}条${type}日志`, log.join('\n')]))

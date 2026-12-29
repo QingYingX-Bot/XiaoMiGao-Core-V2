@@ -73,5 +73,5 @@ test('log paths remain anchored after a fixture restores cwd',async t=>{
   const {setLogDir,runtimeLogPath}=await import('../../../lib/core/log.js')
   const previous=process.cwd()
   try { process.chdir(root); setLogDir('nested-logs') } finally { process.chdir(previous) }
-  assert.equal(runtimeLogPath('date'),join(root,'nested-logs/migao.date.log'))
+  assert.equal(runtimeLogPath('date'),join(root,'nested-logs/debug/framework.date.log'))
 })

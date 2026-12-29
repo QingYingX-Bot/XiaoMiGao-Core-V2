@@ -39,7 +39,7 @@ const WATER_RANKINGS = {
     { command: '#水群周榜', desc: '本周一至今' },
     { command: '#水群月榜', desc: '本月 1 日至今' },
     { command: '#水群年榜', desc: '今年 1 月 1 日至今' },
-    { command: '#水群总榜', desc: '全部群累计发言排行' },
+    { command: '#水群总榜', desc: '全部机器人账号累计发言排行；正式绑定群只算一次' },
     { command: '#昨日水群榜', desc: '昨天全天' },
     { command: '#上月水群榜', desc: '上个自然月' },
   ],
@@ -52,7 +52,7 @@ const WATER_QUERIES = {
     { command: '#水群统计', args: '[群号/OpenID]', desc: '默认本群，私聊汇总全部群' },
     { command: '#水群查询', args: '[QQ/OpenID/@成员]', desc: '个人群发言，默认本人' },
     { command: '#命令统计', args: '[QQ/OpenID/@成员]', desc: '个人命令排行，默认本人、本月' },
-    { command: '#水群机器人', args: '[机器人QQ]', desc: '账号收发与群排行，默认当前机器人' },
+    { command: '#水群机器人', args: '[机器人QQ/@机器人]', desc: '默认全部机器人合计，指定后查看单个账号' },
   ],
 }
 
@@ -71,7 +71,7 @@ export const SYSTEM_HELP_SECTIONS = [
     title: '状态与诊断',
     perm: 'master',
     rows: [
-      { command: '#机器人统计', desc: '多机器人收发及命令对比' },
+      { command: '#机器人统计', args: '[周期] [机器人QQ/@机器人]', desc: '默认全部机器人合计，指定后查看单个账号' },
       { command: '#状态', desc: '运行状态摘要（仅主人）' },
       { command: '#状态pro', desc: '完整运行监控面板（仅主人）' },
       { command: '#诊断', desc: '排查机器人为什么没响应' },
@@ -119,7 +119,7 @@ export const WATER_HELP_SECTIONS = [
   {
     title: '框架统计',
     perm: 'master',
-    rows: [{ command: '#机器人统计', args: '[周期]', desc: '全部账号对比，默认今日' }],
+    rows: [{ command: '#机器人统计', args: '[周期] [机器人QQ/@机器人]', desc: '默认全部机器人合计，指定后查看单个账号' }],
   },
   {
     title: '水群管理',
@@ -137,6 +137,7 @@ export const WATER_HELP_SECTIONS = [
       { command: '#水群重解析', desc: '重解析明细并切换统计版本' },
       { command: '#水群备份', desc: '立即备份统计 SQLite' },
       { command: '#水群健康', desc: '查看统计健康状态' },
+      { command: '#水群去重', desc: '按正式绑定群标记历史跨适配器重复消息' },
     ],
   },
 ]

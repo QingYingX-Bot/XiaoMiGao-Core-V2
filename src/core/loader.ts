@@ -198,8 +198,6 @@ class PluginsLoader {
   loaded = false
   /** 插件 init 实例，卸载时用于回调 onUnload */
   private initInstances = new Map<string, Set<any>>()
-  groupCD: Record<string, boolean> = {}
-  singleCD: Record<string, boolean> = {}
   /** 消息去重（1s） */
   msgThrottle: Record<string, boolean> = {}
   /** 禁言窗口：`self_id:group_id` → 截止时间戳（发送失败反推出来的） */
@@ -903,8 +901,11 @@ class PluginsLoader {
           rule: e.__statRule, permission: e.__statPermission, commandText: e.__statCommandText,
           master: !!e.isMaster, ms: Date.now() - started,
         })
-        if (skipped && saved)
-          util.makeLog('debug', messageLine({ ...skipped, ...saved.group }, false, e.__statReason), 'Stats')
+        if (skipped && saved) {
+          const origin = util.describeOrigin(e, true)
+          const line = messageLine({ ...skipped, ...saved.group }, false, e.__statReason)
+          util.makeLog('debug', origin ? [origin, line] : line, 'Stats')
+        }
         const counts = saved?.commands
         if (counts && !e.__privateLog)
           suffix = ' · ' + [
@@ -928,15 +929,16 @@ class PluginsLoader {
 
   private async dispatchEvent(e: MiGaoEvent, onComplete: (log: (suffix: string) => void) => void) {
     e.__sendMs = 0
+    const origin = util.describeOrigin(e, true)
+    const addOrigin = (msg: any) => (origin ? (Array.isArray(msg) ? [origin, ...msg] : [origin, msg]) : msg)
     if (!this.checkBlack(e)) { e.__statReason='blacklist';return }
     const groupCfg = cfg.getGroup(e.self_id, e.group_id)
-    const allowed = this.checkLimit(e, groupCfg)
+    const allowed = this.checkLimit(e)
     if (/MIGAO-VERIFY-/i.test(String(e.raw_message ?? '') + (Array.isArray(e.message) ? e.message.map((x:any)=>x?.text||'').join('') : ''))) e.__privateLog = true
     this.dealEvent(e, groupCfg)
     e.__statCommandText = this.commandToken(e)
     /** 被「只响应主人」静默跳过：不包 reply、不挂 runtime、不打收发日志 */
     if (e.__skipDeal) { e.__statReason='scope';return }
-    if (allowed && e.only_reply_at) this.setLimit(e, groupCfg)
     const dispatch = performance.now()
     const stats = (globalThis as any).Bot?.statistics
     let pending = !!e.__statId && typeof stats?.admit === 'function'
@@ -976,11 +978,11 @@ class PluginsLoader {
       (e.msg !== undefined || e.__mediaLog || e.__replyLog || e.__privateLog || util.hasReply(e)) &&
       (commandOnly ? util.isLogLevelEnabled('command') : util.isLogLevelEnabled('info'))
     const badge = isBadgeLogStyle()
+    const ats = util.extractAts(e)
     let msgText: string
     let msgDisplay = ''
     if (badge) {
       const hasReply = util.hasReply(e)
-      const ats = util.extractAts(e)
       const mediaTags = e.msg ? util.extractMediaTags(e) : []
       const nonMeta = Array.isArray(e.message)
         ? e.message.filter((m: any) => m?.type !== 'at' && m?.type !== 'reply')
@@ -1002,7 +1004,8 @@ class PluginsLoader {
           .filter(Boolean)
           .join(' ') || logger.whiteBright('(空)')
     } else {
-      msgText = e.msg ? util.truncate(e.msg, msgLength) : util.describeMsg(e.message)
+      const bodyText = e.msg ? util.truncate(e.msg, msgLength) : util.describeMsg(e.message)
+      msgText = e.msg ? [ats.join(' '), bodyText].filter(Boolean).join(' ') : bodyText
     }
     if(e.__privateLog) msgText=msgDisplay=e.isGroup ? '[敏感指令]' : '[私聊消息]'
     else if (e.__mediaLog || e.__replyLog) {
@@ -1014,8 +1017,9 @@ class PluginsLoader {
         ? '[回复「' + clip(e.__replyLog.slice(4,-2),third) + '」]'
         : e.__replyLog
       const media = e.__mediaLog && clip(e.__mediaLog, body || quote ? third : limit)
-      const room = Math.max(1,limit-(quote?.length||0)-(media?.length||0)-2)
-      msgText = clip([quote, clip(body,room), media].filter(Boolean).join(' '),limit)
+      const atText = ats.join(' ')
+      const room = Math.max(1,limit-(quote?.length||0)-(atText?.length||0)-(media?.length||0)-2)
+      msgText = clip([quote, atText, clip(body,room), media].filter(Boolean).join(' '),limit)
       msgDisplay = msgText
     } else if (!badge && util.hasReply(e) && e.msg) {
       msgText = '[回复消息] ' + msgText
@@ -1027,11 +1031,11 @@ class PluginsLoader {
       if (badge)
         util.makeLog(
           commandOnly ? 'command' : 'info',
-          `${logger.gray(' 接收 ')} ${util.describeScene(e, true)} ${logger.gray('»')} ${msgDisplay}`,
+          addOrigin(`${logger.gray(' 接收 ')} ${util.describeScene(e, true)} ${logger.gray('»')} ${msgDisplay}`),
           'Msg',
         )
       else
-        util.makeLog(commandOnly ? 'command' : 'info', `收 ◀ ${util.describeScene(e, true)} · ${logger.yellow(msgText)}`, 'Msg')
+        util.makeLog(commandOnly ? 'command' : 'info', addOrigin(`收 ◀ ${util.describeScene(e, true)} · ${logger.yellow(msgText)}`), 'Msg')
     }
     if (!commandOnly) logReceive()
     if (pending && !lazy) await admit()
@@ -1045,8 +1049,8 @@ class PluginsLoader {
         if (admission > 0) sample['准入'] = admission
         if (Object.keys(sample).length) timings.publish(sample)
       }
-      if (counts && util.isLogLevelEnabled('debug')) util.makeLog('debug', messageLine(counts, false, allowed ? undefined : 'limit') +
-        receiveTiming(counts.trace, dispatch, admission), 'Stats')
+      if (counts && util.isLogLevelEnabled('debug', 'Stats')) util.makeLog('debug', addOrigin(messageLine(counts, false, allowed ? undefined : 'limit') +
+        receiveTiming(counts.trace, dispatch, admission)), 'Stats')
     }
     const recentItem = {
       time: Date.now(),
@@ -1096,7 +1100,7 @@ class PluginsLoader {
         }
       } catch (err) {
         /** 探针上取上下文本身也可能抛（插件重载后旧上下文指向不存在的字段） */
-        util.makeLog('debug', ['读取上下文失败', i.key, err], 'Plugin')
+        util.makeLog('debug', addOrigin(['读取上下文失败', i.key, err]), 'Plugin')
         continue
       }
       if (isEmptyObject(context)) continue
@@ -1115,12 +1119,12 @@ class PluginsLoader {
           const warnKey = `${i.key}·${fnc}`
           if (!ctxWarned.has(warnKey)) {
             ctxWarned.add(warnKey)
-            util.makeLog('warn', `插件 ${i.key} 的上下文「${fnc}」没有对应方法，已忽略`, 'Plugin')
+            util.makeLog('warn', addOrigin(`插件 ${i.key} 的上下文「${fnc}」没有对应方法，已忽略`), 'Plugin')
           }
           continue
         }
         handled++
-        util.makeLog('debug', `上下文命中 ${i.name} <${i.key}> · ${fnc}`, 'Plugin')
+        util.makeLog('debug', addOrigin(`上下文命中 ${i.name} <${i.key}> · ${fnc}`), 'Plugin')
         ret ||= await this.runOwned(i.key, () => handler.call(instance, context[fnc]))
       }
       /** 一条上下文都没跑起来 = 这份上下文是残留，不占这条消息，交给后面的插件 */
@@ -1140,7 +1144,7 @@ class PluginsLoader {
           const res = await this.runOwned(i.key, () => getInstance(i).accept(e))
           if (res === 'return') {
             e.__handled = true
-            util.makeLog('info', `${i.name} <${i.key}> · accept 终止分发`, 'Plugin')
+            util.makeLog('info', addOrigin(`${i.name} <${i.key}> · accept 终止分发`), 'Plugin')
             return
           }
           /**
@@ -1148,7 +1152,7 @@ class PluginsLoader {
            * 提前 break 会让这些插件在「有插件 accept 恒返回 true」时永远不执行。
            * 规则分发本来就不看 accept 的返回值，这里保持一致。
            */
-          if (res) util.makeLog('info', `${i.name} <${i.key}> · accept 命中`, 'Plugin')
+          if (res) util.makeLog('info', addOrigin(`${i.name} <${i.key}> · accept 命中`), 'Plugin')
         }
 
       /** 记录"命中指令规则但无插件响应"的情况，用于最后给出提示 */
@@ -1182,15 +1186,15 @@ class PluginsLoader {
           if (badge)
             util.makeLog(
               v.log === false ? 'debug' : commandOnly ? 'command' : 'info',
-              `${logger.bgGreenBright.black.bold(' 命中 ')} ${logger.greenBright.bold(i.name)} ${logger.cyan(`<${i.key}>`)}${statCommand} ${logger.gray('· 方法')} ${logger.cyanBright(fncName)} ${logger.gray(`· P${i.priority}`)}`,
+              addOrigin(`${logger.bgGreenBright.black.bold(' 命中 ')} ${logger.greenBright.bold(i.name)} ${logger.cyan(`<${i.key}>`)}${statCommand} ${logger.gray('· 方法')} ${logger.cyanBright(fncName)} ${logger.gray(`· P${i.priority}`)}`),
               'Plugin',
             )
           else
             util.makeLog(
               v.log === false ? 'debug' : commandOnly ? 'command' : 'info',
-              `中 ▶ ${logger.greenBright.bold(i.name)} ${logger.cyan(`<${i.key}>`)}${statCommand} · 方法 ${logger.cyan(
+              addOrigin(`中 ▶ ${logger.greenBright.bold(i.name)} ${logger.cyan(`<${i.key}>`)}${statCommand} · 方法 ${logger.cyan(
                 fncName,
-              )} · 优先级 ${i.priority}`,
+              )} · 优先级 ${i.priority}`),
               'Plugin',
             )
 
@@ -1200,7 +1204,7 @@ class PluginsLoader {
             e.__statCommand = fncName
             e.__statRule = regStr
             e.__statPermission = v.permission ?? 'all'
-            util.makeLog('info', `${i.name} · 权限不足（需要 ${v.permission}）${notCounted}`, 'Plugin')
+            util.makeLog('info', addOrigin(`${i.name} · 权限不足（需要 ${v.permission}）${notCounted}`), 'Plugin')
           } else
             try {
               const startTime = Date.now()
@@ -1226,9 +1230,9 @@ class PluginsLoader {
               if (res === false) {
                 util.makeLog(
                   v.log === false ? 'debug' : 'mark',
-                  badge
+                  addOrigin(badge
                     ? `${logger.gray(' 跳过 ')} ${logger.greenBright.bold(i.name)} ${logger.gray('· 返回 false，继续匹配 ·')} ${util.colorCost(handlerCost)}`
-                    : `${logger.greenBright.bold(i.name)} · 返回 false，继续匹配后续规则 · ${util.colorCost(handlerCost)}`,
+                    : `${logger.greenBright.bold(i.name)} · 返回 false，继续匹配后续规则 · ${util.colorCost(handlerCost)}`),
                   'Plugin',
                 )
                 continue
@@ -1244,15 +1248,15 @@ class PluginsLoader {
                 ? `${label} ${logger.greenBright.bold(i.name)} ${logger.gray('·')} ${costText}${slow ? logger.gray(` (阈值 ${slowThreshold}ms)`) : ''}`
                 : `完成 ${logger.green.bold(i.name)} · ${costText}`
               const level = v.log === false ? 'debug' : slow ? 'warn' : 'mark'
-              onComplete(suffix => util.makeLog(level, summary + suffix, 'Plugin'))
+              onComplete(suffix => util.makeLog(level, addOrigin(summary + suffix), 'Plugin'))
             } catch (err) {
               util.makeLog(
                 'error',
-                util.describeError(
+                addOrigin(util.describeError(
                   err,
                   `执行出错 ${logger.green.bold(i.name)} <${i.key}> · ${util.describeScene(e)}${notCounted}`,
                   '插件自身的问题：本次指令未完成，其他插件与启动都不受影响（完整堆栈：log_level: debug）',
-                ),
+                )),
                 'Plugin',
               )
               e.__statPlugin = i.name
@@ -1260,14 +1264,14 @@ class PluginsLoader {
               e.__statRule = regStr
               e.__statPermission = v.permission ?? 'all'
               e.__dispatchFailed = true
-              util.makeLog('debug', [`${i.name} 出错堆栈`, err], 'Plugin')
+              util.makeLog('debug', addOrigin([`${i.name} 出错堆栈`, err]), 'Plugin')
             }
           return
         }
       }
 
       if (e.__statCommandText && !e.__privateLog && !commandMatched.length && util.isLogLevelEnabled('debug'))
-        util.makeLog('debug', `未匹配命令 · ${e.__statCommandText}`, 'Plugin')
+        util.makeLog('debug', addOrigin(`未匹配命令 · ${e.__statCommandText}`), 'Plugin')
 
       /**
        * 命中指令型规则却无插件响应时提示一次，避免静默无响应被误认为框架故障。
@@ -1298,7 +1302,7 @@ class PluginsLoader {
               ? `这条指令没有被执行（参数或触发条件不符）· 可发 #插件列表 查看可用指令`
               : `这条指令没有响应 · 如果它是主人专属指令，请先发 #设置主人 绑定主人账号；也可能是参数不符`)
           delete e.__pluginHint
-          util.makeLog('info', `提示无响应 · ${util.truncate(msgText, 20)} · 命中 ${commandMatched.join('/')}`, 'Msg')
+          util.makeLog('info', addOrigin(`提示无响应 · ${util.truncate(msgText, 20)} · 命中 ${commandMatched.join('/')}`), 'Msg')
           /** 提示由框架发出，避免日志错误归属到最后一个匹配到的插件 */
           e.logPlugin = 'MiGao'
           await e.reply?.(tip)
@@ -1332,7 +1336,11 @@ class PluginsLoader {
       try {
         const ret = await this.runOwned(entry.key, () => fn.call(Object.assign(Object.create(entry.class.prototype), entry.plugin), e))
         if (name === 'beforeMessage' && ret === false) {
-          util.makeLog('debug', `${entry.name} <${entry.key}> · beforeMessage 拦截`, 'Plugin')
+          {
+            const origin = util.describeOrigin(e, true)
+            const text = `${entry.name} <${entry.key}> · beforeMessage 拦截`
+            util.makeLog('debug', origin ? [origin, text] : text, 'Plugin')
+          }
           return false
         }
       } catch (err) {
@@ -1469,6 +1477,16 @@ class PluginsLoader {
         }
       }
 
+    /** 纯媒体消息没有 e.msg；补一个统一摘要，让消息日志仍按 INFO 级别输出。 */
+    if (e.__mediaLog === undefined) {
+      const mediaTags = util.extractMediaTags(e)
+      if (mediaTags.length) e.__mediaLog = mediaTags.join(' ')
+      else if (!e.msg) {
+        const summary = util.describeMsg(e.message)
+        if (summary && summary !== '(空)') e.__mediaLog = summary
+      }
+    }
+
     e.logText = ''
     if (e.sender) e.sender.card ||= e.sender.nickname
     const logUserId = util.shortId(e.user_id, e.self_id)
@@ -1532,13 +1550,19 @@ class PluginsLoader {
     groupCfg ||= cfg.getGroup(e.self_id, e.group_id)
     if (groupCfg.onlyReplyMaster !== 1) return true
     if (e.isMaster) return true
-    util.makeLog('debug', `onlyReplyMaster 已开启，忽略非主人消息 · ${util.describeScene(e, true)}`, 'Msg')
+    {
+      const origin = util.describeOrigin(e, true)
+      const text = `onlyReplyMaster 已开启，忽略非主人消息 · ${util.describeScene(e, true)}`
+      util.makeLog('debug', origin ? [origin, text] : text, 'Msg')
+    }
     return false
   }
 
   /** 包装 e.reply：拼装 at/引用、记录发送日志，并在失败时捕获异常 */
   reply(e: MiGaoEvent) {
     if (!e.reply?.bind) return
+    const origin = util.describeOrigin(e, true)
+    const addOrigin = (msg: any) => (origin ? (Array.isArray(msg) ? [origin, ...msg] : [origin, msg]) : msg)
     const reply = e.reply.bind(e)
 
     e.reply = async (msg: any = '', quote = false, data: any = {}) => {
@@ -1546,7 +1570,7 @@ class PluginsLoader {
 
       /** 群被禁言窗口内连试都不试：发出去只会再拿一次 120，还刷一屏 ERROR */
       if (this.isMuted(e)) {
-        util.makeLog('debug', `群 ${e.group_id} 禁言中，跳过发送 · ${util.truncate(util.describeMsg(msg), 40)}`, 'Msg')
+        util.makeLog('debug', addOrigin(`群 ${e.group_id} 禁言中，跳过发送 · ${util.truncate(util.describeMsg(msg), 40)}`), 'Msg')
         return false
       }
 
@@ -1581,7 +1605,7 @@ class PluginsLoader {
        */
       const muted = failed && this.isMuteError(res)
       if (muted) this.markMuted(e)
-      else if (failed) util.makeLog('error', ['发送消息错误', msg, res?.error?.[0] ?? res], e.self_id)
+      else if (failed) util.makeLog('error', addOrigin(['发送消息错误', msg, res?.error?.[0] ?? res]), 'Msg')
 
       const badge = isBadgeLogStyle()
       const sceneGroupId = util.shortId(e.group_id, e.self_id)
@@ -1617,14 +1641,14 @@ class PluginsLoader {
       const failReason = failed ? util.truncate(describeSendError(res), 120) : ''
       util.makeLog(
         failed ? (muted ? 'debug' : 'error') : 'info',
-        badge
+        addOrigin(badge
           ? `${failed ? logger.bgRedBright.whiteBright.bold(' 失败 ') : logger.bgCyanBright.black.bold(' 发送 ')} ${target} ${logger.gray('»')} ${logger.whiteBright(content)}${byPlugin} ${logger.gray('·')} 发送 ${util.colorCost(cost)}${breakdown}${failed ? ` ${logger.redBright(`· 失败: ${failReason}`)}` : ''}`
           : `发 ${failed ? '✖' : '▶'} ${target} · ${logger.yellow(content)}${byPlugin} · 发送 ${util.colorCost(cost)}${breakdown}${
               failed ? ` · 发送失败：${failReason}` : ''
-            }`,
+            }`),
         'Msg',
       )
-      for (const line of trace.lines) util.makeLog('debug', line, 'Stats')
+      for (const line of trace.lines) util.makeLog('debug', addOrigin(line), 'Stats')
       this.pushRecent(this.recent.send, {
         time: Date.now(),
         scene: targetPlain,
@@ -1764,7 +1788,7 @@ class PluginsLoader {
     }
   }
 
-  /* ==================== 过滤/冷却 ==================== */
+  /* ==================== 过滤/去重 ==================== */
 
   /**
    * 发送失败是不是"这个群发不出去"（被禁言）
@@ -1808,13 +1832,12 @@ class PluginsLoader {
       }, 60_000)
       this.muteSweep.unref()
     }
-    if (first)
-      util.makeLog(
-        'warn',
-        `群 ${e.group_id} 发不出消息（被禁言），${seconds} 秒内跳过该群的消息（不缓存、不补发）；` +
-          '之后按新进来的消息重新尝试',
-        'Msg',
-      )
+    if (first) {
+      const origin = util.describeOrigin(e, true)
+      const text = `群 ${e.group_id} 发不出消息（被禁言），${seconds} 秒内跳过该群的消息（不缓存、不补发）；` +
+        '之后按新进来的消息重新尝试'
+      util.makeLog('warn', origin ? [origin, text] : text, 'Msg')
+    }
   }
 
   /**
@@ -1832,7 +1855,7 @@ class PluginsLoader {
     return false
   }
 
-  checkLimit(e: MiGaoEvent, config?: any) {
+  checkLimit(e: MiGaoEvent) {
     if (e.post_type && e.post_type !== 'message') return true
     if (e.group && (e.group.mute_left > 0 || (e.group.all_muted && !e.group.is_admin && !e.group.is_owner)))
       return false
@@ -1841,15 +1864,14 @@ class PluginsLoader {
      * 判断会静默放行 —— 用发送失败反推出来的禁言窗口兜底。
      */
     if (this.isMuted(e)) {
-      util.makeLog('debug', `群 ${e.group_id} 在禁言窗口内，跳过本次分发 · ${e.user_id}`, 'Msg')
+      {
+        const origin = util.describeOrigin(e, true)
+        const text = `群 ${e.group_id} 在禁言窗口内，跳过本次分发 · ${e.user_id}`
+        util.makeLog('debug', origin ? [origin, text] : text, 'Msg')
+      }
       return false
     }
     if (!e.message || e.isPrivate) return true
-
-    config ||= cfg.getGroup(e.self_id, e.group_id)
-
-    if (config.groupCD && this.groupCD[conversationKey(e)]) return false
-    if (config.singleCD && this.singleCD[JSON.stringify([conversationKey(e), e.user_id])]) return false
 
     /** 同一用户同一消息 1s 内只处理一次 */
     if (e.account) return true // RuntimeContext owns native event deduplication.
@@ -1860,21 +1882,6 @@ class PluginsLoader {
     this.later(() => delete this.msgThrottle[msgId], 1000)?.unref?.()
 
     return true
-  }
-
-  setLimit(e: MiGaoEvent, config?: any) {
-    if (e.isPrivate) return
-    config ||= cfg.getGroup(e.self_id, e.group_id)
-
-    if (config.groupCD) {
-      this.groupCD[conversationKey(e)] = true
-      this.later(() => delete this.groupCD[conversationKey(e)], config.groupCD)?.unref?.()
-    }
-    if (config.singleCD) {
-      const key = JSON.stringify([conversationKey(e), e.user_id])
-      this.singleCD[key] = true
-      this.later(() => delete this.singleCD[key], config.singleCD)?.unref?.()
-    }
   }
 
   onlyReplyAt(e: MiGaoEvent, groupCfg?: any) {

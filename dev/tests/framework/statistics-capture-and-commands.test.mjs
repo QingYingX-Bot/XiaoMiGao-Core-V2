@@ -364,3 +364,48 @@ test('Z155 offline CLI rejects impossible dates, invalid flags and duplicate sel
     await assert.rejects(stats(['reparse', ...args]), /Invalid date|reparse/)
   }
 })
+
+test('statistics media shutdown aborts a stuck download and records interruption', async (t) => {
+  const { dir, cfg } = fixture(t)
+  cfg.media.mode = 'selective'
+  cfg.media.types = ['image']
+  cfg.media.hosts = ['media.example.test']
+  cfg.media.min_free_mb = 1
+  const { Media } = await import('../../../lib/statistics/media.js')
+  let entered
+  const fetching = new Promise((resolve) => { entered = resolve })
+  t.mock.method(globalThis, 'fetch', () => {
+    entered()
+    return new Promise(() => {})
+  })
+  const records = []
+  const m = new Media(dir, cfg.media, async (record) => { records.push(record) })
+  m.enqueue('stuck', [{ content_type: 'image/png', url: 'https://media.example.test/image.png' }])
+  await fetching
+  const started = Date.now()
+  await m.close(30)
+  assert.ok(Date.now() - started < 500)
+  assert.deepEqual(records.map((r) => r.status), ['interrupted'])
+})
+
+test('statistics close stays within the enclosing resource deadline with a stuck worker', async (t) => {
+  const { paths, cfg } = fixture(t)
+  cfg.media.mode = 'metadata'
+  cfg.cache.enabled = false
+  const s = new Statistics(paths, null, cfg)
+  await s.start()
+  const post = s.worker.postMessage.bind(s.worker)
+  s.worker.postMessage = (message) => {
+    if (message.op === 'close') return
+    post(message)
+  }
+  const { ResourceScope } = await import('../../../lib/core/resource-scope.js')
+  const scope = new ResourceScope('shutdown-test', 1000, 900)
+  scope.defer('first', async () => {})
+  scope.defer('second', async () => {})
+  scope.defer('statistics', () => s.close())
+  const started = Date.now()
+  const issues = await scope.close()
+  assert.equal(issues.length, 0)
+  assert.ok(Date.now() - started < 900)
+})

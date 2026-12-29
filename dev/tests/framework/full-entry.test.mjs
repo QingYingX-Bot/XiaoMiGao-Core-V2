@@ -36,7 +36,7 @@ for (const mode of ['external', 'internal', ...Array.from({length:8},(_,i)=>'cyc
   fs.writeFileSync(join(root, 'package.json'), JSON.stringify({ type: 'module' }))
   fs.writeFileSync(join(root, 'config/server.yaml'), 'port: 0\nurl: http://127.0.0.1/\n')
   fs.writeFileSync(join(root, 'config/plugins.yaml'), 'file_watch: false\nlog_level: off\n')
-  fs.writeFileSync(join(root, 'config/groups.yaml'), 'default:\n  groupCD: 0\n  singleCD: 0\n  onlyReplyAt: 0\n')
+  fs.writeFileSync(join(root, 'config/groups.yaml'), 'default:\n  onlyReplyAt: 0\n')
   // Internal supervisor is checked separately; this invokes the same child entry with its mode.
   const child = fork(app, [], { cwd: tmpdir(), silent: true, env: { ...process.env, XMG_RUNTIME_DIR: root, JIULI_REDIS: 'memory', app_type: mode.startsWith('cycle-') ? 'external' : mode, ...(mode === 'internal' ? { JIULI_CHILD: '1' } : {}) } })
   let output = ''

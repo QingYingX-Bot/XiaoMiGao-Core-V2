@@ -35,7 +35,7 @@
 |`framework/redis/`|仅框架拉起本地 Redis 时使用，外部 Redis 的数据目录由其自身管理|
 |`plugins/<名称>/`|插件数据目录，由插件通过 `pluginData(name)` 或 `this.dataDir` 自行管理|
 
-`runtime/logs/` 保存运行日志。`runtime/temp/` 保存 HTML 等临时输出。备份应覆盖配置和整个持久数据目录。不要将临时文件或 IPC 通道混入账号备份。
+`runtime/logs/` 按通道保存运行日志：`debug/framework.日期.log`、`debug/stats.日期.log`；适配器业务日志位于 `adapters/适配器-账号.日期.log`；SDK 协议与原始事件位于 `sdk/适配器-账号.日期.log`。不再生成顶层 `migao.*`、`command.*`、`error.log`。`runtime/temp/` 保存 HTML 等临时输出。备份应覆盖配置和整个持久数据目录。不要将临时文件或 IPC 通道混入账号备份。
 
 ## 备份与恢复
 

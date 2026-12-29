@@ -18,7 +18,7 @@ test('render_events records samples and renderStats aggregates them', (t) => {
   db.recordRenderEvent({ ok: true, templateKey: 'system/status', pluginKey: '状态统计', backend: 'shotium', format: 'png', cacheHit: true, inputBytes: 900, outputBytes: 150000, durationMs: 180 })
   db.recordRenderEvent({ ok: false, templateKey: 'system/help', pluginKey: '帮助', backend: 'shotium', format: 'png', durationMs: 300, errorCode: 'render_failed' })
   const result = db.renderStats({ from: '0001-01-01', to: db.day(), limit: 5 })
-  assert.equal(db.version, 6)
+  assert.equal(db.version, 7)
   assert.equal(db.renderStats({ account: "456" }).summary.count, 1)
   assert.equal(db.renderStats({ account: "789" }).summary.count, 0)
   assert.equal(result.summary.count, 3)
