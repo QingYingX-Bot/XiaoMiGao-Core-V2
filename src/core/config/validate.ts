@@ -86,6 +86,11 @@ export function validateConfig(name: string, value: any, file: string) {
     if (value.log_style !== undefined && !['default','badge'].includes(value.log_style)) bad('log_style')
     for (const key of ['log_msg','log_object']) boolean(value,key)
     integer(value,'log_dedupe')
+    if (value.log_retention_days !== undefined) {
+      const days = value.log_retention_days
+      if (!(days === false || String(days).toLowerCase() === 'off' || (Number.isSafeInteger(days) && days >= 0 && days <= 3650)))
+        bad('log_retention_days')
+    }
   }
   if (name === 'renderers/puppeteer') {
     if (value.puppeteerTimeout !== null) integer(value,'puppeteerTimeout')

@@ -97,7 +97,7 @@ test('Z19 typed limits reject null and malformed permission lists without replac
  const initial=cfg.redis
  for(const [section,data] of [
    ['redis',{db:null}],['server',{port:null}],['plugins',{perf:{load_concurrency:null}}],
-   ['permissions',{master:[{}]}],['permissions',{masterQQ:['']}],['logger',{log_level:42}],['logger',{log_channels:{adapter:{console:'bogus'}}}],
+   ['permissions',{master:[{}]}],['permissions',{masterQQ:['']}],['logger',{log_level:42}],['logger',{log_channels:{adapter:{console:'bogus'}}}],['logger',{log_retention_days:null}],
    ['groups',{default:{enable:[false]}}],['renderer',{concurrency:null}]
  ]){
    writeObject(f(section),data)

@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import { bindTerminationSignals } from './process-signals.js'
 import { stopChild } from './process-child.js'
 import cfg from './config/index.js'
-import { flushLog, logger, setLog, setLogDir } from './log.js'
+import { cleanupOldLogs, flushLog, logger, setLog, setLogDir } from './log.js'
 import { consumeReloadFailure, failReload, noteCrash, watchReloadHeap } from './reload-hooks.js'
 import util from './util.js'
 import { redisInit } from './redis.js'
@@ -61,6 +61,7 @@ export async function start() {
   try {
     await ensureDirs()
     setLog()
+    cleanupOldLogs()
     const { default: MiGaoBot } = await import('./bot.js')
     bot = new MiGaoBot()
     bot.lifecycle.resources.defer('instance marker', releaseInstance)
@@ -208,6 +209,7 @@ export async function supervise() {
   const { spawn } = await import('node:child_process')
   setLogDir(runtimePaths().logs)
   setLog()
+  cleanupOldLogs()
 
   const entry = process.argv[1]
   const args = process.argv.slice(2).filter(a => a !== 'daemon')

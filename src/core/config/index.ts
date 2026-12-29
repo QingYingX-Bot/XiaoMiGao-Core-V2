@@ -336,8 +336,9 @@ export class Cfg {
   }
 
   async change_logger() {
-    const { setLog } = await import('../log.js')
+    const { cleanupOldLogs, setLog } = await import('../log.js')
     setLog()
+    cleanupOldLogs()
   }
 }
 

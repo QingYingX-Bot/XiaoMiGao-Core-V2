@@ -230,6 +230,67 @@ export function channelLogPath(channel: string | undefined, day: string, id?: an
   return channelFilePath(resolveChannel(channel, id), day)
 }
 
+const LOG_RETENTION_DIRS = ['debug', 'adapters', 'sdk'] as const
+const DATED_LOG_FILE = /\.(\d{4}-\d{2}-\d{2})\.log$/
+
+function parseLogDay(value: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (!match) return null
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+  if (
+    date.getFullYear() !== Number(match[1]) ||
+    date.getMonth() !== Number(match[2]) - 1 ||
+    date.getDate() !== Number(match[3])
+  ) return null
+  return date
+}
+
+/** 日志保留天数：默认 7，0/false/off 关闭自动清理。 */
+export function logRetentionDays() {
+  const raw = (globalThis as any).cfg?.bot?.log_retention_days
+  if (raw === 0 || raw === false || String(raw).toLowerCase() === 'off') return 0
+  const days = Number(raw ?? 7)
+  return Number.isSafeInteger(days) && days > 0 ? days : 7
+}
+
+/** 按日期删除超过保留天数的通道日志；保留今天和前 N-1 天。 */
+export function cleanupOldLogs({ dir = logDir, day = dateStr() }: { dir?: string; day?: string } = {}) {
+  const days = logRetentionDays()
+  const current = parseLogDay(day)
+  if (!days || !current) return { removed: 0, days, cutoff: '' }
+  if (process.env.NODE_TEST_CONTEXT && path.resolve(dir) === installationLogs)
+    return { removed: 0, days, cutoff: '' }
+  const cutoff = new Date(current.getFullYear(), current.getMonth(), current.getDate())
+  cutoff.setDate(cutoff.getDate() - (days - 1))
+  const root = path.resolve(dir)
+  let removed = 0
+  for (const group of LOG_RETENTION_DIRS) {
+    const folder = path.join(root, group)
+    let entries: fs.Dirent[]
+    try {
+      entries = fs.readdirSync(folder, { withFileTypes: true })
+    } catch {
+      continue
+    }
+    for (const entry of entries) {
+      if (!entry.isFile() || entry.isSymbolicLink()) continue
+      const matched = DATED_LOG_FILE.exec(entry.name)
+      if (!matched) continue
+      const fileDay = parseLogDay(matched[1])
+      if (!fileDay || fileDay.getTime() >= cutoff.getTime()) continue
+      const file = path.join(folder, entry.name)
+      if (!path.resolve(file).startsWith(folder + path.sep)) continue
+      try {
+        fs.unlinkSync(file)
+        removed++
+      } catch {
+        /* 单个文件清理失败不影响日志写入 */
+      }
+    }
+  }
+  return { removed, days, cutoff: dateStr(cutoff) }
+}
+
 /** 流式追加写日志，按天分文件 */
 class FileWriter {
   streams = new Map<string, fs.WriteStream>()
@@ -250,6 +311,7 @@ class FileWriter {
     const key = `${root}\0${day}`
     if (this.rotationKey === key) return
     this.rotationKey = key
+    cleanupOldLogs({ dir, day })
     const keep = (file: string) => {
       const resolved = path.resolve(file)
       return resolved.startsWith(root + path.sep) && path.basename(file).endsWith(`.${day}.log`)
@@ -379,8 +441,8 @@ class FileWriter {
 
 const fileWriter = new FileWriter()
 
-function dateStr() {
-  const d = new Date()
+function dateStr(value = new Date()) {
+  const d = value
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }

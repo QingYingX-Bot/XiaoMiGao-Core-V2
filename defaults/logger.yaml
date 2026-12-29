@@ -7,6 +7,7 @@ log_dedupe: 10
 log_msg: true
 log_msg_length: 60
 log_rule_length: 80
+log_retention_days: 7
 log_channels:
   framework:
     console: info

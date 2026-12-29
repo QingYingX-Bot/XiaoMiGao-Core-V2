@@ -61,6 +61,7 @@
 |`log_msg`|`true`|重启|
 |`log_msg_length`|`60`|重启|
 |`log_rule_length`|`80`|重启|
+|`log_retention_days`|`7`|热读|
 |`log_channels.framework.console`|`"info"`|热读|
 |`log_channels.framework.file`|`"debug"`|热读|
 |`log_channels.stats.console`|`"warn"`|热读|
