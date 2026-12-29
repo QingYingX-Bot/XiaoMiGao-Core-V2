@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { buildStatusHtml, buildStatusProHtml, buildStatusText, buildStatusProText } from '../../../plugins/system/status-data.mjs'
 import { buildAlerts, overallStatus } from '../../../plugins/system/status/health.mjs'
 import { accountLabel } from '../../../plugins/system/account-label.mjs'
-import { memoryUsed, memoryPercent } from '../../../plugins/system/status/format.mjs'
+import { memoryUsed, memoryPercent, displayAdapterName } from '../../../plugins/system/status/format.mjs'
 import { pluginResources } from '../../../src/bootstrap/plugin-paths.js'
 import { reportFooter } from '../../../plugins/system/stats-layout.mjs'
 import { avatarSourceFor, avatarCandidatesFor } from '../../../plugins/system/status/collect.mjs'
@@ -71,6 +71,24 @@ test('status health surfaces critical temperature, queue and recovery warnings',
   assert.ok(alerts.some((a) => /统计写入排队/.test(a.title)))
   assert.ok(alerts.some((a) => /未恢复统计记录/.test(a.title)))
   assert.equal(overallStatus(alerts, s.accounts).level, 'critical')
+})
+
+test('adapter display names map ICQQ to QQ and QQBot to QQBot', () => {
+  assert.equal(displayAdapterName('ICQQ'), 'QQ')
+  assert.equal(displayAdapterName('icqq'), 'QQ')
+  assert.equal(displayAdapterName('QQ'), 'QQ')
+  assert.equal(displayAdapterName('qqbot'), 'QQBot')
+  assert.equal(displayAdapterName('QBot'), 'QQBot')
+  assert.equal(displayAdapterName('QQBot'), 'QQBot')
+  const base = fixture()
+  const account = base.accounts[0]
+  const s = fixture({
+    framework: { ...base.framework, adapters: ['标准输入', 'ICQQ', 'QQBot'] },
+    accounts: [{ ...account, adapter: 'ICQQ', protocol: 'v1.12.3' }],
+  })
+  const html = buildStatusProHtml(s)
+  assert.match(html, /QQ · v1\.12\.3/)
+  assert.match(html, /标准输入 \/ QQ \/ QQBot/)
 })
 
 test('status text fallback uses account label and warnings', () => {

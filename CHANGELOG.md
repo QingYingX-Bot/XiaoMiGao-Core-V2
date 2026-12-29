@@ -4,6 +4,18 @@
 
 ## [未发布]
 
+- ICQQ 适配器新增 `#ICQQ` / `#icq` / `#icqq 统计` 状态块（版本、协议版本/设备、连接状态、运行时长与收发统计），并新增 `#ICQQ帮助` / `#icqq help`。
+- 适配器命令权限收敛：ICQQ 的 `#QQ账号`、`#QQ配置`、`#ICQQ`、`#ICQQ帮助`、`#Bot上线` 与 QQBot 的 `#QQBot`、`#QQBot帮助`、`#QQBot账号`、`#QQBot配置`、`#QQBot测试` 及管理命令全部跟随各自 `permission`（默认 `master`，即仅主人）；普通用户只保留 `#米糕绑定` / `#米糕接受绑定`（含群绑定）绑定流程。新增 QQBot 状态总览 `#QQBot`。
+- 适配器命令整理：ICQQ 与 QQBot 的 `#QQ账号`/`#QQBot账号` 改为脱敏摘要（QQ 号、AppID 遮挡，带启用/在线状态），新增只读 `#QQ配置`/`#QQBot配置`；移除 `#QQ设置`、`#QQ签名`、`#QQBot设置<账号>:<凭据>` 等聊天内凭据指令（凭据只在 `node migao.mjs` CLI 配置）；`#QQBot自动审批` 权限跟随 `permission`。
+- QQBot 官机合并转发自动降级：`node` 节点合并为文本消息，超长按自然边界拆分且不截断；超过 5 条被动回复时改发完整 `.txt` 文件，文件失败回退前 4 段并明确提示。
+- 群绑定：目标群内没有在线普通 QQ 机器人时记住该官方群不可绑定，后续隐藏“绑定本群”按钮与群绑定提示；手动重试成功会清除该状态。
+- 重构 `#诊断`：按运行环境/服务状态/账号与适配器/插件与性能/日志与最近收发分组输出；Puppeteer 与 Shotium 分别显示浏览器/Worker 状态，不再把 Chromium 未启动误写到 Shotium 上。
+- 界面显示名调整：适配器插件名 `QQBotAdapter` / `ICQQAdapter` 改为 `QQBot适配器` / `QQ适配器`；平台分布与状态页适配器显示统一为 `QQ` / `QQBot`（日志前缀与内部存储标识保持不变）。
+- 跨适配器账号与群路由：新增 `Bot.accounts`、`Bot.cachedGroupMembership`、`Bot.groupMembership`、`Bot.findAccountsInGroup`、`Bot.routeGroupMessage`、`Bot.shouldSkipDuplicateGroupMessage`；QQBot 与 ICQQ 同群消息按当前在线和群缓存动态选择主处理账号，另一适配器跳过重复归档与分发。
+- QQBot 插件新增 `#米糕绑定群<群号>`（ICQQ 群内一次性探针自动确认）与 `#米糕绑定<QQ号>` / `#米糕接受绑定 <确认码>` 用户绑定；统计层按正式绑定归并身份与水群榜，新增 `#水群去重` 标记历史跨适配器重复消息。
+- 新增独立 ICQQ 适配器插件（`plugins/ICQQ-Plugin`，独立仓库）：群聊/好友消息、戳一戳、Markdown/按钮、媒体上传、统计解析与跨适配器路由接入。
+- ICQQ 适配器完善：icqq `log4js` 日志统一桥接到 `sdk:ICQQ:<uin>`；账号与签名配置改由本机 `node migao.mjs icqq doctor|status|login|sign|remove` 管理（隐藏输入、原子写、`0600`），聊天指令只读并引导本机命令；断线 5 秒自动重连并新增 `#Bot上线` 手动重试；文件发送补齐 `fid` 与投递统计；实测个人 QQ 号 Markdown/按钮被平台 `-70` 拒绝，默认保持关闭。
+- 日志按通道分目录输出：`framework`/`stats` 写入 `runtime/logs/debug/`，适配器业务日志写入 `runtime/logs/adapters/`，SDK 原始事件写入 `runtime/logs/sdk/`；`config/logger.yaml → log_channels` 可分别设置终端与文件等级。新增 `log_retention_days`（默认 7 天）自动清理过期按日日志；`log_dedupe` 默认关闭（0）。
 - 新增可选的统计采集起点 `statistics.start_at`，保留原有消息分发与帮助功能。主帮助保留独立水群榜单，仅将统计查询合并为水群统计、水群查询、命令统计和水群机器人四类，兼容原命令与权限。
 - 修正命令调用人数跨会话重复计算、回复投递的来源插件缺失及嵌套媒体保留路径和查询参数的问题。
 
@@ -22,7 +34,7 @@
 - `#状态` 改为 `systeminformation` 状态面板（系统/主机/CPU/内存/Swap/磁盘/网络/Redis/进程 Top 6），TTL 10 秒，Shotium/Puppeteer 渲染，失败回落文字。
 - 新增 `#命令统计 [QQ号|OpenID|@成员] [周期]`（默认本人本月，普通成员查他人仅限本群）：统计最终命中的命令调用次数、插件分布、调用趋势与失败/无权限/未识别数量。
 - 新增 `#渲染统计 [日|周|月|年|总] [N|all]` 与 `#渲染重启`：记录模板、插件、后端、格式、耗时、字节与失败归因。
-- `message_processing` 增加 `command_text` 与查询索引（SQLite schema v4）；新增 `render_events` 渲染明细表（SQLite schema v5）；渲染明细增加机器人标识与索引（v6）。
+- `message_processing` 增加 `command_text` 与查询索引（SQLite schema v4）；新增 `render_events` 渲染明细表（SQLite schema v5）；渲染明细增加机器人标识与索引（v6）；新增 `messages.duplicate_of` 字段与索引用于跨适配器重复消息（v7）。
 - 渲染日志拆分 `HTML 已生成` / `渲染完成` / `发送` 阶段，记录排队、模板、后端、布局、光栅、编码耗时；Shotium Worker 返回引擎统计。
 - 慢插件统计排除 `reply` 发送耗时，避免图片上传慢误报为插件慢。
 

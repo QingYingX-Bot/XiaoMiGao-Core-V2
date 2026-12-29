@@ -61,3 +61,12 @@ export function memoryPercent(mem) {
   const total = num(mem?.total)
   return total > 0 ? (memoryUsed(mem) / total) * 100 : 0
 }
+
+// User-facing adapter labels. Internal adapter ids/names and log prefixes stay unchanged.
+export function displayAdapterName(value) {
+  const name = String(value ?? '').trim()
+  const lower = name.toLowerCase()
+  if (lower === 'icqq' || lower === 'qq') return 'QQ'
+  if (lower === 'qqbot' || lower === 'qbot') return 'QQBot'
+  return name || '未知适配器'
+}

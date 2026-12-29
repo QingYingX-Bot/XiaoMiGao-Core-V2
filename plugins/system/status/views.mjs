@@ -1,5 +1,5 @@
 import { C, reportPage, reportHeader, ringGauge, reportFooter } from '../stats-layout.mjs'
-import { esc, num, hasNum, fmtCount, fmtPct, fmtBytes, fmtSpeed, fmtMs, fmtDuration, fmtDurationShort, fmtClock, fmtDateTime, fmtHour, fmtTemp, fmtGHz, memoryUsed, memoryPercent } from './format.mjs'
+import { esc, num, hasNum, fmtCount, fmtPct, fmtBytes, fmtSpeed, fmtMs, fmtDuration, fmtDurationShort, fmtClock, fmtDateTime, fmtHour, fmtTemp, fmtGHz, memoryUsed, memoryPercent, displayAdapterName } from './format.mjs'
 import { overallStatus } from './health.mjs'
 
 const COLORS = { cpu: '#4F46E5', mem: '#F59E0B', swap: '#7C3AED', rx: '#0EA5E9', tx: '#10B981', cmd: '#EC4899', disk: '#0284C7' }
@@ -141,7 +141,7 @@ function accountBlock(a, s) {
       ${avatar}
       <div style="flex:1;min-width:0">
         <div style="font-size:17px;font-weight:800;color:${C.ink};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(label)}</div>
-        <div style="font-size:12px;color:${C.sub};margin-top:4px">${esc(a.adapter)}${a.protocol ? ` · ${esc(a.protocol)}` : ''}${a.uptime ? ` · 运行 ${esc(fmtDurationShort(a.uptime))}` : ''}${esc(queue)}</div>
+        <div style="font-size:12px;color:${C.sub};margin-top:4px">${esc(displayAdapterName(a.adapter))}${a.protocol ? ` · ${esc(a.protocol)}` : ''}${a.uptime ? ` · 运行 ${esc(fmtDurationShort(a.uptime))}` : ''}${esc(queue)}</div>
       </div>
       <div style="flex:none;text-align:right"><span style="font-size:12px;font-weight:800;color:${color}">● ${esc(a.state)}</span></div>
     </div>
@@ -355,7 +355,7 @@ function sectionProcesses(s) {
 function sectionSystem(s) {
   const os = s.os || {}, fw = s.framework || {}
   const renderer = (s.render?.backends || []).map((b) => b.id).join(' / ') || '—'
-  const adapters = (fw.adapters || []).join(' / ') || '—'
+  const adapters = (fw.adapters || []).map(displayAdapterName).join(' / ') || '—'
   const rows = [
     ['操作系统', [os.distro, os.release].filter(Boolean).join(' ') || '—'],
     ['主机', [s.hostname, s.system?.model || s.system?.manufacturer].filter(Boolean).join(' · ') || '—'],
@@ -384,7 +384,7 @@ function accountBlockCompact(a) {
       ${avatar}
       <div style="flex:1;min-width:0">
         <div style="font-size:16px;font-weight:800;color:${C.ink};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(label)}</div>
-        <div style="font-size:12px;color:${C.sub};margin-top:4px">${esc(a.adapter || '未知适配器')}${a.protocol ? ` · ${esc(a.protocol)}` : ''}</div>
+        <div style="font-size:12px;color:${C.sub};margin-top:4px">${esc(displayAdapterName(a.adapter || '未知适配器'))}${a.protocol ? ` · ${esc(a.protocol)}` : ''}</div>
       </div>
       <div style="flex:none;font-size:12px;font-weight:800;color:${color}">● ${esc(a.state)}</div>
     </div>
@@ -494,7 +494,7 @@ export function buildStatusText(s, { pro = false } = {}) {
     const r = s.render || {}, fw = s.framework || {}, db = s.sqlite || {}, redis = s.redis || {}
     lines.push(`账号：${visibleAccounts(s).map((a) => `${accountLabelOf(a)}${a.online ? '在线' : '离线'}`).join(' / ') || '—'}`)
     lines.push(`服务：${redis.available ? (redis.connected ? 'Redis 正常' : 'Redis 异常') : 'Redis 未配置'} · ${db.enabled && db.available && !db.offline ? 'SQLite 正常' : 'SQLite 异常'} · ${r.backends?.length ? r.backends.map((b) => b.id).join('/') + ' 已加载' : '渲染后端不可用'}`)
-    lines.push(`系统：${[s.os?.distro, s.os?.release].filter(Boolean).join(' ')} · ${s.os?.kernel || '—'} · ${s.platform} ${s.arch} · V8 ${s.v8 || fw.v8 || '—'} · 适配器 ${(fw.adapters || []).join(' / ') || '—'}`)
+    lines.push(`系统：${[s.os?.distro, s.os?.release].filter(Boolean).join(' ')} · ${s.os?.kernel || '—'} · ${s.platform} ${s.arch} · V8 ${s.v8 || fw.v8 || '—'} · 适配器 ${(fw.adapters || []).map(displayAdapterName).join(' / ') || '—'}`)
   }
   return lines.join('\n')
 }

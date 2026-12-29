@@ -13,6 +13,8 @@
 | `other/` | 框架 | 旧云崽路径别名：仅保留 `update.js`（转发到 `system/update.js`），加载器跳过，不作为插件扫描 | 不要删 |
 | `<第三方>/` | 别人 | clone 来的插件，**不入 git**，依赖由 `pnpm install` 装 | 随意 |
 
+`plugins/QQBot-Plugin` 与 `plugins/ICQQ-Plugin` 为当前实例使用的独立适配器仓库（各自有 `.git` 与锁文件），与普通第三方插件一样不在核心仓库入库。
+
 自带演示已移除，CLI 从 `src/cli/templates/` 创建用户插件。内置适配器只保留 `stdin` 与 `mock`（mock 另需 `MIGAO_MOCK=1`）。旧云崽兼容已收缩为构建生成的 4 个 `lib/` 转发（`config/config.js`、`common/common.js`、`renderer/loader.js`、`plugins/config.js`）和 `other/update.js`，供后续 Mys / ICQQ 插件使用。详见[配置指南](../docs/configuration.md)。
 
 默认插件目录为实例的 `plugins/`。`MIGAO_PLUGINS_DIR` 可指定其他目录，相对路径以实例运行目录为基准；CLI 创建、安装、列举、依赖扫描和运行时加载使用相同目录。

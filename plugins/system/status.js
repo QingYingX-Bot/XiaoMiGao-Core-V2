@@ -1,9 +1,10 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import { MiGaoPlugin, cfg } from 'migao'
-import { PluginsLoader, renderService, MemoryRedis, SYSTEM_DEPS, depPath } from 'migao/core'
+import { PluginsLoader, renderService, MemoryRedis, SYSTEM_DEPS, depPath, metrics } from 'migao/core'
 import { wrapHtml } from './message-stats/classic/templates.mjs'
 import { getStatusSnapshot, buildStatusHtml, buildStatusProHtml, buildStatusText, buildStatusProText, startSampler, stopSampler } from './status-data.mjs'
+import { displayAdapterName, fmtBytes } from './status/format.mjs'
 
 /** 框架版本 */
 function getRealVersion() {
@@ -144,8 +145,18 @@ export default class Status extends MiGaoPlugin {
 
 /**
  * #诊断
- * 一条指令排查"机器人为什么没反应"：适配器/在线账号/插件/渲染/最近收发消息
+ * 主人排查用：运行环境、服务健康、适配器与账号、插件性能、日志与最近收发。
+ * 按区块输出合并转发，每块多行，避免逐行刷屏。
  */
+const clipText = (value, limit = 80) => {
+  const text = String(value ?? '').replace(/\s+/g, ' ').trim()
+  return text.length > limit ? `${text.slice(0, limit)}…` : text
+}
+const shortToken = (value) => {
+  const text = String(value ?? '')
+  return text.length > 24 ? `${text.slice(0, 6)}…${text.slice(-4)}` : text
+}
+
 export class Diagnose extends MiGaoPlugin {
   constructor() {
     super({
@@ -157,78 +168,165 @@ export class Diagnose extends MiGaoPlugin {
     })
   }
 
+  renderState() {
+    const ids = renderService?.renderers ? [...renderService.renderers.keys()] : []
+    if (!ids.length) return { line: '无可用后端', failures: 0 }
+    const parts = []
+    for (const id of ids) {
+      if (id === 'puppeteer') {
+        let running = false
+        try { running = Boolean(renderService.getRenderer('puppeteer')?.browser) } catch {}
+        parts.push(`puppeteer（Chromium ${running ? '运行中' : '未启动，首次截图时启动'}）`)
+      } else if (id === 'shotium') {
+        let state = null
+        try { state = renderService.getRenderer('shotium')?.status?.() } catch {}
+        const text = state?.closed
+          ? '已关闭'
+          : state?.running
+            ? `Worker 运行中${state.pending ? ` · 处理中 ${state.pending}` : ''}`
+            : 'Worker 未启动，首次渲染时启动'
+        parts.push(`shotium（${text}）`)
+      } else {
+        parts.push(id)
+      }
+    }
+    let status = null
+    try { status = renderService?.status?.() } catch {}
+    const failures = (Array.isArray(status?.backends) ? status.backends : [])
+      .reduce((sum, b) => sum + Number(b?.failures || 0), 0)
+    const active = Number(status?.active || 0)
+    const waiting = Number(status?.waiting || 0)
+    const suffix = [`队列 运行 ${active} · 排队 ${waiting}`]
+    if (failures) suffix.push(`失败 ${failures}`)
+    return { line: `${parts.join(' · ')} · ${suffix.join(' · ')}`, failures }
+  }
+
+  storageLines(snapshot) {
+    const redis = snapshot?.redis || {}
+    const redisKind = redis.kind || (globalThis.redis instanceof MemoryRedis ? '内存存储 · 降级' : '未知')
+    const redisSuffix = redis.db && redis.db !== '—' ? ` · ${redis.db}` : ''
+    const redisLine = `Redis：${redisKind}${redisSuffix}`
+
+    const sqlite = snapshot?.sqlite
+    let sqliteLine = 'SQLite：状态未知'
+    if (sqlite) {
+      if (!sqlite.enabled) sqliteLine = 'SQLite：未启用'
+      else if (sqlite.waiting) sqliteLine = `SQLite：等待统计开始${sqlite.startAt ? `（${sqlite.startAt}）` : ''}`
+      else if (!sqlite.available) sqliteLine = 'SQLite：不可用'
+      else {
+        const extra = []
+        if (sqlite.databaseBytes) extra.push(fmtBytes(sqlite.databaseBytes))
+        if (sqlite.queue) extra.push(`队列 ${sqlite.queue}`)
+        if (sqlite.recovery) extra.push(`待恢复 ${sqlite.recovery}`)
+        if (sqlite.writeErrors) extra.push(`写入错误 ${sqlite.writeErrors}`)
+        if (sqlite.logCountFailures) extra.push(`日志计数失败 ${sqlite.logCountFailures}`)
+        sqliteLine = `SQLite：schema ${sqlite.schema ?? '—'} · 正常${extra.length ? ` · ${extra.join(' · ')}` : ''}`
+      }
+    }
+    return [redisLine, sqliteLine]
+  }
+
   async diagnose() {
-    const redis = globalThis.redis
-    const lines = []
+    let snapshot = null
+    try {
+      snapshot = await getStatusSnapshot({ Bot, cfg, PluginsLoader, renderService, MemoryRedis })
+    } catch {}
 
-    /** 运行环境 */
-    const realVersion = cfg.package?.real_version || cfg.package?.version || '?'
-    lines.push(
-      `【运行】MiGao v${realVersion}`,
-      `运行时长 ${Bot.getTimeDiff()} · 内存 ${(process.memoryUsage().rss / 1024 / 1024).toFixed(1)}MB · Node ${process.version} ${process.platform}/${process.arch}`,
-    )
+    const nodes = []
+    const version = cfg.package?.real_version || cfg.package?.version || '0.0.0'
+    const memory = process.memoryUsage()
+    const systemMem = snapshot?.mem?.total || os.totalmem()
+    const uptime = snapshot?.uptime?.processText || Bot.getTimeDiff?.() || ''
+    const osText = snapshot?.os?.distro
+      ? `${snapshot.os.distro}${snapshot.os.release ? ` ${snapshot.os.release}` : ''}`
+      : osName()
+    const kernel = snapshot?.os?.kernel || os.release()
+    const alerts = Array.isArray(snapshot?.alerts) ? snapshot.alerts : []
+    const alertLines = alerts.length
+      ? alerts.map((a) => `${a.level === 'critical' ? '严重' : '注意'}：${a.title}${a.detail ? ` · ${a.detail}` : ''}`)
+      : [snapshot ? '异常：无' : '异常：状态采集失败']
+    nodes.push([
+      `MiGao 诊断报告 · ${formatDateTime()}`,
+      `MiGao v${version} · 运行 ${uptime} · 内存 ${fmtBytes(memory.rss)} / ${fmtBytes(systemMem)}`,
+      `Node ${process.version} · ${process.platform}/${process.arch} · ${osText}${kernel ? ` · ${kernel}` : ''}`,
+      ...alertLines,
+    ].join('\n'))
 
-    /** 存储 */
-    const redisType = redis instanceof MemoryRedis ? '内存降级（redis_fallback）' : '真实 Redis'
-    lines.push(`【存储】${redisType}${redis?.isOpen === false ? ' · 已断开' : ''}`)
+    const render = this.renderState()
+    const depLines = []
+    for (const dep of SYSTEM_DEPS) {
+      const found = await depPath(dep)
+      depLines.push(`${dep.cmd} ${found ? '✓' : `✗（缺了会影响：${dep.desc}）`}`)
+    }
+    nodes.push([
+      '【服务状态】',
+      ...this.storageLines(snapshot),
+      `渲染：${render.line}`,
+      `外部命令：${depLines.join(' · ')}`,
+    ].join('\n'))
 
-    /** 适配器与在线账号 */
-    const adapters = Bot.adapter.map(a => `${a.name}(${a.id})`).join(' · ') || '无'
-    lines.push(`【适配器】${adapters}`)
-    const bots = [...Bot.uin].map(id => {
-      const bot = Bot.bots[id]
-      return bot ? `${bot.nickname || ''}(${id})` : String(id)
+    const adapters = (Bot.adapter ?? []).map((a) => {
+      const name = displayAdapterName(a?.name || a?.id)
+      const id = String(a?.id ?? '')
+      return name && id && name !== id ? `${name}(${id})` : name || id
+    }).filter(Boolean)
+    const online = Array.isArray(snapshot?.accounts)
+      ? snapshot.accounts.filter((a) => a.online)
+      : [...(Bot.uin ?? [])].map((id) => {
+          const bot = Bot.bots?.[id]
+          return {
+            label: bot ? `${bot.nickname || ''}(${id})` : String(id),
+            adapter: displayAdapterName(bot?.adapter?.name || bot?.adapter?.id || ''),
+          }
+        })
+    const onlineText = online.length
+      ? online.map((a) => `${a.label || a.name || a.id}${a.adapter ? ` · ${a.adapter}` : ''}`).join(' · ')
+      : '无（协议端未连接）'
+    const masters = Object.entries(cfg.master || {}).map(([botId, list]) => {
+      const live = Bot.bots?.[botId]
+      const adapter = live ? displayAdapterName(live.adapter?.name || live.adapter?.id) : ''
+      const label = adapter ? `${adapter} ${botId}` : botId
+      const entries = (Array.isArray(list) ? list : []).map(shortToken)
+      return `${label} → ${entries.length ? entries.join('、') : '无'}`
     })
-    lines.push(`【在线账号】${bots.length ? bots.join(' · ') : '无（协议端未连接）'}`)
+    nodes.push([
+      '【账号与适配器】',
+      `适配器：${adapters.join(' · ') || '无'}`,
+      `在线账号：${onlineText}`,
+      `主人：${masters.length ? masters.join(' · ') : '未配置（发送 #设置主人 设置）'}`,
+    ].join('\n'))
 
-    /** 插件 */
-    const rules = PluginsLoader.priority.reduce((n, i) => n + (i.plugin.rule?.length || 0), 0)
-    lines.push(`【插件】${PluginsLoader.priority.length} 个 · 规则 ${rules} 条 · 定时任务 ${PluginsLoader.task.length} 个`)
+    const rules = PluginsLoader.priority.reduce((n, i) => n + (i.plugin?.rule?.length || 0), 0)
+    const slow = metrics.list()
+      .filter((i) => i.count > 0 && i.total / i.count > 500)
+      .slice(0, 5)
+      .map((i) => `${i.name} 均 ${(i.total / i.count).toFixed(0)}ms（${i.count} 次，最大 ${i.max}ms）`)
+    const perf = Array.isArray(snapshot?.performance) ? snapshot.performance.slice(0, 4) : []
+    const perfLine = perf.length
+      ? perf.map((p) => `${p.name} 均 ${Number(p.avg || 0).toFixed(0)}ms${p.p95 == null ? '' : ` / p95 ${Number(p.p95).toFixed(0)}ms`}`).join(' · ')
+      : ''
+    const pluginLines = [
+      '【插件与性能】',
+      `插件 ${PluginsLoader.priority.length} 个 · 规则 ${rules} 条 · 定时任务 ${PluginsLoader.task?.length ?? 0} 个`,
+      slow.length ? `偏慢插件：${slow.join(' · ')}` : '偏慢插件：无',
+    ]
+    if (perfLine) pluginLines.push(`处理耗时：${perfLine}`)
+    nodes.push(pluginLines.join('\n'))
 
-    /** 渲染 */
-    const puppeteer = renderService.getRenderer('puppeteer')
-    const renderState =
-      renderService.renderers.size === 0
-        ? '无可用后端'
-        : [...renderService.renderers.keys()].join(', ') + (puppeteer?.browser ? ' · Chromium 运行中' : ' · Chromium 未启动（首次截图时启动）')
-    lines.push(`【渲染】${renderState}`)
+    const logLines = [
+      '【日志与最近收发】',
+      `日志：等级 ${logger.getLevel()} · 消息内容记录 ${cfg.bot?.log_msg === false ? '关闭' : '开启'}${cfg.bot?.log_retention_days != null ? ` · 保留 ${cfg.bot.log_retention_days} 天` : ''}`,
+    ]
+    const recent = PluginsLoader.recent || { receive: [], send: [] }
+    const tail = (list) => (Array.isArray(list) ? list.slice(-5) : [])
+    const receive = tail(recent.receive)
+    const send = tail(recent.send)
+    const fmtReceive = (i) => `${formatClock(i.time)} ${i.scene} · ${clipText(i.content)}${i.matched ? ` → ${i.matched}` : ''}`
+    const fmtSend = (i) => `${formatClock(i.time)} ${i.scene} · ${clipText(i.content)}${i.plugin ? ` · 由 ${i.plugin}` : ''}`
+    logLines.push(`最近收到：${receive.length ? `\n${receive.map(fmtReceive).join('\n')}` : '无'}`)
+    logLines.push(`最近发出：${send.length ? `\n${send.map(fmtSend).join('\n')}` : '无'}`)
+    nodes.push(logLines.join('\n'))
 
-    /** 外部命令（插件常依赖，缺了只在插件运行时报 Command failed） */
-    const bins = []
-    for (const dep of SYSTEM_DEPS) bins.push(`${dep.cmd} ${(await depPath(dep)) ? '✓' : '✗（缺了会影响：' + dep.desc + '）'}`)
-    lines.push(`【系统命令】${bins.join(' · ')}`)
-
-    /** 主人 */
-    const masters = Object.entries(cfg.master || {})
-      .map(([botId, list]) => `${botId}:${(Array.isArray(list) ? list : []).join(',')}`)
-      .join(' · ')
-    lines.push(`【主人】${masters || '未配置（发送 #设置主人 设置）'}`)
-
-    /** 消息日志开关 */
-    lines.push(`【日志】等级 ${logger.getLevel()} · 消息内容记录 ${cfg.bot.log_msg === false ? '关闭' : '开启'}（config/logger.yaml）`)
-
-    /** 最近收发（只留最近 5 条，太多会把聊天顶掉） */
-    const RECENT_MAX = 5
-    const fmt = i => `${formatClock(i.time)} ${i.scene} · ${i.content}${i.matched ? ` → ${i.matched}` : ''}`
-    const recent = PluginsLoader.recent
-    const tail = list => list.slice(-RECENT_MAX)
-    lines.push(`【最近收到】${recent.receive.length ? `\n${tail(recent.receive).map(fmt).join('\n')}` : '无'}`)
-    lines.push(
-      `【最近发出】${
-        recent.send.length
-          ? `\n${tail(recent.send)
-              .map(i => `${formatClock(i.time)} ${i.scene} · ${i.content}${i.plugin ? ` · 由 ${i.plugin}` : ''}`)
-              .join('\n')}`
-          : '无'
-      }`,
-    )
-
-    /** 慢插件提示 */
-    const slow = metrics.list().filter(i => i.total / i.count > 500).slice(0, 3)
-    if (slow.length)
-      lines.push(`【偏慢插件】${slow.map(i => `${i.name} 均 ${(i.total / i.count).toFixed(0)}ms`).join(' · ')}`)
-
-    /** 十几行直接发会刷屏，走合并转发；每条一行，方便在转发里逐条看 */
-    return this.reply(Bot.makeForwardArray([`MiGao 诊断报告 · ${formatDateTime()}`, ...lines]))
+    return this.reply(Bot.makeForwardArray(nodes))
   }
 }

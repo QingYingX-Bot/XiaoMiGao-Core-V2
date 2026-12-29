@@ -13,7 +13,7 @@
 
 ## 记录内容
 
-渲染统计写入 `statistics.sqlite` 的 `render_events` 表（schema v6）：
+渲染统计写入 `statistics.sqlite` 的 `render_events` 表（自 schema v6 引入，当前结构版本 v7）：
 
 | 字段 | 说明 |
 |---|---|

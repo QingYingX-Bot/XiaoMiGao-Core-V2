@@ -1167,14 +1167,15 @@ export const aggregates: Record<string, any> = {
       args.push(String(plugin))
     }
     const handled = base + " AND p.result='handled' AND p.command_text IS NOT NULL AND p.command_text<>''"
+    const pluginDisplay = "CASE p.plugin_name WHEN 'QQBotAdapter' THEN 'QQBot适配器' WHEN 'ICQQAdapter' THEN 'QQ适配器' ELSE p.plugin_name END"
     const head = this.get(
       'SELECT count(distinct p.message_id) total,count(distinct p.command_text) uniqueCommands,round(avg(p.duration_ms)) averageMs,' +
-        "count(distinct p.plugin_name) uniquePlugins,count(distinct m.account_id||':'||u.platform_id) FILTER (WHERE m.direction='in' AND u.platform_id<>'') users" +
+        `count(distinct ${pluginDisplay}) uniquePlugins,count(distinct m.account_id||':'||u.platform_id) FILTER (WHERE m.direction='in' AND u.platform_id<>'') users` +
         handled,
       ...args,
     )
     const commands = this.all(
-      'SELECT p.command_text command,p.plugin_name plugin,p.command_name handler,' +
+      'SELECT p.command_text command,' + pluginDisplay + ' plugin,p.command_name handler,' +
         "count(distinct p.message_id) count,count(distinct m.account_id||':'||u.platform_id) FILTER (WHERE m.direction='in' AND u.platform_id<>'') users" +
         handled +
         ' GROUP BY 1,2,3 ORDER BY count DESC,command LIMIT ?',
@@ -1182,7 +1183,7 @@ export const aggregates: Record<string, any> = {
       lim,
     )
     const plugins = this.all(
-      "SELECT coalesce(p.plugin_name,'未知') plugin,count(distinct p.message_id) count" +
+      "SELECT coalesce(" + pluginDisplay + ",'未知') plugin,count(distinct p.message_id) count" +
         handled +
         ' GROUP BY 1 ORDER BY count DESC,plugin LIMIT ?',
       ...args,

@@ -329,7 +329,7 @@ async function replyGroupStats(ctx) {
       pct: item.share * 100,
     })),
     platforms: trendResult.platforms.map((item) => ({
-      label: segmentLabel(item.key),
+      label: platformLabel(item.key),
       count: item.msgCount,
       pct: item.share * 100,
     })),
@@ -446,7 +446,7 @@ async function replyBotMessages(ctx) {
       pct: item.share * 100,
     })),
     platforms: result.platforms.map((item) => ({
-      label: segmentLabel(item.key),
+      label: platformLabel(item.key),
       count: item.msgCount,
       pct: item.share * 100,
     })),
@@ -678,7 +678,7 @@ async function replyGlobalStats(ctx) {
       pct: item.share * 100,
     })),
     platforms: result.platforms.map((item) => ({
-      label: segmentLabel(item.key),
+      label: platformLabel(item.key),
       count: item.msgCount,
       pct: item.share * 100,
     })),
@@ -1118,6 +1118,13 @@ function shortId(key) {
 }
 function segmentLabel(key) {
   return TYPE_LABELS[key] ?? String(key ?? '未知')
+}
+function platformLabel(key) {
+  const value = String(key ?? '')
+  const lower = value.toLowerCase()
+  if (lower === 'icqq' || lower === 'qq') return 'QQ'
+  if (lower === 'qqbot' || lower === 'qbot') return 'QQBot'
+  return segmentLabel(value)
 }
 function formatTime(ms) {
   const date = new Date(Number(ms) + 28800000)

@@ -5,7 +5,7 @@ import si from 'systeminformation'
 import { avatar } from '../message-stats/avatar.mjs'
 import { accountLabel } from '../account-label.mjs'
 import { getNodeStats, getPerformance } from './perf.mjs'
-import { num, hasNum, memoryUsed } from './format.mjs'
+import { num, hasNum, memoryUsed, displayAdapterName } from './format.mjs'
 
 const cache = new Map()
 let lastThrottle = null
@@ -302,7 +302,7 @@ async function collectAccounts(deps, sqlite, force) {
     const live = Bot?.bots?.[id]
     const archive = archived.get(id)
     const adapter = live?.adapter || live?.version
-    const adapterName = adapter?.name || adapter?.id || archive?.adapter || '未知适配器'
+    const adapterName = displayAdapterName(adapter?.name || adapter?.id || archive?.adapter || '未知适配器')
     const status = statusMap.get(id)
     const adapterOffline = ['failed', 'disconnected', 'stopped'].includes(status?.state)
     const online = status?.state === 'connected' || status?.state === 'connected-unverified' ||
@@ -456,7 +456,7 @@ export async function collectBase(deps = {}, { force = false } = {}) {
       plugins: deps?.PluginsLoader?.priority?.length ?? 0,
       rules: (deps?.PluginsLoader?.priority ?? []).reduce((n, i) => n + (i.plugin?.rule?.length || 0), 0),
       tasks: deps?.PluginsLoader?.task?.length ?? 0,
-      adapters: (deps?.Bot?.adapter ?? []).map((a) => a?.name || a?.id).filter(Boolean),
+      adapters: (deps?.Bot?.adapter ?? []).map((a) => a?.name || a?.id).filter(Boolean).map(displayAdapterName),
       auxiliary: (deps?.Bot?.adapter ?? []).map((a) => a?.id || a?.name).filter((x) => AUX.has(String(x))),
       renderers: (deps?.renderService?.renderers ? [...deps.renderService.renderers.keys()] : []),
       rss: node.memory.rss, heapUsed: node.memory.heapUsed, heapTotal: node.memory.heapTotal,

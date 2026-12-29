@@ -69,6 +69,33 @@ test('commandStats aggregates handled commands and permission outcomes', (t) => 
   assert.deepEqual({ ...row }, { command_text: '#水群查询', rule_name: '^[#/]水群查询', permission: 'all' })
 })
 
+test('commandStats maps legacy adapter plugin names to display names', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'migao-cmdstats-'))
+  const cfg = settings({ config: root })
+  cfg.media.mode = 'metadata'
+  const db = new Database(root, cfg)
+  t.after(() => {
+    db.close()
+    rmSync(root, { recursive: true, force: true })
+  })
+  const base = { account: { app: '456', bot: '456', self: '456' } }
+  const add = (key, plugin, command, text, rule) => {
+    const id = db.ingest(messageEvent(key, { ...base, content: text })).id
+    db.process({ id, result: 'handled', plugin, command, commandText: text, rule, permission: 'master', master: true })
+  }
+  add('legacy-qbot', 'QQBotAdapter', 'List', '#qbot账号', '^#qbot账号$')
+  add('new-qbot', 'QQBot适配器', 'List', '#qbot账号', '^#qbot账号$')
+  add('legacy-icqq', 'ICQQAdapter', 'List', '#QQ账号', '^#[Qq]+账号$')
+  const result = db.commandStats({ account: '456', from: '0001-01-01', to: db.day(), limit: 10 })
+  assert.equal(result.uniquePlugins, 2)
+  assert.deepEqual(result.plugins.map((x) => ({ plugin: x.plugin, count: x.count })), [
+    { plugin: 'QQBot适配器', count: 2 },
+    { plugin: 'QQ适配器', count: 1 },
+  ])
+  assert.ok(result.commands.some((x) => x.plugin === 'QQBot适配器' && x.count === 2))
+  assert.ok(result.commands.some((x) => x.plugin === 'QQ适配器' && x.count === 1))
+})
+
 test('command stats plugin renders a card and falls back to text', async () => {
   const { default: Plugin } = await import('../../../plugins/system/command-stats.js')
   const old = globalThis.Bot
