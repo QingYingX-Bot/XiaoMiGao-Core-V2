@@ -58,17 +58,20 @@ export class ShotiumBackend {
   render(name, data) {
     return Renderer.withTpl(name, data, async () => {
       if(this.closed)throw new Error('Shotium disposed')
-      if(data.imgType&&!['png','jpeg','webp'].includes(data.imgType))throw Error('Unsupported Shotium image format')
+      const type=data.imgType || 'png'
+      if(data.imgType&&!['png','jpeg','webp'].includes(type))throw Error('Unsupported Shotium image format')
       const html=Renderer.readTpl(data.tplFile)
       if(!html || /<script\b/i.test(html) || /<script\b/i.test(String(data.documentHtml || '')))return false
       const scale = data.scale ?? this.config.scale
       if(scale!==undefined&&!validScale(scale))throw Error('Invalid Shotium scale')
+      // PNG 是无损格式，Shotium 不接受 quality；仅 JPEG/WebP 透传。
+      const quality=type==='png' ? undefined : data.quality
       const child=this.start(),id=++this.sequence
       const file=Renderer.dealTpl(name,{...data,__renderOutputDir:this.paths.html});if(!file)return false
-      const options={file:path.resolve(file),allowFileAccess:true,type:data.imgType || 'png',
+      const options={file:path.resolve(file),allowFileAccess:true,type,
         selector:data.selector || (String(html).includes('id="container"') ? '#container' : 'body'),
         pageGotoParams:{timeout:this.config.timeout ?? 15000},
-        ...(data.quality === undefined ? {} : {quality:data.quality}),
+        ...(quality == null ? {} : {quality}),
         ...(scale === undefined ? {} : {scale}),
         ...(data.viewport === undefined ? {} : {viewport:data.viewport}),
         ...(data.expandViewport === undefined ? {} : {expandViewport:data.expandViewport}),
@@ -84,7 +87,7 @@ export class ShotiumBackend {
         if(payload?.stats && result && typeof result==='object'){
           try{Object.defineProperty(result,'__renderStats',{value:payload.stats,configurable:true})}catch{}
         }
-        if(this.config.debug?.enabled){for(const [i,img] of (Array.isArray(result)?result:[result]).entries())fs.writeFileSync(path.join(this.paths.output,`${Date.now()}-${id}-${i}.${data.imgType||'png'}`),img)}
+        if(this.config.debug?.enabled){for(const [i,img] of (Array.isArray(result)?result:[result]).entries())fs.writeFileSync(path.join(this.paths.output,`${Date.now()}-${id}-${i}.${type}`),img)}
         return result
       }).finally(()=>{if(!this.config.html?.retain)fs.rmSync(file,{force:true})})
     })

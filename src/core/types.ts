@@ -1,4 +1,4 @@
-/** MiGao 公共类型定义；字段命名沿用云崽（TRSS-Yunzai），旧插件零改动 */
+/** MiGao 公共类型定义；字段命名兼容 Mys-plugin 与现有适配器 */
 
 /** 消息元素（segment） */
 export interface Segment {
@@ -191,6 +191,3 @@ export interface PluginMetric {
   last: number
   lastAt: number
 }
-
-/** Legacy type alias. */
-export type JiuLiEvent = MiGaoEvent

@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os'
 import {once} from 'node:events'
 import WebSocket from 'ws'
 const previous=process.cwd(),root=fs.mkdtempSync(join(tmpdir(),'xmg-network-'))
-process.chdir(root);process.env.JIULI_REDIS='memory'
+process.chdir(root);process.env.MIGAO_REDIS='memory'
 fs.mkdirSync('config',{recursive:true});fs.mkdirSync('plugins')
 fs.writeFileSync('config/server.yaml','port: 0\nurl: http://127.0.0.1/\nauth:\n  access_token: fixture-secret-value\n')
 fs.writeFileSync('config/plugins.yaml','file_watch: false\nlog_level: off\n')

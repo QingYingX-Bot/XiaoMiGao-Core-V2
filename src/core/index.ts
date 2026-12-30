@@ -1,5 +1,4 @@
-/** MiGao 内核导出（保留旧导出别名） */
-export { default as JiuLiBot } from './bot.js'
+/** MiGao 内核导出 */
 export { default as BasePlugin } from './plugin.js'
 export { default as cfg } from './config/index.js'
 export { default as util } from './util.js'

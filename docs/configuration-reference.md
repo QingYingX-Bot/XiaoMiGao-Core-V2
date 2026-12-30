@@ -9,6 +9,8 @@
 |字段|默认值|生效|
 |---|---|---|
 |`yunzai.runtime`|`true`|重启|
+|`yunzai.mysWebp`|`true`|重启|
+|`yunzai.mysWebpQuality`|`90`|重启|
 |`yunzai.legacy.proxyAddress`|`null`|重启|
 |`yunzai.legacy.msg_type_count`|`false`|重启|
 

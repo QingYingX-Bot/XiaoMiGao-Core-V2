@@ -14,7 +14,7 @@ function temporary(t) {
   return root
 }
 function cli(root,args,extra={}) {
-  const env={...process.env,MIGAO_RUNTIME_DIR:root,MIGAO_PLUGINS_DIR:'',JIULI_PLUGINS_DIR:'',...extra}
+  const env={...process.env,MIGAO_RUNTIME_DIR:root,MIGAO_PLUGINS_DIR:'',...extra}
   return spawnSync(process.execPath,[path.join(repo,'migao.mjs'),...args],{env,encoding:'utf8'})
 }
 test('CLI generated classes and DSL import in a fresh external instance without registry installation',t=>{
@@ -31,7 +31,7 @@ test('CLI generated classes and DSL import in a fresh external instance without 
 test('CLI create, list, dependency scan and runtime agree on custom plugin roots',async t=>{
   const root=temporary(t),external=path.join(root,'extensions'),env={MIGAO_PLUGINS_DIR:'extensions'}
   assert.equal(pluginRoot(root,env),external)
-  assert.equal(pluginRoot(root,{JIULI_PLUGINS_DIR:'legacy'}),path.join(root,'legacy'))
+  assert.equal(pluginRoot(root,{JIULI_PLUGINS_DIR:'legacy'}),path.join(root,'plugins'))
   assert.equal(cli(root,['create','custom'],env).status,0)
   assert.ok(fs.existsSync(path.join(external,'example/custom.js')))
   assert.equal(fs.existsSync(path.join(root,'plugins')),false)
@@ -84,11 +84,9 @@ test('invalid renderer factories dispose resources even when cleanup throws; val
 test('framework dependency errors point at the actual plugin directory and local checkout',async()=>{
   const {PluginsLoader}=await import('../../../lib/core/loader.js')
   const loader=new PluginsLoader();loader.dir='/tmp/custom-plugins'
-  for(const name of ['migao','jiuli']){
-    const result=loader.describeLoadError(Error(`Cannot find package '${name}' imported from /tmp/custom-plugins/example/test.js`),{name:'example/test.js'})
-    assert.match(result.text,/custom-plugins\/example\/package.json/)
-    assert.match(result.text,/link:/);assert.doesNotMatch(result.text,/pnpm add (migao|jiuli)/)
-  }
+  const result=loader.describeLoadError(Error("Cannot find package 'migao' imported from /tmp/custom-plugins/example/test.js"),{name:'example/test.js'})
+  assert.match(result.text,/custom-plugins\/example\/package.json/)
+  assert.match(result.text,/link:/);assert.doesNotMatch(result.text,/pnpm add migao/)
   assert.match(frameworkDependencyHint('/tmp/custom-plugins/example',repo),/pnpm install/)
 })
 test('MiGao DSL commands execute their renamed handlers',async()=>{

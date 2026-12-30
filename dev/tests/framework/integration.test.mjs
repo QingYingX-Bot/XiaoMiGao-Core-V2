@@ -11,7 +11,7 @@ mkdirSync(join(fixture, 'plugins'), { recursive: true })
 writeFileSync(join(fixture, 'config/plugins.yaml'), 'file_watch: true\nlog_level: off\nreload_restart_on_error: false\n')
 writeFileSync(join(fixture, 'config/server.yaml'), 'port: 0\nurl: http://127.0.0.1/\n')
 process.chdir(fixture)
-process.env.JIULI_REDIS = 'memory'
+process.env.MIGAO_REDIS = 'memory'
 const { default: Bot } = await import('../../../lib/core/bot.js')
 const { injectGlobals } = await import('../../../lib/core/globals.js')
 const { default: cfg } = await import('../../../lib/core/config/index.js')
@@ -197,11 +197,11 @@ test('disabled storage fallback rejects without invoking process shutdown', asyn
   const { Redis, redisInit } = await import('../../../lib/core/redis.js')
   const connect = Redis.prototype.connect
   const fallback = cfg.redis.redis_fallback
-  const mode = process.env.JIULI_REDIS
+  const mode = process.env.MIGAO_REDIS
   const exit = bot.exit
   let exits = 0
   try {
-    delete process.env.JIULI_REDIS
+    delete process.env.MIGAO_REDIS
     Redis.prototype.connect = async () => false
     cfg.redis.redis_fallback = false
     bot.exit = async () => { exits++ }
@@ -211,8 +211,8 @@ test('disabled storage fallback rejects without invoking process shutdown', asyn
     Redis.prototype.connect = connect
     cfg.redis.redis_fallback = fallback
     bot.exit = exit
-    if (mode === undefined) delete process.env.JIULI_REDIS
-    else process.env.JIULI_REDIS = mode
+    if (mode === undefined) delete process.env.MIGAO_REDIS
+    else process.env.MIGAO_REDIS = mode
   }
 })
 test('template failure releases queue and content change invalidates cache',async()=>{

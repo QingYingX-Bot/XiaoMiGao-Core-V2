@@ -261,7 +261,7 @@ test('Z36/Z37 reject malformed scoped grants and ambiguous interpreter aliases',
   assert.throws(()=>checkInstance({apps:[{...app,...patch}]}),/interpreter/)
 })
 
-test('config migrate is removed and legacy jiuli config is ignored', async t=>{
+test('config migrate is removed and stray legacy config files do not affect runtime config', async t=>{
  const {f,run,root}=setup(t)
  const prev=process.env.MIGAO_CONFIG_DIR
  process.env.MIGAO_CONFIG_DIR=root
@@ -271,7 +271,6 @@ test('config migrate is removed and legacy jiuli config is ignored', async t=>{
  run('config check')
  assert.match(run('config migrate',false),/config list\|check\|show\|diff/)
  const cfg=new Cfg()
- assert.deepEqual(cfg.getAllCfg('jiuli'),{})
  assert.equal(cfg.getPerf().metrics,true)
  assert.equal(cfg.getPerf().load_concurrency,'auto')
 })

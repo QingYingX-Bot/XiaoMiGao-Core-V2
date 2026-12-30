@@ -1,16 +1,10 @@
 /**
  * 统一环境变量入口。
- * 当前变量使用 MIGAO_*，旧 XMG_* / JIULI_* 只作为低优先级回退。
+ * 当前变量使用 MIGAO_*；旧 XMG_* 仅作为低优先级回退，JIULI_* 不再读取。
  */
 const fallbacks = {
   MIGAO_RUNTIME_DIR: ['XMG_RUNTIME_DIR'],
-  MIGAO_CONFIG_DIR: ['JIULI_CONFIG_DIR'],
-  MIGAO_PLUGINS_DIR: ['JIULI_PLUGINS_DIR'],
   MIGAO_PROCESS_NAME: ['XMG_PROCESS_NAME'],
-  MIGAO_SESSION: ['JIULI_SESSION'],
-  MIGAO_CHILD: ['JIULI_CHILD'],
-  MIGAO_PID: ['JIULI_PID'],
-  MIGAO_REDIS: ['JIULI_REDIS'],
   MIGAO_FORCE_TTY: ['FORCE_TTY'],
 }
 

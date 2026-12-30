@@ -4,7 +4,7 @@ MiGao 是一个**个人自用项目**，目标是让本机机器人框架稳定�
 
 当前仓库是 [QingYingX-Bot/XiaoMiGao-Core-V2](https://github.com/QingYingX-Bot/XiaoMiGao-Core-V2)，产品名、CLI 和原生包名为 **MiGao / migao**，默认机器人别名为 **米糕**。仓库地址和已有数据键不会因更名自动改变。
 
-## 基于 JiuLi 的更新
+## 当前版本要点
 
 - 品牌和入口统一为 MiGao、`migao`、`migao.mjs` 和默认别名“米糕”，默认跳转地址改为当前 fork。
 - 新实例默认使用 Redis DB9，已有实例配置保持不变。
@@ -14,7 +14,7 @@ MiGao 是一个**个人自用项目**，目标是让本机机器人框架稳定�
 - 增加消息归档、SQLite 统计、动态重算、备份校验和水群榜能力。
 - 统一 Puppeteer 与 Shotium 渲染服务，管理队列、后端选择、模板缓存和进程清理。
 - 改进日志场景显示、长标识缩短、引用预览和敏感输入过滤。
-- 不再提供 `jiuli` 包别名，保留 `JiuLi*` 类名/类型别名和必要的旧配置读取入口，不继续扩大通用兼容范围。
+- 不再提供 `jiuli` 包别名、`JiuLi*` 类名/类型别名或 `JIULI_*` 环境变量回退；兼容范围收敛为 Mys-plugin 实际使用的旧路径和事件接口。
 - 增加本地类型检查、框架回归和文档检查。
 - 版本号独立为 `1.0.0`，移除云崽版本伪装；旧云崽兼容收缩为构建生成的 4 个 `lib/` 最小路径转发和 `plugins/other/update.js`。
 
@@ -63,7 +63,7 @@ node /path/to/XiaoMiGao-Core-V2/migao.mjs init
 node /path/to/XiaoMiGao-Core-V2/migao.mjs start
 ```
 
-多实例必须分别配置运行目录、进程名称、HTTP 端口和 Redis 数据库。`MIGAO_CONFIG_DIR`、`MIGAO_PLUGINS_DIR` 可以覆盖配置和扩展目录。旧 `XMG_*`、`JIULI_*` 变量保留为低优先级回退。
+多实例必须分别配置运行目录、进程名称、HTTP 端口和 Redis 数据库。`MIGAO_CONFIG_DIR`、`MIGAO_PLUGINS_DIR` 可以覆盖配置和扩展目录。旧 `XMG_*` 变量保留为低优先级回退；`JIULI_*` 不再读取。
 
 ## 配置与数据
 

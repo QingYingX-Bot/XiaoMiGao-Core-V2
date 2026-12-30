@@ -5,7 +5,7 @@ const root=fs.mkdtempSync(join(tmpdir(),'xmg-failure-'));process.chdir(root)
 fs.mkdirSync('config',{recursive:true});fs.mkdirSync('plugins')
 fs.writeFileSync('config/plugins.yaml','file_watch: false\nlog_level: off\n')
 fs.writeFileSync('config/server.yaml','port: 0\nurl: http://127.0.0.1/\n')
-process.env.JIULI_REDIS='memory'
+process.env.MIGAO_REDIS='memory'
 const {default:Bot}=await import('../../../lib/core/bot.js')
 const {injectGlobals}=await import('../../../lib/core/globals.js')
 const {default:cfg}=await import('../../../lib/core/config/index.js')

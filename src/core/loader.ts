@@ -25,6 +25,7 @@ import util from './util.js'
 import { isBadgeLogStyle, logger } from './log.js'
 import metrics from './metrics.js'
 import { ensureGlobalSegment } from './segment.js'
+import { convertMysWebpReply, isMysPluginSource } from './mys-webp.js'
 import { runAsLoading } from './loading.js'
 import { beginReload, bumpModuleGeneration, enableModuleReload, endReload, failReload, consumeReloadFailure, noteCrash, registerPluginRoot } from './reload-hooks.js'
 import type { MiGaoEvent, PluginEntry } from './types.js'
@@ -655,10 +656,9 @@ class PluginsLoader {
     if (pkgMatch) {
       const [, name] = pkgMatch
       const dir = rel(pkgMatch[2] || '').split('/').slice(0, 2).join('/')
-      if (name === 'migao' || name === 'jiuli') {
+      if (name === 'migao') {
         const directory = path.resolve(this.dir, file.name.split('/')[0])
-        const legacy = name === 'jiuli' ? '旧包名 jiuli 已不再提供，请把导入改为 migao。\n        ' : ''
-        return { text: head + legacy + `缺少本机框架依赖 ${name}\n        ` + frameworkDependencyHint(directory, fileURLToPath(new URL('../../', import.meta.url))), pkg: true }
+        return { text: head + `缺少本机框架依赖 ${name}\n        ` + frameworkDependencyHint(directory, fileURLToPath(new URL('../../', import.meta.url))), pkg: true }
       }
       return {
         text:
@@ -1589,6 +1589,12 @@ class PluginsLoader {
         else msg = [segment.reply(e.message_id), msg]
       }
 
+      if (isMysPluginSource(e)) {
+        const compat = cfg.getCompat()
+        if (compat.mysWebp !== false)
+          msg = await convertMysWebpReply(msg, compat.mysWebpQuality)
+      }
+
       let res
       const sendStart = Date.now()
       const trace: ReplyTrace = { lines: [], plugin: e.logPlugin }
@@ -2213,7 +2219,7 @@ class PluginsLoader {
    * - `unlink` 不判定（文件已经没了，读不到内容；删除本来就少见，保守处理）。
    */
   private isPluginModule(content: string): boolean {
-    return /extends\s+(plugin|MiGaoPlugin|JiuLiPlugin|BasePlugin|JiuLiBase)\b|definePlugin\s*\(|module\.exports|export\s+default\s+class|export\s+(const|let|var)\s+(rule|apps|task|accept|handler|hooks|socket)\b|export\s*\{[^}]*\b(rule|apps|task|accept|handler)\b|\b(fnc|reg|priority|permission)\s*:/.test(
+    return /extends\s+(plugin|MiGaoPlugin|BasePlugin)\b|definePlugin\s*\(|module\.exports|export\s+default\s+class|export\s+(const|let|var)\s+(rule|apps|task|accept|handler|hooks|socket)\b|export\s*\{[^}]*\b(rule|apps|task|accept|handler)\b|\b(fnc|reg|priority|permission)\s*:/.test(
       content,
     )
   }

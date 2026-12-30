@@ -1,4 +1,4 @@
-/** common 工具（旧插件以 lib/common/common.js 访问） */
+/** common 工具（Mys-plugin 以 lib/common/common.js 访问） */
 import fs from 'node:fs'
 
 /** 发送私聊消息 */

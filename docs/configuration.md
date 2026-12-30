@@ -22,11 +22,11 @@
 
 内置入口由 `plugins.yaml` 选择。`builtin_adapters` 默认 [stdin, mock]，mock 还需要 `MIGAO_MOCK=1`（`MIGAO_MOCK=stdin` 同时开启标准输入事件注入）。`disabled_system` 默认为空数组（内置系统插件全部启用）。两者均按区分大小写的文件名填写，省略 .js，数组整体替换，修改后重启。独立安装的插件不受内置名单限制。数据目录变量和目录结构见[目录说明](storage-layout.md)。
 
-`config/core.yaml → slash_to_hash` 控制消息开头的 `/` 是否自动转为 `#`（默认开启）。`config/compat.yaml → yunzai.runtime` 控制是否为消息挂载 `e.runtime`；`yunzai.legacy` 存放旧云崽插件读取的字段（`proxyAddress`、`msg_type_count`），通过 `cfg.bot` 视图继续暴露（例如 Mys 读取 `cfg.bot.proxyAddress`）。
+`config/core.yaml → slash_to_hash` 控制消息开头的 `/` 是否自动转为 `#`（默认开启）。`config/compat.yaml → yunzai.runtime` 控制是否为消息挂载 `e.runtime`；`yunzai.mysWebp` / `yunzai.mysWebpQuality` 控制 Mys-plugin 回复中的 PNG 图片是否在发送前转成 WebP（默认开启，质量 90，不修改 Mys-plugin 源码）；`yunzai.legacy` 存放 Mys-plugin 读取的兼容字段（`proxyAddress`、`msg_type_count`），通过 `cfg.bot` 视图继续暴露（例如 Mys 读取 `cfg.bot.proxyAddress`）。
 
 `MIGAO_RUNTIME_DIR` 指定实例工作目录。相对运行目录从启动命令所在目录解析一次，CLI 和直接入口向子进程传递绝对路径。`MIGAO_CONFIG_DIR` 指向完整的配置根。相对路径按实例目录解析。使用自定义目录时，将表内的 config 替换成该目录。离线管理、直接启动、PM2、tune 和插件管理使用同一套路径。已有 PM2 文件保持原样，切换实例路径时请核对 cwd、script、进程名和环境。新生成的 PM2 文件从 defaults/pm2.yaml 取模板。
 
-环境变量统一在 `src/bootstrap/env.js` 解析：当前变量为 `MIGAO_RUNTIME_DIR`、`MIGAO_CONFIG_DIR`、`MIGAO_PLUGINS_DIR`、`MIGAO_PROCESS_NAME`、`MIGAO_SESSION`、`MIGAO_REDIS`、`MIGAO_DATA_DIR`、`MIGAO_RUN_DIR`、`MIGAO_LOG_DIR`、`MIGAO_TEMP_DIR`、`MIGAO_RENDERERS_DIR`、`MIGAO_MOCK` 和 `MIGAO_FORCE_TTY`。旧 `XMG_RUNTIME_DIR`、`XMG_PROCESS_NAME`、`JIULI_CONFIG_DIR`、`JIULI_PLUGINS_DIR`、`JIULI_SESSION`、`JIULI_REDIS`、`FORCE_TTY`、`MIGAO_MOCK_STDIN` 以及内部使用的 `JIULI_CHILD`、`JIULI_PID` 仅作低优先级回退，空字符串视为未设置。`MIGAO_CHILD`、`MIGAO_PID`、`MIGAO_STOPPING_PID`、`MIGAO_INSTALL_ROOT` 由框架内部使用。
+环境变量统一在 `src/bootstrap/env.js` 解析：当前变量为 `MIGAO_RUNTIME_DIR`、`MIGAO_CONFIG_DIR`、`MIGAO_PLUGINS_DIR`、`MIGAO_PROCESS_NAME`、`MIGAO_SESSION`、`MIGAO_REDIS`、`MIGAO_DATA_DIR`、`MIGAO_RUN_DIR`、`MIGAO_LOG_DIR`、`MIGAO_TEMP_DIR`、`MIGAO_RENDERERS_DIR`、`MIGAO_MOCK` 和 `MIGAO_FORCE_TTY`。旧 `XMG_RUNTIME_DIR`、`XMG_PROCESS_NAME`、`FORCE_TTY`、`MIGAO_MOCK_STDIN` 仅作低优先级回退；`JIULI_*` 不再读取。空字符串视为未设置。`MIGAO_CHILD`、`MIGAO_PID`、`MIGAO_STOPPING_PID`、`MIGAO_INSTALL_ROOT` 由框架内部使用。
 
 ## 读取和生效
 
@@ -50,7 +50,7 @@ node migao.mjs config diff
 
 list 列出框架已知路径。check 检查 YAML 对象及受管字段和账号结构，不能验证外部服务连通性、账号权限或任意插件自定义字段。show 与 diff 提供脱敏摘要，后者只列有差异的分区。插件配置由插件提供的脱敏摘要函数输出。
 
-框架不提供旧配置/旧数据迁移工具。旧平铺配置文件和旧 `jiuli.yaml` 不再读取，`cfg.jiuli` 固定为空对象；需要旧配置视图时由后续兼容层单独提供。
+框架不提供旧配置/旧数据迁移工具，也不再提供 `cfg.jiuli` 专用兼容视图；`jiuli.yaml` 不属于标准配置分区。
 
 ## 校验和运行边界
 

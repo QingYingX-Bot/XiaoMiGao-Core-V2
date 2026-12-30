@@ -14,7 +14,7 @@ if (process.argv[2] === 'occupied') {
 writeFileSync(join(fixture, 'config/plugins.yaml'), 'file_watch: true\nlog_level: off\n')
 writeFileSync(join(fixture, 'config/server.yaml'), `port: ${occupied?.address().port ?? 0}\nurl: http://127.0.0.1/\n`)
 process.chdir(fixture)
-process.env.JIULI_REDIS = 'memory'
+process.env.MIGAO_REDIS = 'memory'
 const { default: Bot } = await import('../../../lib/core/bot.js')
 const { injectGlobals } = await import('../../../lib/core/globals.js')
 const { setLog } = await import('../../../lib/core/log.js')

@@ -123,14 +123,28 @@ test('ShotiumBackend passes scale from config and request and attaches stats to 
     backend.closed = true
     await backend.dispose().catch(() => {})
   })
-  const first = await backend.render('fixture/default-scale', { tplFile, documentHtml: '<div>one</div>', selector: '#container', imgType: 'png' })
+  const first = await backend.render('fixture/default-scale', { tplFile, documentHtml: '<div>one</div>', selector: '#container', imgType: 'png', quality: 100 })
   assert.ok(Buffer.isBuffer(first))
+  assert.equal(sent.at(-1).options.type, 'png')
   assert.equal(sent.at(-1).options.scale, 2)
+  assert.equal(Object.hasOwn(sent.at(-1).options, 'quality'), false, 'PNG must not receive quality')
   assert.equal(first.__renderStats.failed, 0)
   assert.equal(backend.lastStats.failed, 0)
 
+  await backend.render('fixture/default-png', { tplFile, documentHtml: '<div>default</div>', selector: '#container', quality: 100 })
+  assert.equal(sent.at(-1).options.type, 'png')
+  assert.equal(Object.hasOwn(sent.at(-1).options, 'quality'), false, 'default PNG must not receive quality')
+
   await backend.render('fixture/override-scale', { tplFile, documentHtml: '<div>two</div>', selector: '#container', imgType: 'png', scale: 1.5 })
   assert.equal(sent.at(-1).options.scale, 1.5)
+
+  await backend.render('fixture/jpeg-quality', { tplFile, documentHtml: '<div>jpeg</div>', selector: '#container', imgType: 'jpeg', quality: 80 })
+  assert.equal(sent.at(-1).options.type, 'jpeg')
+  assert.equal(sent.at(-1).options.quality, 80)
+
+  await backend.render('fixture/webp-quality', { tplFile, documentHtml: '<div>webp</div>', selector: '#container', imgType: 'webp', quality: 90 })
+  assert.equal(sent.at(-1).options.type, 'webp')
+  assert.equal(sent.at(-1).options.quality, 90)
 
   assert.equal(await backend.render('fixture/script', { tplFile, documentHtml: '<script>document.body.textContent="x"</script>', selector: '#container' }), false)
   assert.throws(() => new ShotiumBackend({ scale: 0 }), /Invalid Shotium scale/)

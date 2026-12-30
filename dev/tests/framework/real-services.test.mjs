@@ -69,6 +69,7 @@ test('real Shotium worker renders static templates and tiles then exits', {skip:
  ))
  await fs.writeFile('static.html','<html><body><div id="container" style="width:180px;height:180px;background:blue">MiGao</div></body></html>')
  const image=await backend.render('static',{tplFile:'static.html'});assert.ok(Buffer.isBuffer(image));assert.ok(image.length>100)
+ const imageWithQuality=await backend.render('static-quality',{tplFile:'static.html',imgType:'png',quality:100});assert.ok(Buffer.isBuffer(imageWithQuality));assert.ok(imageWithQuality.length>100)
  const tiles=await backend.render('tiles',{tplFile:'static.html',multiPage:true,multiPageHeight:100});assert.equal(tiles.length,2);assert.ok(tiles.every(Buffer.isBuffer))
  const child=backend.child;await backend.dispose();assert.ok(child.exitCode!==null||child.signalCode!==null)
  await assert.rejects(backend.render('late',{tplFile:'static.html'}),/disposed/)

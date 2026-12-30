@@ -43,7 +43,6 @@ export function logical(name, get) {
     const core = get('core')
     return {perf:mergeConfig(core.perf,get('plugins').perf),redis_fallback:get('redis').redis_fallback}
   }
-  if (name === 'jiuli') return {}
   return get(sources[name]?.[0] ?? name)
 }
 export function writeObject(file, data) {

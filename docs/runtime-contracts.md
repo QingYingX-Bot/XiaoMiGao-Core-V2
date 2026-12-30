@@ -6,7 +6,7 @@
 
 源码、依赖和编译操作固定在安装目录；实例 cwd 由 `MIGAO_RUNTIME_DIR` 指定。配置、数据、日志、临时文件相对实例目录。`MIGAO_PROCESS_NAME` 指定 PM2 名称。CLI 安装、编译不再依赖实例目录里是否存在 package.json 或 node_modules。
 
-`MIGAO_CONFIG_DIR`、`MIGAO_PLUGINS_DIR`、`MIGAO_RENDERERS_DIR` 分别覆盖配置、扩展和后端代码目录。环境变量统一由 `src/bootstrap/env.js` 解析，新的 MIGAO 值优先，旧 XMG / JIULI 变量仅作低优先级回退。默认后端代码来自实例 renderers（如果存在），否则来自安装目录；后端配置统一写入实例 `config/renderers/<name>.yaml`。内置后端按同名路径从 defaults/renderers 读取默认值。
+`MIGAO_CONFIG_DIR`、`MIGAO_PLUGINS_DIR`、`MIGAO_RENDERERS_DIR` 分别覆盖配置、扩展和后端代码目录。环境变量统一由 `src/bootstrap/env.js` 解析，新的 MIGAO 值优先，旧 XMG 变量仅作低优先级回退；`JIULI_*` 不再读取。默认后端代码来自实例 renderers（如果存在），否则来自安装目录；后端配置统一写入实例 `config/renderers/<name>.yaml`。内置后端按同名路径从 defaults/renderers 读取默认值。
 
 配置目录与合并规则见[配置指南](configuration.md)。文件读操作不创建配置，初始化开启监听。add/change/unlink 经防抖后重读，解析或校验失败保留有效快照，删除实例覆盖恢复默认。
 
@@ -22,7 +22,7 @@
 |渲染队列与后端契约|src/render/service.ts、contracts.ts、Renderer.ts|core/render（lib/render/index.js、lib/render/Renderer.js）|
 |生命周期与清理|core/lifecycle.ts、resource-scope.ts|Bot.shutdown|
 
-旧 `jiuli` 包名已移除；`MiGaoPlugin`/`MiGaoBot`/`MiGaoEvent` 与 `JiuLi*` 类名/类型别名共用同一实现，不创建第二套服务。Bot 保留 HTTP、文件和旧协议对象的门面；不是为拆文件而重新实现旧协议。已有 Yz 统计键及 Xmg 幂等标记前缀保留，防止更名引起数据割裂或重复重放。
+旧 `jiuli` 包名、`JiuLi*` 类名/类型别名和 `JIULI_*` 环境变量回退已移除；`MiGaoPlugin`/`MiGaoBot`/`MiGaoEvent` 为唯一名称。Bot 仅保留 Mys-plugin 与现有适配器需要的 HTTP、文件和会话对象门面；不是为拆文件而重新实现旧协议。已有 Yz 统计键及 Xmg 幂等标记前缀保留，防止更名引起数据割裂或重复重放。
 
 ## 账号、事件与发送
 
@@ -70,7 +70,7 @@ Level 同路径复用句柄，set/delete/clear 串行；close 等待全部已进
 
 服务默认并发 2、最多 64 个待处理请求，renderer.yaml 的 concurrency/max_pending 可调整；指定后端优先，失败可继续尝试其他满足能力的后端。每模板输出路径串行，避免 HTML 覆盖串图。请求浅拷贝后传入后端。
 
-Puppeteer 支持脚本，配置外部端点时仅 disconnect；自建浏览器才 close。移除了通过 MAC/Redis 静默共享浏览器的隐式行为。Shotium 使用可选依赖 @pixel.js/shotium 0.15.0，在专用 Node 子进程运行；支持静态模板、PNG/JPEG/WebP、分片、`scale`（默认 2），有超时和自有子进程回收。含 script 模板不回落到静态后端；模板含 iframe/object/embed 或 Shotium 报错、子资源失败时自动回退 Puppeteer，并记住模板（Worker 进程级故障除外）。应用层渲染缓存按渲染内容与输出选项哈希，支持内存 LRU 与可选磁盘缓存，见 [渲染统计](render-stats.md)。协议依据 [Shotium SDK](https://github.com/sj817/shotium/blob/main/apps/typescript/README.zh.md)，另有真实引擎验证。
+Puppeteer 支持脚本，配置外部端点时仅 disconnect；自建浏览器才 close。移除了通过 MAC/Redis 静默共享浏览器的隐式行为。Shotium 使用可选依赖 @pixel.js/shotium 0.15.0，在专用 Node 子进程运行；支持静态模板、PNG/JPEG/WebP、分片、`scale`（默认 2），PNG 请求会自动忽略 `quality`（仅 JPEG/WebP 透传），有超时和自有子进程回收。含 script 模板不回落到静态后端；模板含 iframe/object/embed 或 Shotium 报错、子资源失败时自动回退 Puppeteer，并记住模板（Worker 进程级故障除外）。应用层渲染缓存按渲染内容与输出选项哈希，支持内存 LRU 与可选磁盘缓存，见 [渲染统计](render-stats.md)。协议依据 [Shotium SDK](https://github.com/sj817/shotium/blob/main/apps/typescript/README.zh.md)，另有真实引擎验证。
 
 关闭服务拒绝新请求并等待工作，遍历后端释放，最后关闭模板 watcher。任意自定义后端也须满足 RenderBackend 契约；健康状态中的已加载不等于浏览器已启动，首次渲染才实际启动引擎。
 

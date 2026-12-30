@@ -150,6 +150,8 @@ export function validateConfig(name: string, value: any, file: string) {
     if (value.yunzai === null) bad('compat.yunzai')
     object(value.yunzai,'compat.yunzai')
     boolean(value.yunzai,'runtime')
+    boolean(value.yunzai,'mysWebp')
+    integer(value.yunzai,'mysWebpQuality',1,100)
     if (value.yunzai?.legacy === null) bad('compat.yunzai.legacy')
     object(value.yunzai?.legacy,'compat.yunzai.legacy')
     const legacy = value.yunzai?.legacy ?? {}

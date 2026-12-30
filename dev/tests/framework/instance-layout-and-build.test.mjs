@@ -93,7 +93,7 @@ test('Z88 config and plugin destinations cannot overlap each other or protected 
   const root=fixture(t)
   fs.mkdirSync(path.join(root,'defaults'))
   fs.symlinkSync(path.join(root,'defaults'),path.join(root,'alias'))
-  for (const key of ['MIGAO_CONFIG_DIR','MIGAO_PLUGINS_DIR','JIULI_CONFIG_DIR','JIULI_PLUGINS_DIR']) {
+  for (const key of ['MIGAO_CONFIG_DIR','MIGAO_PLUGINS_DIR']) {
     for (const value of ['src','defaults','alias/new','runtime/cache/new','data/new'])
       assert.throws(()=>runtimePaths(root,{[key]:value}),/Overlapping/)
   }

@@ -1,4 +1,4 @@
-/** 插件基类：兼容云崽 `extends plugin`，也是 MiGao 原生类形态插件的基类 */
+/** 插件基类：兼容 Mys-plugin 的 `extends plugin`，也是 MiGao 原生类形态插件的基类 */
 import type { MiGaoEvent, PluginOptions, Rule, Task, HandlerConfig } from './types.js'
 
 const stateArr: Record<string, Record<string, any>> = {}

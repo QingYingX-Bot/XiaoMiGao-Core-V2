@@ -4,6 +4,9 @@
 
 ## [未发布]
 
+- 修复 Shotium 适配层对 PNG 请求透传 `quality` 导致渲染报错并回退 Puppeteer 的问题；PNG 忽略 `quality`，JPEG/WebP 保持透传。
+- 增加 Mys-plugin 回复图片兼容转换：仅对 `Mys-plugin` 来源的 PNG 图片在发送前转成 WebP，可通过 `config/compat.yaml → yunzai.mysWebp` 关闭。
+- 移除 `JiuLi*` 类名/类型别名、`jiuli` 配置特殊分支及 `JIULI_*` 环境变量回退；兼容范围收敛为 Mys-plugin 实际使用的旧路径与事件接口。
 - ICQQ 适配器新增 `#ICQQ` / `#icq` / `#icqq 统计` 状态块（版本、协议版本/设备、连接状态、运行时长与收发统计），并新增 `#ICQQ帮助` / `#icqq help`。
 - 适配器命令权限收敛：ICQQ 的 `#QQ账号`、`#QQ配置`、`#ICQQ`、`#ICQQ帮助`、`#Bot上线` 与 QQBot 的 `#QQBot`、`#QQBot帮助`、`#QQBot账号`、`#QQBot配置`、`#QQBot测试` 及管理命令全部跟随各自 `permission`（默认 `master`，即仅主人）；普通用户只保留 `#米糕绑定` / `#米糕接受绑定`（含群绑定）绑定流程。新增 QQBot 状态总览 `#QQBot`。
 - 适配器命令整理：ICQQ 与 QQBot 的 `#QQ账号`/`#QQBot账号` 改为脱敏摘要（QQ 号、AppID 遮挡，带启用/在线状态），新增只读 `#QQ配置`/`#QQBot配置`；移除 `#QQ设置`、`#QQ签名`、`#QQBot设置<账号>:<凭据>` 等聊天内凭据指令（凭据只在 `node migao.mjs` CLI 配置）；`#QQBot自动审批` 权限跟随 `permission`。

@@ -16,7 +16,7 @@ for (const mode of ['restart','failure','cap']) test(`supervisor propagates ${mo
  if(${JSON.stringify(mode)}==='cap'||pids.length===1)process.exit(255);
  process.on('SIGTERM',()=>process.exit(0));setInterval(()=>{},1000);console.log('CHILD_READY');
  }else{const {supervise}=await import(${JSON.stringify(startURL)});await supervise()}`)
- const child=spawn(process.execPath,[script],{cwd:root,env:{...process.env,MIGAO_CHILD:'',JIULI_CHILD:''},stdio:['ignore','pipe','pipe']})
+ const child=spawn(process.execPath,[script],{cwd:root,env:{...process.env,MIGAO_CHILD:''},stdio:['ignore','pipe','pipe']})
  const exited=once(child,'exit',{signal:t.signal});let output=''
  t.after(()=>{child.kill('SIGKILL');if(fs.existsSync(counter))for(const pid of JSON.parse(fs.readFileSync(counter))){try{process.kill(pid,'SIGKILL')}catch{}}fs.rmSync(root,{recursive:true,force:true})})
  child.stderr.on('data',d=>output+=d)

@@ -1,6 +1,6 @@
 # MiGao 扩展开发契约
 
-这里说明框架扩展接口。新代码从 `migao` 或 `migao/core` 导入；`JiuLi*` 类名/类型别名保留，旧 `jiuli` 包名不再提供。
+这里说明框架扩展接口。新代码从 `migao` 或 `migao/core` 导入；兼容范围仅保留 Mys-plugin 实际使用的旧接口，不提供 `JiuLi*` 别名或旧 `jiuli` 包名。
 
 ```js
 import { MiGaoPlugin } from 'migao'

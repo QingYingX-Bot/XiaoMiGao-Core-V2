@@ -1,7 +1,7 @@
 import { ensurePm2Config } from '../../../src/bootstrap/instance-config.js'
 import { validateConfig } from './validate.js'
 /**
- * 配置中心（兼容云崽 config 形态）
+ * 配置中心（兼容 Mys-plugin 使用的 config 形态）
  * cfg 是 Proxy：未定义的属性回落为 getAllCfg(prop)，即 default_config 与用户配置的合并结果。
  */
 import fs from 'node:fs'
@@ -227,7 +227,7 @@ export class Cfg {
     return JSON.parse(fs.readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')).version
   }
 
-  /** 云崽（Yunzai）插件兼容开关（config/compat.yaml → yunzai） */
+  /** Mys-plugin 兼容开关（config/compat.yaml → yunzai） */
   getCompat() {
     return this.getAllCfg('compat').yunzai || {}
   }

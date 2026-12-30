@@ -1,5 +1,5 @@
 import { runtimePaths } from '../../src/bootstrap/paths.js'
-/** 全局变量注入；云崽插件顶层代码直接依赖这些全局，必须在任何插件 import 之前完成 */
+/** 全局变量注入；Mys-plugin 顶层代码依赖这些全局，必须在任何插件 import 之前完成 */
 import { fileURLToPath } from 'node:url'
 import { pluginRoot } from '../../src/bootstrap/plugin-paths.js'
 import { logger } from './log.js'

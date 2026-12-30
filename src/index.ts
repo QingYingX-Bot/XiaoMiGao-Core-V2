@@ -2,7 +2,7 @@ import { pluginData } from '../src/bootstrap/paths.js'
 export { runtimePaths, pluginData } from '../src/bootstrap/paths.js'
 /**
  * MiGao 原生插件 API（`import { ... } from 'migao'`）
- * 三种形态并存：旧插件 extends plugin、原生类 extends MiGaoPlugin、原生 DSL definePlugin。
+ * 三种形态并存：Mys 兼容 extends plugin、原生类 extends MiGaoPlugin、原生 DSL definePlugin。
  */
 import fs from 'node:fs'
 import { sep as pathSeparator } from 'node:path'
@@ -13,7 +13,6 @@ import { logger, chalk, writeTerminalNotice } from './core/log.js'
 import cfg from './core/config/index.js'
 
 export type {
-  JiuLiEvent,
   Rule,
   Task,
   HandlerConfig,
@@ -240,7 +239,6 @@ export function definePlugin(options: DefinePluginOptions) {
 /** 默认导出：常用 API 集合，方便 `import migao from 'migao'` */
 export default {
   MiGaoPlugin,
-  JiuLiPlugin: MiGaoPlugin,
   definePlugin,
   command,
   task,
@@ -256,5 +254,4 @@ export default {
 export { RuntimeContext, accountKey, conversationKey } from './core/runtime-context.js'
 export type { AccountRef, AccountDriver, EventEnvelope, SendRequest, SendResult, DispatchResult } from './core/runtime-context.js'
 
-export { MiGaoPlugin as JiuLiPlugin }
-export type { JiuLiEvent as MiGaoEvent } from './core/types.js'
+export type { MiGaoEvent } from './core/types.js'

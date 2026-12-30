@@ -1,4 +1,4 @@
-/** 跨插件 handler 总线（兼容云崽 Handler） */
+/** 跨插件 handler 总线（兼容 Mys-plugin 使用的 Handler 形态） */
 import { logger } from './log.js'
 import util from './util.js'
 
