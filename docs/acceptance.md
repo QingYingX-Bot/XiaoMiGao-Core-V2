@@ -8,6 +8,7 @@
 - SQLite 统计库结构版本为 7，包含历史 schema 升级路径和升级前备份。
 - 当前独立适配器插件为 QQBot-Plugin 与 ICQQ-Plugin，各自维护仓库与锁文件，不随核心仓库提交。
 - 仓库不保留 GitHub Actions 工作流或自动发布配置。
+- 当前 QQBot / ICQQ 交叉状态查询已完成实机确认：任一适配器会话均可查询两个适配器各自的全部账号状态，不按消息来源账号误查。管理命令权限仍分别跟随插件配置。
 - 本地回归入口为 `npm test`、`npm run test:framework` 和 `npm run docs:check`。
 
 ## 覆盖范围
