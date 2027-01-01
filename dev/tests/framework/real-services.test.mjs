@@ -75,6 +75,27 @@ test('real Shotium worker renders static templates and tiles then exits', {skip:
  await assert.rejects(backend.render('late',{tplFile:'static.html'}),/disposed/)
 })
 
+test('real Shotium captures #container from rendered HTML of wrapper templates', {skip:process.env.MIGAO_TEST_SHOTIUM!=='1',timeout:20000},async t=>{
+ const previous=process.cwd(),dir=await fs.mkdtemp(join(tmpdir(),'migao-shotium-wrap-'));process.chdir(dir)
+ const {ShotiumBackend}=await import('../../../renderers/shotium/index.js')
+ const {default:Renderer}=await import('../../../lib/render/Renderer.js')
+ const sharp=(await import('sharp')).default
+ const backend=new ShotiumBackend({timeout:5000})
+ t.after(()=>finishFixture(
+   ()=>backend.dispose(), ()=>removeShotiumTestRuntime(backend), ()=>Renderer.dispose(),
+   ()=>process.chdir(previous), ()=>fs.rm(dir,{recursive:true,force:true})
+ ))
+ // 包装模板本身不含 #container，容器只存在于渲染结果中，且比 body 宽。
+ await fs.writeFile('wrapper.html','{{@renderedHtml}}')
+ const renderedHtml='<html><body style="margin:0;width:120px"><div id="container" style="width:200px;height:80px;background:blue">MiGao</div></body></html>'
+ const wrapped=await backend.render('wrap',{tplFile:join(dir,'wrapper.html'),renderedHtml,imgType:'png'})
+ assert.equal((await sharp(wrapped).metadata()).width,200)
+ // 普通模板没有 #container 时仍截 body。
+ await fs.writeFile('plain.html','<html><body style="margin:0;width:120px;height:80px;background:green">MiGao</body></html>')
+ const plain=await backend.render('plain',{tplFile:join(dir,'plain.html'),imgType:'png'})
+ assert.equal((await sharp(plain).metadata()).width,120)
+})
+
 test('closeout: real browser recovers from render timeout and crash, and initialization stop cannot reopen it',{skip:!process.env.MIGAO_TEST_BROWSER,timeout:45000},async t=>{
  const previous=process.cwd(),dir=await fs.mkdtemp(join(tmpdir(),'migao-browser-fault-'));process.chdir(dir)
  const {default:Puppeteer}=await import('../../../renderers/puppeteer/lib/puppeteer.js')

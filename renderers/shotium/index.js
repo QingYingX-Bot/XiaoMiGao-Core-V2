@@ -8,6 +8,13 @@ import { stopChild } from '../../lib/core/process-child.js'
 function workerAlive(child) {
   return !!child?.pid && child.exitCode == null && child.signalCode == null
 }
+const containerAttribute=/<[^>]*\sid\s*=\s*(?:"container"|'container'|container(?=[\s/>]))/i
+function captureSelector(data,html){
+  if(data.selector)return data.selector
+  // 包装模板（例如只含 {{@renderedHtml}} 的模板）的 #container 只出现在渲染结果里。
+  const markup=[html,data.__preparedTpl?.html,data.renderedHtml,data.documentHtml]
+  return markup.some(value=>typeof value==='string'&&containerAttribute.test(value)) ? '#container' : 'body'
+}
 function validScale(value) {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0.01 && value <= 8
 }
@@ -69,7 +76,7 @@ export class ShotiumBackend {
       const child=this.start(),id=++this.sequence
       const file=Renderer.dealTpl(name,{...data,__renderOutputDir:this.paths.html});if(!file)return false
       const options={file:path.resolve(file),allowFileAccess:true,type,
-        selector:data.selector || (String(html).includes('id="container"') ? '#container' : 'body'),
+        selector:captureSelector(data,html),
         pageGotoParams:{timeout:this.config.timeout ?? 15000},
         ...(quality == null ? {} : {quality}),
         ...(scale === undefined ? {} : {scale}),
