@@ -763,7 +763,7 @@ export class AdapterHub {
       const snapshot = await connection.request('snapshot', undefined, 10000)
       proxy.applySnapshot(snapshot)
       await this.pushCross(source)
-      this.bot.makeLog?.('mark', `适配器进程已连接 · ${proxy.name}(${proxy.id}) · 账号 ${snapshot?.accounts?.length || 0} 个`, 'Adapter')
+      this.bot.makeLog?.('info', `适配器进程已连接 · ${proxy.name}(${proxy.id}) · pid=${snapshot?.adapter?.pid ?? '?'} · 账号 ${snapshot?.accounts?.length || 0} 个`, 'Adapter')
     } catch (error) {
       proxy.connected = false
       if (this.connections.get(source) === connection) this.connections.delete(source)
@@ -869,7 +869,19 @@ export class AdapterHub {
       bot._lastEventRef = event.eventRef
       bot._lastMessageId = data.message_id
     }
-    await this.bot.em(name, data)
+    const dispatched = this.bot.em(name, data)
+    /**
+     * 消息类事件只等 Core 接收并入队，不等插件处理完成：
+     * 扫码登录这类长任务可能持续数分钟，继续等待会触发适配器 30 秒 ack 超时，
+     * 还会阻塞同一适配器后续事件。同一会话的顺序仍由 RuntimeContext 队列保证。
+     */
+    if (/^(message|notice|request)(\.|$)/.test(name)) {
+      void Promise.resolve(dispatched).catch(error => {
+        this.bot.makeLog?.('error', ['事件分发失败', name, (error as any)?.message || error], 'Adapter')
+      })
+      return
+    }
+    await dispatched
   }
 
   private shouldSkipDuplicate(source: string, event: any) {

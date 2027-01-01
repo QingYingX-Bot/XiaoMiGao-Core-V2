@@ -118,7 +118,8 @@ export class RemoteStatistics {
   admit(id: any) { return this.write('admit', { id }, 3000, 1) }
   process(data: any) { return this.write('process', { data }, 5000, 2) }
   markDequeued(id: any) { return this.write('markDequeued', { id }, 1000, 1) }
-  takeCounts(id: any) { return this.write('takeCounts', { id }, 1000, 1) }
+  takeCounts(id: any, log?: any) { return this.write('takeCounts', { id, log }, 1000, 1) }
+  logStats(origin: any, line: string) { return this.write('logStats', { origin, line }, 1000, 1) }
   renderEvent(data: any) { return this.write('renderEvent', { data }, 5000, 1) }
 
   private query(method: string, options: any = {}, withAliases = false) {

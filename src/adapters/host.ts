@@ -12,7 +12,7 @@ import { ResourceScope } from '../core/resource-scope.js'
 import { injectGlobals, injectRedis } from '../core/globals.js'
 import cfg from '../core/config/index.js'
 import util from '../core/util.js'
-import { logger, setLog, setLogDir } from '../core/log.js'
+import { logger, setLog, setLogDir, setLogProcess } from '../core/log.js'
 import { redisInit } from '../core/redis.js'
 import { createStorage } from '../storage/redis/index.js'
 import { RemoteStatistics } from '../statistics/remote.js'
@@ -371,6 +371,12 @@ export class AdapterHostBridge {
     this.signal = signal
   }
 
+  /** Host 自身日志统一写 process:<source>，不污染 Core 的 framework。 */
+  private log(level: string, message: any) {
+    const id = this.source === 'icqq' ? 'ICQQ' : 'QQBot'
+    this.bot.makeLog?.(level, message, id, false, `process:${this.source}`)
+  }
+
   async startServer() {
     const files = hostPaths(this.source, this.paths)
     await fsp.mkdir(files.directory, { recursive: true, mode: 0o700 })
@@ -385,7 +391,7 @@ export class AdapterHostBridge {
       onConnection: connection => {
         const previous = this.core
         this.core = connection
-        this.bot.makeLog?.('mark', `Core 已连接到 ${this.source.toUpperCase()} 适配器进程`, 'Adapter')
+        this.log('info', 'Core 已连接')
         if (previous && previous !== connection) previous.destroy()
         connection.once('close', () => {
           if (this.core === connection) this.core = undefined
@@ -498,7 +504,7 @@ export class AdapterHostBridge {
     const statusMap = new Map(statuses.map((item: any) => [String(item.appid), item]))
     const accounts = accountsConfig.map((account: any) => this.snapshotAccountQqbot(account, statusMap.get(String(account.appid))))
     return {
-      adapter: { id: adapter.id, name: adapter.name, version: adapter.version, path: adapter.path, sep: adapter.sep, source: this.source },
+      adapter: { id: adapter.id, name: adapter.name, version: adapter.version, path: adapter.path, sep: adapter.sep, source: this.source, pid: process.pid },
       accounts,
       statuses,
       source: this.source,
@@ -571,7 +577,7 @@ export class AdapterHostBridge {
           }, 30000)
           this.eventQueue.shift()
         } catch (error) {
-          this.bot.makeLog?.('warn', ['事件确认失败，稍后重试', event.name, (error as any)?.message || error], 'Adapter')
+          this.log('warn', ['事件确认失败，稍后重试', event.name, (error as any)?.message || error])
           if (this.flushTimer) clearTimeout(this.flushTimer)
           this.flushTimer = setTimeout(() => { this.flushTimer = undefined; void this.flushEvents() }, 1000)
           this.flushTimer.unref?.()
@@ -614,7 +620,7 @@ export class AdapterHostBridge {
       this.qqbotConfigModule = configModule
       this.qqbotOperations = operationsModule
       try { this.closeAdmin = await adminModule.startAdmin(adapter) } catch (error) {
-        this.bot.makeLog('warn', ['QQBot 管理通道启动失败', (error as any)?.message || error], 'QQBot')
+        this.log('warn', ['QQBot 管理通道启动失败', (error as any)?.message || error])
       }
       await this.loadCurrentAdapter()
       this.watchQqbotConfig()
@@ -635,7 +641,7 @@ export class AdapterHostBridge {
     try {
       await adapter.load(this.adapterAbort.signal, { timeoutMs: 60000 })
     } catch (error) {
-      this.bot.makeLog('error', ['适配器加载失败', (error as any)?.message || error], this.source === 'icqq' ? 'ICQQ' : 'QQBot')
+      this.log('error', ['适配器加载失败', (error as any)?.message || error])
     }
     this.bot.lifecycle.state = 'ready'
     this.bot.emit('online')
@@ -683,7 +689,7 @@ export class AdapterHostBridge {
         if (changed) await this.reloadIcqq()
         else this.publishSnapshot()
       } catch (error) {
-        this.bot.makeLog('warn', ['ICQQ 配置重读失败，保留旧配置', (error as any)?.message || error], 'ICQQ')
+        this.log('warn', ['ICQQ 配置重读失败，保留旧配置', (error as any)?.message || error])
       }
     }
     const watcher = fs.watchFile(file, { interval: 1000, persistent: false }, () => { void onChange() })
@@ -707,7 +713,7 @@ export class AdapterHostBridge {
         }
         this.publishSnapshot()
       } catch (error) {
-        this.bot.makeLog('warn', ['QQBot 配置重读失败，保留旧配置', (error as any)?.message || error], 'QQBot')
+        this.log('warn', ['QQBot 配置重读失败，保留旧配置', (error as any)?.message || error])
       }
     }
     fs.watchFile(file, { interval: 1000, persistent: false }, () => { void onChange() })
@@ -718,10 +724,10 @@ export class AdapterHostBridge {
     if (method === 'snapshot') {
       try {
         const snapshot = this.buildSnapshot()
-        this.bot.makeLog?.('debug', ['生成适配器快照', snapshot.accounts?.length || 0, '个账号'], 'Adapter')
+        this.log('debug', ['适配器快照已生成', '账号', snapshot.accounts?.length || 0])
         return snapshot
       } catch (error) {
-        this.bot.makeLog?.('error', ['生成适配器快照失败', error], 'Adapter')
+        this.log('error', ['生成适配器快照失败', error])
         throw error
       }
     }
@@ -949,6 +955,7 @@ export async function startAdapterHost(source: string): Promise<void> {
   const installRoot = fileURLToPath(new URL('../../', import.meta.url))
   process.chdir(runtimeDirectory(installRoot))
   const paths = runtimePaths()
+  setLogProcess(source === 'icqq' ? 'icqq' : 'qqbot')
   setLogDir(paths.logs)
   setLog()
   cfg.initCfg()
@@ -991,9 +998,9 @@ export async function startAdapterHost(source: string): Promise<void> {
 
   try {
     await bridge.loadAdapter()
-    logger.mark(`[${source.toUpperCase()}] 独立适配器进程已就绪`)
+    logger.mark(`独立适配器进程已就绪 · pid=${process.pid}`)
   } catch (error) {
-    logger.error(`[${source.toUpperCase()}] 适配器进程启动失败`, error)
+    logger.error('适配器进程启动失败', error)
     await stop(1)
   }
 }

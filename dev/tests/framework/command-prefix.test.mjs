@@ -42,8 +42,54 @@ test('ops commands require #', () => {
   const recall = new RecallReply()
   for (const msg of ['#关机', '#停机']) assert.equal(matches(restart, msg), true, msg)
   for (const msg of ['关机', '停机']) assert.equal(matches(restart, msg), false, msg)
+  for (const msg of ['#重启', '#重启 all', '#重启 全部', '#重启 icqq', '#重启 qq', '#重启 qqbot', '#重启 qb', '#重启 stats', '#重启 统计', '#重启all', '#重启ICQQ', '#重启qq', '#重启qqbot', '#重启qb', '#重启stats', '#重启统计'])
+    assert.equal(matches(restart, msg), true, msg)
+  for (const msg of ['重启', '#重启foo', '#重启不知道', '#重启更新', '#重启foo bar']) assert.equal(matches(restart, msg), false, msg)
   assert.equal(matches(recall, '#撤回'), true)
   assert.equal(matches(recall, '撤回'), false)
+})
+
+test('unknown restart target returns usage without touching process manager', async () => {
+  const replies = []
+  const restart = new Restart({
+    msg: '#重启 foo',
+    reply: async (msg) => { replies.push(msg) },
+  })
+  assert.equal(await restart.restart(), true)
+  assert.match(replies[0], /用法：#重启/)
+})
+
+test('restart all stores restart notice and launches detached CLI', async () => {
+  const { util } = await import('migao/core')
+  const originalCmdStart = util.cmdStart
+  const calls = []
+  const stored = []
+  const previousBot = globalThis.Bot
+  util.cmdStart = (cmd, args, opts) => {
+    calls.push({ cmd, args, opts })
+    return { on() {}, unref() {} }
+  }
+  globalThis.Bot = {
+    storage: {
+      framework: () => ({
+        set: async (key, value, opts) => { stored.push({ key, value, opts }) },
+        delete: async () => {},
+      }),
+      ttl: { restart_notice_ttl: 60000, lifecycle_state_ttl: 60000 },
+    },
+    getTimeDiff: () => '0秒',
+  }
+  try {
+    const replies = []
+    const restart = new Restart({ msg: '#重启 all', self_id: 'bot', user_id: 'u', group_id: 'g', reply: async (msg) => { replies.push(msg) } })
+    assert.equal(await restart.restart(), true)
+    assert.ok(replies.some(msg => String(msg).includes('开始重启全部进程')))
+    assert.equal(stored.length, 1)
+    assert.ok(calls.some(call => call.args.includes('rs') && call.args.includes('--all') && call.opts?.stdio === 'ignore'))
+  } finally {
+    util.cmdStart = originalCmdStart
+    globalThis.Bot = previousBot
+  }
 })
 
 test('slash to hash conversion is a core option and defaults on', async () => {

@@ -38,7 +38,7 @@ export function validateConfig(name: string, value: any, file: string) {
     if (!value.log_channels || typeof value.log_channels !== 'object' || Array.isArray(value.log_channels)) bad('log_channels')
     const logChannels = value.log_channels as Record<string, any>
     for (const [channel, conf] of Object.entries(logChannels)) {
-      if (!['framework','stats','adapter','sdk'].includes(channel)) bad('log_channels')
+      if (!['framework','process','stats','adapter','sdk'].includes(channel)) bad('log_channels')
       if (conf === false || conf === 'off') continue
       if (!conf || typeof conf !== 'object' || Array.isArray(conf)) bad(`log_channels.${channel}`)
       for (const [key, level] of Object.entries(conf)) {

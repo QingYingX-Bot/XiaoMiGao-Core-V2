@@ -1,5 +1,5 @@
 import { timings } from '../statistics/timings.js'
-import { delta, messageLine, receiveTiming, replyLogs, type ReplyTrace } from '../statistics/log-counts.js'
+import { delta, messageLine, replyLogs, type ReplyTrace } from '../statistics/log-counts.js'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { MutationQueue } from './mutation-queue.js'
 import { CountStore } from './count-store.js'
@@ -896,7 +896,7 @@ class PluginsLoader {
         if (skipped && saved) {
           const origin = util.describeOrigin(e, true)
           const line = messageLine({ ...skipped, ...saved.group }, false, e.__statReason)
-          util.makeLog('debug', origin ? [origin, line] : line, 'Stats')
+          await stats?.logStats?.(origin, line)
         }
         const counts = saved?.commands
         if (counts && !e.__privateLog)
@@ -931,7 +931,7 @@ class PluginsLoader {
     e.__statCommandText = this.commandToken(e)
     /** 被「只响应主人」静默跳过：不包 reply、不挂 runtime、不打收发日志 */
     if (e.__skipDeal) { e.__statReason='scope';return }
-    const dispatch = performance.now()
+    const dispatch = Date.now()
     const stats = (globalThis as any).Bot?.statistics
     let pending = !!e.__statId && typeof stats?.admit === 'function'
     let admission = 0
@@ -999,8 +999,11 @@ class PluginsLoader {
     }
     if (!commandOnly) logReceive()
     if (pending && !lazy) await admit()
-    if (e.__statId && (util.isLogLevelEnabled('debug') || timings.hasSubscribers)) {
-      const counts = await (globalThis as any).Bot?.statistics?.takeCounts?.(e.__statId)
+    if (e.__statId && (util.isLogLevelEnabled('info', 'Stats') || timings.hasSubscribers)) {
+      const statsLog = util.isLogLevelEnabled('info', 'Stats')
+        ? { origin, dispatch, admission, reason: allowed ? undefined : 'limit' }
+        : undefined
+      const counts = await (globalThis as any).Bot?.statistics?.takeCounts?.(e.__statId, statsLog)
       if (counts?.trace && timings.hasSubscribers) {
         const t = counts.trace
         const sample: Record<string, number> = {}
@@ -1009,8 +1012,6 @@ class PluginsLoader {
         if (admission > 0) sample['准入'] = admission
         if (Object.keys(sample).length) timings.publish(sample)
       }
-      if (counts && util.isLogLevelEnabled('debug', 'Stats')) util.makeLog('debug', addOrigin(messageLine(counts, false, allowed ? undefined : 'limit') +
-        receiveTiming(counts.trace, dispatch, admission)), 'Stats')
     }
     const recentItem = {
       time: Date.now(),
@@ -1585,7 +1586,7 @@ class PluginsLoader {
         }`),
         'Msg',
       )
-      for (const line of trace.lines) util.makeLog('debug', addOrigin(line), 'Stats')
+      for (const line of trace.lines) util.makeLog('info', addOrigin(line), 'Stats')
       this.pushRecent(this.recent.send, {
         time: Date.now(),
         scene: targetPlain,

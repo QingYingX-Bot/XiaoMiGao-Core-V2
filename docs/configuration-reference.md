@@ -66,9 +66,11 @@
 |`log_rule_length`|`80`|重启|
 |`log_retention_days`|`7`|热读|
 |`log_channels.framework.console`|`"info"`|热读|
-|`log_channels.framework.file`|`"debug"`|热读|
-|`log_channels.stats.console`|`"warn"`|热读|
-|`log_channels.stats.file`|`"debug"`|热读|
+|`log_channels.framework.file`|`"info"`|热读|
+|`log_channels.process.console`|`"info"`|热读|
+|`log_channels.process.file`|`"info"`|热读|
+|`log_channels.stats.console`|`"info"`|热读|
+|`log_channels.stats.file`|`"info"`|热读|
 |`log_channels.adapter.console`|`"info"`|热读|
 |`log_channels.adapter.file`|`"debug"`|热读|
 |`log_channels.sdk.console`|`"warn"`|热读|

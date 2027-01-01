@@ -229,7 +229,8 @@ test('loader records only the final handled rule metadata and permission reason'
 test('loader appends command token to hit log and keeps message stats debug separate', async (t) => {
   const { PluginsLoader } = await import('../../../lib/core/loader.js')
   const { default: Plugin } = await import('../../../lib/core/plugin.js')
-  const { setLog, logger } = await import('../../../lib/core/log.js')
+  const { setLog, logger, writeLog } = await import('../../../lib/core/log.js')
+  const { messageLine } = await import('../../../lib/statistics/log-counts.js')
   const previousLevel = logger.getLevel()
   setLog('debug')
   logger.setWriteFile(false)
@@ -263,10 +264,18 @@ test('loader appends command token to hit log and keeps message stats debug sepa
   const admitted = []
   globalThis.Bot = { statistics: {
     admit: async id => { admitted.push(id) },
-    takeCounts(id) {
+    takeCounts(id, log) {
       if (received.has(id)) return
       received.add(id)
-      return { day: '今日', scene: 'private', total: id, conversation: id }
+      const row = { day: '今日', scene: 'private', total: id, conversation: id }
+      if (log) {
+        const line = messageLine(row, false, log.reason)
+        writeLog('info', 'Stats', log.origin ? [log.origin, line] : line)
+      }
+      return row
+    },
+    logStats: async (origin, line) => {
+      writeLog('info', 'Stats', origin ? [origin, line] : line)
     },
     process: async ({ result }) => result === 'handled' ? { commands: { day: '今日', total: 10, calls: 5 } } : {},
   } }
@@ -362,7 +371,9 @@ test('worker returns transaction counts for delayed dispatch, replies, duplicate
   await s.start()
   const d = await capture('d')
   await s.admit(d.id)
-  assert.equal(s.takeCounts(d.id), undefined)
+  const dCounts = s.takeCounts(d.id)
+  assert.ok(dCounts.trace)
+  assert.equal(messageLine(dCounts, false), '收 ◀ 今日接收 · 本群成员 2 → 3 · 用户全会话 3 → 4 · 本群 2 → 3 · 本机 3 → 4 · 全局 3 → 4')
   assert.deepEqual((await handle(d.id, '#帮助')).commands, { day: '今日', scene: 'group', conversation: 3, user: 3, global: 3, total: 3, calls: 2 })
   const yesterday = await capture('yesterday', { timestamp: Date.now() - 86400000 })
   const prior = (await handle(yesterday.id, '#帮助')).commands

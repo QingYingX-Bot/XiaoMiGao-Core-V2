@@ -80,7 +80,7 @@ export const SYSTEM_HELP_SECTIONS = [
             { command: '#日志', args: '[行数] [关键词]', desc: '默认运行日志（别名 #运行日志）' },
             { command: '#错误日志', args: '[行数] [关键词]', desc: '错误日志文件（与 #日志 同实现，目标不同）' },
             { command: '#重载', args: '[插件名]', desc: '无参数补漏加载；带关键词强制刷新并解除熔断' },
-            { command: '#重启', desc: '重启实例' },
+            { command: '#重启', args: '[all|全部|icqq|qq|qqbot|qb|stats|统计]', desc: '无参数重启核心；all 重启全部进程；其余只重启对应独立进程' },
             { command: '#关机', desc: '别名 #停机 · 停止响应，仅 #开机 可恢复' },
             { command: '#开机', desc: '关机后恢复响应' },
             { command: '#更新', args: '[插件名]', desc: '更新框架或指定插件；静默/强制写作 #静更新 / #强制更新' },

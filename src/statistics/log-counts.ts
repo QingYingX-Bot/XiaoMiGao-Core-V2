@@ -62,9 +62,9 @@ export function messageLine(row: MessageCounts, out: boolean, reason?: string) {
 // Give each concurrent reply its own buffer; proactive sends log immediately.
 export type ReplyTrace = { lines: string[]; plugin?: string; archiveMs?: number; adapterMs?: number }
 export const replyLogs = new AsyncLocalStorage<ReplyTrace>()
-export function logDelivery(row: MessageCounts) {
+export function logDelivery(row: MessageCounts, origin?: string) {
   const line = messageLine(row, true)
   const buffer = replyLogs.getStore()
   if (buffer) buffer.lines.push(line)
-  else writeLog('debug', 'Stats', [line])
+  else writeLog('info', 'Stats', origin ? [origin, line] : [line])
 }

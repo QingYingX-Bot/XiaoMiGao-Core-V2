@@ -570,32 +570,68 @@ async function cmdStop() {
   ok('已停止 MiGao')
 }
 
+const RESTART_TARGETS = {
+  icqq: 'ICQQ', qq: 'ICQQ',
+  qqbot: 'QQBot', qb: 'QQBot',
+  stats: 'Stats', '统计': 'Stats',
+}
+
+function restartTargetApp(target) {
+  const suffix = RESTART_TARGETS[String(target || '').trim().toLowerCase()]
+  return suffix ? `${APP_NAME}-${suffix}` : ''
+}
+
 function cmdRestart(args = []) {
   const all = args.includes('--all')
+  const positional = args.filter(arg => !arg.startsWith('-'))
+  if (all && positional.length) fail('--all 不能同时指定重启目标')
+  if (positional.length > 1) fail('用法：node migao.mjs rs [--all|icqq|qq|qqbot|qb|stats|统计]')
+  const target = positional[0] || ''
+  const targetApp = target ? restartTargetApp(target) : ''
+  if (target && !targetApp) fail('未知重启目标，可用：icqq|qq|qqbot|qb|stats|统计')
   const instance = readInstance(runtimePaths(CWD))
   if (instance?.mode==='external') return fail('外部实例缺少可验证的重启管理器')
-  if (instance?.mode==='internal') return process.kill(instance.pid,'SIGUSR2')
+  if (instance?.mode==='internal') {
+    if (targetApp) fail('当前实例未启用进程隔离，无法单独重启适配器或统计进程')
+    return process.kill(instance.pid,'SIGUSR2')
+  }
   const id = managedProcess(instance)
   if (id===null) return fail('当前实例未运行')
   const pm2File = path.join(configRoot(), 'pm2.yaml')
   /** pm2 restart 用的是守护进程缓存的配置，改过 pm2.yaml（tune、手改阈值）不会生效 */
   if (!fs.existsSync(pm2File)) {
+    if (targetApp) fail('缺少 config/pm2.yaml，无法单独重启目标进程')
     pm2(['restart', id])
     return ok('已重启 MiGao')
   }
-  info(all ? '正在重启全部进程，并按 config/pm2.yaml 重新加载配置…' : '正在重启核心进程，并按 config/pm2.yaml 重新加载配置（适配器与统计进程保持运行）…')
-  checkInstance(readObject(pm2File))
   const settings = readObject(pm2File)
+  checkInstance(settings)
   const configured = settings.apps.map(app => app.name).filter(name => name === APP_NAME || name.startsWith(`${APP_NAME}-`))
-  const names = all
-    ? [...configured.filter(name => name !== APP_NAME), ...configured.filter(name => name === APP_NAME)]
-    : [APP_NAME]
+  let names
+  if (targetApp) {
+    if (!configured.includes(targetApp))
+      fail(`当前 config/pm2.yaml 未配置 ${targetApp}，可能未启用对应进程分离`)
+    names = [targetApp]
+  } else if (all) {
+    names = [...configured.filter(name => name !== APP_NAME), ...configured.filter(name => name === APP_NAME)]
+  } else {
+    names = [APP_NAME]
+  }
+  info(targetApp
+    ? `正在重启 ${targetApp}，并按 config/pm2.yaml 重新加载配置…`
+    : all
+      ? '正在重启全部进程，并按 config/pm2.yaml 重新加载配置…'
+      : '正在重启核心进程，并按 config/pm2.yaml 重新加载配置（适配器与统计进程保持运行）…')
   for (const name of names) {
     const ret = pm2(['startOrReload', pm2File, '--only', name])
     if (ret.status) fail('重新加载 config/pm2.yaml 失败，请检查配置')
   }
   pm2(['save'])
-  ok(all ? '已重启 MiGao 全部进程（已重读 config/pm2.yaml）' : '已重启 MiGao 核心进程（适配器与统计进程保持运行）')
+  ok(targetApp
+    ? `已重启 ${targetApp}`
+    : all
+      ? '已重启 MiGao 全部进程（已重读 config/pm2.yaml）'
+      : '已重启 MiGao 核心进程（适配器与统计进程保持运行）')
 }
 
 function cmdLog(args) {
@@ -969,7 +1005,7 @@ function cmdHelp() {
   session         m             在 tmux 会话里启动，可随时脱离/接回（服务器推荐）
   attach          at            接回 tmux/screen 会话（实时日志 + 可输入指令）
   stop            x             停止
-  restart         r / rs        重启
+  restart [目标]  r / rs        重启；目标：icqq|qq、qqbot|qb、stats|统计
   log [条数]       l             查看日志（-f 持续输出）
   status          st            环境与运行状态（doctor 同义）
   stats                         status / verify [--deep] / backup / rebuild / reparse / rollback

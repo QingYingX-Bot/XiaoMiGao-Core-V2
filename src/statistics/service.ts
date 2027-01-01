@@ -10,9 +10,10 @@ import { readObject, mergeConfig, defaultRoot } from '../../src/bootstrap/config
 import { runtimePaths } from '../../src/bootstrap/paths.js'
 import path from 'node:path'
 import { pluginStatisticsParsers } from '../../src/bootstrap/plugin-manifests.js'
-import { logDelivery, replyLogs, type CaptureTrace, type MessageCounts } from './log-counts.js'
+import { logDelivery, messageLine, receiveTiming, replyLogs, type CaptureTrace, type MessageCounts } from './log-counts.js'
 import { logEnabled, writeLog } from '../core/log.js'
 import { remainingCleanupMs } from '../core/resource-scope.js'
+import util from '../core/util.js'
 
 function settleWithin(work: Promise<unknown>, ms: number): Promise<boolean> {
   if (ms <= 0) return Promise.resolve(false)
@@ -84,11 +85,16 @@ export class Statistics {
   private receipts = new Map<number, MessageCounts>()
   markDequeued(id: number) {
     const trace = this.receipts.get(id)?.trace
-    if (trace && trace.dequeued == null) trace.dequeued = performance.now()
+    if (trace && trace.dequeued == null) trace.dequeued = Date.now()
   }
-  takeCounts(id: number) {
+  takeCounts(id: number, log?: { origin?: string; dispatch?: number; admission?: number; reason?: string }) {
     const row = this.receipts.get(id)
     this.receipts.delete(id)
+    if (row && log && logEnabled('info', 'Stats')) {
+      const line = messageLine(row, false, log.reason)
+        + (log.dispatch == null ? '' : receiveTiming(row.trace, log.dispatch, log.admission ?? 0))
+      writeLog('info', 'Stats', log.origin ? [log.origin, line] : [line])
+    }
     return row
   }
   serial: number
@@ -185,7 +191,7 @@ export class Statistics {
     p.op = op
     this.pending.set(id, p)
     try {
-      const debug = (op === 'capture' || op === 'delivery' || op === 'process') && logEnabled('debug', 'Stats')
+      const debug = (op === 'capture' || op === 'delivery' || op === 'process') && (logEnabled('debug', 'Stats') || logEnabled('info', 'Stats'))
       this.worker.postMessage({ id, op, data, debug })
     } catch (err) {
       this.pending.delete(id)
@@ -212,9 +218,9 @@ export class Statistics {
         }
       }
       if (this.draining && op !== 'media' && this.closing) throw Error('Draining')
-      if (trace) trace.writing = performance.now()
+      if (trace) trace.writing = Date.now()
       const r = await this.call(op, data)
-      if (trace) trace.stored = performance.now()
+      if (trace) trace.stored = Date.now()
       if (op !== 'media') this.invalidate(op === 'process' ? r : data)
       if (file)
         try {
@@ -238,7 +244,7 @@ export class Statistics {
   }
   async capture(meta: any, input: any) {
     if (!this.config.enabled || !input || this.waitingForStart || this.draining || this.closing) return
-    const start = performance.now()
+    const start = Date.now()
     let event = input
     if (!event.normalized) {
       const source = String(meta?.source || meta?.adapter || event.source || '')
@@ -287,13 +293,13 @@ export class Statistics {
       redacted: safe.redacted,
       request: normalized.request || randomUUID(),
     }
-    const trace: CaptureTrace | undefined = normalized.requireDispatch && (timings.hasSubscribers || logEnabled('debug', 'Stats'))
-      ? { start, queued: performance.now() } : undefined
+    const trace: CaptureTrace | undefined = normalized.requireDispatch && (timings.hasSubscribers || logEnabled('debug', 'Stats') || logEnabled('info', 'Stats'))
+      ? { start, queued: Date.now() } : undefined
     const result = await this.safe('capture', data, trace)
     if (trace?.stored != null && trace.writing != null && trace.queued != null && timings.hasSubscribers)
       timings.publish({ 暂存: trace.writing - trace.queued, 入库: trace.stored - trace.writing, 入站归档: trace.stored - trace.start })
     if (trace && result?.counts) {
-      trace.ready = performance.now()
+      trace.ready = Date.now()
       result.counts.trace = trace
     }
     if (result?.duplicate) writeLog('debug', 'Stats', ['重复消息 · 未重复计数'])
@@ -333,6 +339,7 @@ export class Statistics {
     const request = randomUUID()
     const at = Date.now()
     const timing = replyLogs.getStore()
+    const origin = util.formatOrigin(meta?.source || meta?.adapter, meta?.bot ?? meta?.self, true)
     const sourceParts = Array.isArray(parts) ? parts : [parts]
     for (const [index, result] of results.entries()) {
       const msg = sourceParts[index] ?? original
@@ -381,7 +388,7 @@ export class Statistics {
       }
       const { raw, redacted } = snapshot({ message: event.message, meta: event.meta })
       const saved = await this.safe('delivery', { ...event, ...raw, redacted })
-      if (saved?.counts) logDelivery(saved.counts)
+      if (saved?.counts) logDelivery(saved.counts, origin)
     }
     if (timing) {
       timing.archiveMs = (timing.archiveMs ?? 0) + Date.now() - at

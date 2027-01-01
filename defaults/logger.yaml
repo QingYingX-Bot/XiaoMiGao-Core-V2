@@ -10,10 +10,13 @@ log_retention_days: 7
 log_channels:
   framework:
     console: info
-    file: debug
+    file: info
+  process:
+    console: info
+    file: info
   stats:
-    console: warn
-    file: debug
+    console: info
+    file: info
   adapter:
     console: info
     file: debug

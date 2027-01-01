@@ -28,7 +28,7 @@ const LEVEL_RANK: Record<string, number> = {
   off: 7,
 }
 
-export type LogChannelName = 'framework' | 'stats' | 'adapter' | 'sdk'
+export type LogChannelName = 'framework' | 'process' | 'stats' | 'adapter' | 'sdk'
 export type LogSinkLevel = LogLevel | false
 export interface LogChannelConfig {
   console: LogSinkLevel
@@ -42,14 +42,46 @@ interface ResolvedChannel {
 }
 
 const CHANNEL_DEFAULTS: Record<LogChannelName, LogChannelConfig> = {
-  framework: { console: 'info', file: 'debug' },
-  /** Stats 每条消息的 DEBUG 增量不能淹没终端，但保留在独立调试文件。 */
-  stats: { console: 'warn', file: 'debug' },
+  framework: { console: 'info', file: 'info' },
+  /** 独立宿主进程的生命周期、IPC、配置重读与副作用日志，按进程角色分文件。 */
+  process: { console: 'info', file: 'info' },
+  /** 统计进程与统计计数日志；消息计数直接以 INFO 输出。 */
+  stats: { console: 'info', file: 'info' },
   adapter: { console: 'info', file: 'debug' },
   /** SDK 协议与原始消息只进 SDK 文件，终端只保留 SDK 自身的警告和错误。 */
-  sdk: { console: 'warn', file: 'trace' },
+  sdk: { console: 'warn', file: 'debug' },
 }
 const CHANNEL_NAMES = Object.keys(CHANNEL_DEFAULTS) as LogChannelName[]
+
+export type LogProcessRole = 'core' | 'icqq' | 'qqbot' | 'stats'
+
+/** 从独立进程的 PM2 环境推导日志角色。Core 进程没有 HOST_KIND，默认 core。 */
+export function detectProcessRole(env: NodeJS.ProcessEnv = process.env): LogProcessRole {
+  const kind = String(env.MIGAO_HOST_KIND || '').trim().toLowerCase()
+  const source = String(env.MIGAO_ADAPTER_SOURCE || '').trim().toLowerCase()
+  if (kind === 'stats') return 'stats'
+  if (kind === 'adapter' && (source === 'icqq' || source === 'qqbot')) return source
+  if (source === 'icqq' || source === 'qqbot') return source
+  return 'core'
+}
+
+let processRole: LogProcessRole = detectProcessRole()
+
+/** Host 入口在初始化日志前显式设置角色；测试也可用于模拟子进程。 */
+export function setLogProcess(role?: LogProcessRole | null) {
+  processRole = role || detectProcessRole()
+}
+
+export function getLogProcess(): LogProcessRole {
+  return processRole
+}
+
+function defaultSourceId() {
+  if (processRole === 'icqq') return 'ICQQ'
+  if (processRole === 'qqbot') return 'QQBot'
+  if (processRole === 'stats') return 'Stats'
+  return DEFAULT_ID
+}
 let channelConfigs: Record<LogChannelName, LogChannelConfig> = cloneChannels(CHANNEL_DEFAULTS)
 
 export interface LoggerChannel {
@@ -111,8 +143,16 @@ function resolveChannel(explicit?: string, id?: any): ResolvedChannel {
       const acct = safeSegment(account || '')
       return { category, adapter, account: acct, key: [category, adapter, acct].filter(Boolean).join(':') }
     }
+    if (category === 'process') {
+      const role = safeSegment(source || processRole) || 'core'
+      return { category, adapter: role, key: `process:${role}` }
+    }
     return { category, key: category }
   }
+  // 子进程自身没有显式 channel 的日志全部归到自己的进程日志，避免污染 Core 的 framework。
+  if (processRole === 'stats') return { category: 'stats', key: 'stats' }
+  if (processRole === 'icqq' || processRole === 'qqbot')
+    return { category: 'process', adapter: processRole, key: `process:${processRole}` }
   const name = String(id ?? '').trim()
   const lower = name.toLowerCase()
   if (lower === 'icqq' || lower === 'qqbot') {
@@ -197,7 +237,7 @@ export function runtimeLogPath(day: string, _kind: 'main' | 'error' = 'main') {
 /** 列出某天的通道日志文件，供日志发送等只读工具聚合使用。 */
 export function logFilesForDay(day: string, scope: 'business' | 'all' = 'business'): string[] {
   const suffix = `.${day}.log`
-  const groups = scope === 'all' ? ['debug', 'adapters', 'sdk'] : ['debug', 'adapters']
+  const groups = scope === 'all' ? ['debug', 'adapters', 'sdk', 'process'] : ['debug', 'adapters', 'process']
   const files: string[] = []
   for (const group of groups) {
     let names: string[]
@@ -218,6 +258,7 @@ export function logFilesForDay(day: string, scope: 'business' | 'all' = 'busines
 function channelFilePath(info: ResolvedChannel, day: string) {
   if (info.category === 'framework') return path.join(logDir, 'debug', `framework.${day}.log`)
   if (info.category === 'stats') return path.join(logDir, 'debug', `stats.${day}.log`)
+  if (info.category === 'process') return path.join(logDir, 'process', `${info.adapter || 'core'}.${day}.log`)
   const name = [info.adapter || info.category, info.account].filter(Boolean).join('-')
   return path.join(logDir, info.category === 'sdk' ? 'sdk' : 'adapters', `${name}.${day}.log`)
 }
@@ -226,7 +267,7 @@ export function channelLogPath(channel: string | undefined, day: string, id?: an
   return channelFilePath(resolveChannel(channel, id), day)
 }
 
-const LOG_RETENTION_DIRS = ['debug', 'adapters', 'sdk'] as const
+const LOG_RETENTION_DIRS = ['debug', 'adapters', 'sdk', 'process'] as const
 const DATED_LOG_FILE = /\.(\d{4}-\d{2}-\d{2})\.log$/
 
 function parseLogDay(value: string) {
@@ -575,10 +616,9 @@ function resolveSourceId(id: any) {
   if (id !== undefined) return id
   try {
     const key = currentLoadingKey()
-    return key ? PLUGIN_LOG_LABELS[key] || key : DEFAULT_ID
-  } catch {
-    return DEFAULT_ID
-  }
+    if (key) return PLUGIN_LOG_LABELS[key] || key
+  } catch {}
+  return defaultSourceId()
 }
 
 function formatLine(text: string, lvl: string, sourceId: any, raw = false) {
