@@ -6,10 +6,13 @@ import { validateConfig } from './validate.js'
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import chokidar from 'chokidar'
+import { createRequire } from 'node:module'
 import { defaultRoot, configRoot, sections, readObject, logical, mergeConfig, sources, writeObject } from '../../../src/bootstrap/config-layout.js'
 import { closeAll } from '../resource-scope.js'
 import { logger } from '../log.js'
+
+const requireModule = createRequire(import.meta.url)
+let chokidarModule: any
 
 function validId(id: unknown): id is string | number {
   return typeof id === 'string' ? id.length > 0 : typeof id === 'number' && Number.isSafeInteger(id) && id > 0
@@ -78,7 +81,7 @@ export class Cfg {
     this.reload(file,'permissions')
   }
 
-  initCfg() {
+  initCfg(opts: { watch?: boolean } = {}) {
     if (this.initialized) return
     const dir = this.userDir
     ensurePm2Config(path.resolve(defaultRoot, '..'))
@@ -87,8 +90,9 @@ export class Cfg {
     this.groupCache.clear()
     // Validate before registering any watchers.
     for (const name of sections) this.getYaml('config', name)
-    this.watching = this.getAllCfg('bot').file_watch !== false
+    this.watching = opts.watch !== false && this.getAllCfg('bot').file_watch !== false
     this.initialized = true
+    if (!this.watching) return
     for (const key of Object.keys(this.config)) {
       const [type, name] = key.split('.')
       this.watch(path.join(type === 'config' ? dir : this.defaultDir, name + '.yaml'), name, type)
@@ -320,7 +324,8 @@ export class Cfg {
     if (this.watcher[key]) return
     // 已在 getYaml/initCfg 读取初始快照；首次扫描的 add 不是配置变更。
     // 仍接收 ready 后真实新增/重建文件的 add，以及 change、unlink。
-    const watcher = chokidar.watch(file, { ignoreInitial: true })
+    chokidarModule ||= requireModule('chokidar')
+    const watcher = chokidarModule.watch(file, { ignoreInitial: true })
     let timer: NodeJS.Timeout | undefined
     watcher.on('all', (event: string) => {
       if (!['change', 'add', 'unlink'].includes(event)) return

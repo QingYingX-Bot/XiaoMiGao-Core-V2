@@ -13,10 +13,11 @@ import { injectGlobals, injectRedis } from '../core/globals.js'
 import cfg from '../core/config/index.js'
 import util from '../core/util.js'
 import { logger, setLog, setLogDir, setLogProcess } from '../core/log.js'
+import { sampleProcessMetrics } from '../core/process-metrics.js'
 import { redisInit } from '../core/redis.js'
 import { createStorage } from '../storage/redis/index.js'
 import { RemoteStatistics } from '../statistics/remote.js'
-import { settings } from '../statistics/service.js'
+import { settings } from '../statistics/settings.js'
 import { RpcServer, type RpcConnection } from './ipc.js'
 import { hostPaths } from './paths.js'
 import type { RpcEvent } from './protocol.js'
@@ -721,6 +722,13 @@ export class AdapterHostBridge {
   }
 
   private async handleCoreRequest(method: string, params: any): Promise<any> {
+    if (method === 'host.metrics') {
+      return {
+        ...sampleProcessMetrics(this.source),
+        queue: this.eventQueue.length,
+        coreConnected: Boolean(this.core && !this.core.isClosed),
+      }
+    }
     if (method === 'snapshot') {
       try {
         const snapshot = this.buildSnapshot()
@@ -958,7 +966,7 @@ export async function startAdapterHost(source: string): Promise<void> {
   setLogProcess(source === 'icqq' ? 'icqq' : 'qqbot')
   setLogDir(paths.logs)
   setLog()
-  cfg.initCfg()
+  cfg.initCfg({ watch: false })
 
   const redis = await redisInit()
   const storage = createStorage(redis, cfg.redis)
@@ -966,7 +974,7 @@ export async function startAdapterHost(source: string): Promise<void> {
   await stats.start()
 
   const bot = createHostBot(source, stats, storage)
-  await injectGlobals(bot)
+  await injectGlobals(bot, { renderer: false })
   injectRedis(redis)
   ;(globalThis as any).start_type = 'adapter-host'
 

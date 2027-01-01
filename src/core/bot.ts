@@ -3,7 +3,7 @@
  * Bot 是 Proxy：属性回落链 Bot.x → util.x → bots[x] → Bot[随机uin].x，
  * 并带 uin / adapter 两个云崽约定的特化数组，内置 HTTP / WebSocket 与文件托管。
  */
-import { Statistics } from '../statistics/service.js'
+import type { Statistics } from '../statistics/service.js'
 import { RemoteStatistics } from '../statistics/remote.js'
 import { AdapterHub } from '../adapters/hub.js'
 import { runtimePaths } from '../../src/bootstrap/paths.js'
@@ -874,13 +874,16 @@ ${stage}`
     await step('Redis', initRedisOrFallback, () => this.redisExit())
     this.storage = createStorage((globalThis as any).redis,cfg.redis)
     const isolation = cfg.isolation()
-    this.statistics = isolation.stats
-      ? (new RemoteStatistics({
-          role: 'core',
-          paths: runtimePaths(),
-          aliases: () => typeof this.statisticsIdentityAliases === 'function' ? this.statisticsIdentityAliases() : [],
-        }) as any)
-      : new Statistics(undefined, this.storage.statistics)
+    if (isolation.stats) {
+      this.statistics = new RemoteStatistics({
+        role: 'core',
+        paths: runtimePaths(),
+        aliases: () => typeof this.statisticsIdentityAliases === 'function' ? this.statisticsIdentityAliases() : [],
+      }) as any
+    } else {
+      const { Statistics: LocalStatistics } = await import('../statistics/service.js')
+      this.statistics = new LocalStatistics(undefined, this.storage.statistics) as any
+    }
     await step('statistics', () => this.statistics.start(), () => this.statistics.close())
     await step('HTTP/WS', async () => {
       await this.serverLoad()

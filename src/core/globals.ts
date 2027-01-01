@@ -5,9 +5,8 @@ import { pluginRoot } from '../../src/bootstrap/plugin-paths.js'
 import { logger } from './log.js'
 import plugin from './plugin.js'
 import segment, { extendSegment } from './segment.js'
-import Renderer from '../render/Renderer.js'
 
-export async function injectGlobals(bot: any) {
+export async function injectGlobals(bot: any, options: { renderer?: boolean } = {}) {
   const g = globalThis as any
   if (g.Bot && g.Bot !== bot && ['starting', 'ready', 'stopping'].includes(g.Bot.lifecycle?.state))
     throw new Error('An active framework runtime is already installed')
@@ -16,7 +15,10 @@ export async function injectGlobals(bot: any) {
   g.logger = logger
   g.plugin = plugin
   g.segment = segment
-  g.Renderer = Renderer
+  if (options.renderer !== false) {
+    const { default: Renderer } = await import('../render/Renderer.js')
+    g.Renderer = Renderer
+  }
   if (!g.start_type) g.start_type = 'internal'
   await extendSegment()
   return g

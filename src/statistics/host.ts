@@ -4,10 +4,12 @@ import { runtimePaths } from '../../src/bootstrap/paths.js'
 import { runtimeDirectory } from '../../src/bootstrap/instance-config.js'
 import { fileURLToPath } from 'node:url'
 import { logEnabled, setLog, setLogDir, setLogProcess, logger, writeLog } from '../core/log.js'
+import { sampleProcessMetrics } from '../core/process-metrics.js'
 import cfg from '../core/config/index.js'
 import { redisInit } from '../core/redis.js'
 import { createStorage } from '../storage/redis/index.js'
-import { Statistics, settings } from './service.js'
+import { Statistics } from './service.js'
+import { settings } from './settings.js'
 import { RpcServer } from '../adapters/ipc.js'
 import { hostPaths } from '../adapters/paths.js'
 
@@ -18,7 +20,7 @@ export async function startStatsHost(): Promise<void> {
   setLogProcess('stats')
   setLogDir(paths.logs)
   setLog()
-  cfg.initCfg()
+  cfg.initCfg({ watch: false })
 
   const redis = await redisInit()
   const storage = createStorage(redis, cfg.redis)
@@ -37,6 +39,13 @@ export async function startStatsHost(): Promise<void> {
     expectedRoles: ['core', 'adapter'],
     onRequest: async (method, params) => {
       if (method === 'settings') return config
+      if (method === 'host.metrics') {
+        return {
+          ...sampleProcessMetrics('stats'),
+          queue: statistics.pending?.size ?? null,
+          recovery: statistics.recovery?.count ?? null,
+        }
+      }
       if (method === 'capture') return statistics.capture(params?.meta, params?.input)
       if (method === 'delivery') return statistics.delivery(params?.meta, params?.results, params?.original, params?.parts)
       if (method === 'admit') return statistics.admit(params?.id)

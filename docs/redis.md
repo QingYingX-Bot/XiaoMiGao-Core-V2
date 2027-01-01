@@ -10,6 +10,8 @@ namespace:
 legacy_cache_read: true
 ```
 
+独立 Adapter 宿主与 Stats 宿主使用内置轻量 RESP 客户端（覆盖 `GET/SET/DEL/GETDEL/TTL/SET NX EX` 等缓存命令以及 AUTH/SELECT/重连），避免每个子进程重复加载完整 `node-redis`；Core 继续使用完整 `node-redis`。
+
 命名空间各段只允许字母、数字、下划线和短横线，最长 64 个字符。业务标识逐段编码，冒号写为 %3A。缓存条目为 JSON，限制 10 KiB，必须设置正整数秒的有效期。带过期时间的原子占用使用 SET NX EX，单次消费使用 GETDEL。真实 Redis 需支持 GETDEL，内存降级使用同一调用约定，重启会丢失缓存。
 
 |默认前缀 migao:main:v1: 后的路径|默认有效期|配置或来源|

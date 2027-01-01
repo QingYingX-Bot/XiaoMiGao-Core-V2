@@ -79,7 +79,7 @@ Puppeteer 支持脚本，配置外部端点时仅 disconnect；自建浏览器�
 
 `process_isolation` 是可选运行模式，默认关闭。Core 在启动阶段创建 `AdapterHub`，通过 Unix 域套接字连接 `runtime/run/hosts/adapters/<source>/ipc.sock`；统计宿主使用 `runtime/run/hosts/stats/ipc.sock`。令牌文件与套接字权限均为 `0600`，握手校验角色与随机令牌，协议只承载本地 JSON-safe 数据（Buffer、Map、Set、Error、BigInt 与循环引用由协议层编码）。
 
-适配器宿主负责平台连接与事件规范化，事件先进入内存队列，收到 Core 的 `eventAck` 后才出队；连接断开时队列保留，重连后重放，Core 按事件 ID 去重。宿主定期或由连接、掉线、配置变更触发账号快照，Core 据此更新虚拟账号、好友、群和身份映射。`RemoteAdapterProxy` 提供 `sendMsg`、`getChatHistory`、`getInfo`、`pickMember`、`groupMembership`、`statusSnapshots` 等虚拟对象能力；跨适配器媒体上传、身份写入和 Bot 方法通过 Core 路由到目标宿主。
+适配器宿主负责平台连接、事件规范化与轻量 Redis 缓存访问，事件先进入内存队列，Core 接收并进入会话队列后即回 `eventAck` 出队，插件执行完成与否不阻塞确认和后续事件；连接断开时未确认事件保留，重连后重放，Core 按事件 ID 去重。宿主定期或由连接、掉线、配置变更触发账号快照，Core 据此更新虚拟账号、好友、群和身份映射。`RemoteAdapterProxy` 提供 `sendMsg`、`getChatHistory`、`getInfo`、`pickMember`、`groupMembership`、`statusSnapshots` 等虚拟对象能力；跨适配器媒体上传、身份写入和 Bot 方法通过 Core 路由到目标宿主。
 
 统计宿主拥有唯一的 `Statistics` 实例和 SQLite 工作线程；Core 与适配器宿主只保留远程客户端，客户端断线时按 1 秒退避重连，写入失败不会阻塞平台收发。远程查询会把 Core 汇总的身份别名带入统计宿主，供水群榜和身份归并使用。
 

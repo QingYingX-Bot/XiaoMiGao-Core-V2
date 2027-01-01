@@ -772,6 +772,12 @@ export class AdapterHub {
     }
   }
 
+  async hostMetrics(source: string) {
+    const connection = this.connections.get(source)
+    if (!connection || connection.isClosed) return { offline: true }
+    try { return await connection.request('host.metrics', undefined, 2500) } catch { return { offline: true } }
+  }
+
   async callAdapter(source: string, method: string, params?: any, timeoutMs = 30000) {
     const connection = this.connections.get(source)
     if (!connection || connection.isClosed) throw new Error(`Adapter ${source} is not connected`)

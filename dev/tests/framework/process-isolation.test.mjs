@@ -126,6 +126,11 @@ test('isolated Core connects to stats and adapter hosts, then keeps proxies with
           adapters: Bot.adapter.map(a => ({ id: a.id, name: a.name, connected: a.connected, status: a.status?.() })),
           accounts: Bot.accounts(),
           stats: await Bot.statistics.health(),
+          metrics: {
+            icqq: await Bot.adapters.hostMetrics('icqq'),
+            qqbot: await Bot.adapters.hostMetrics('qqbot'),
+            stats: await Bot.statistics.hostMetrics(),
+          },
         }))
       }
     }
@@ -176,6 +181,11 @@ test('isolated Core connects to stats and adapter hosts, then keeps proxies with
   })
   assert.deepEqual(probe.adapters.map(item => item.name).sort(), ['ICQQ', 'QQBot'])
   assert.equal(probe.stats.offline, undefined)
+  assert.ok(Number.isSafeInteger(probe.metrics.icqq.pid))
+  assert.ok(Number.isSafeInteger(probe.metrics.qqbot.pid))
+  assert.ok(Number.isSafeInteger(probe.metrics.stats.pid))
+  assert.ok(probe.metrics.icqq.memory.rss > 0)
+  assert.ok(probe.metrics.stats.uptime >= 0)
   core.kill('SIGTERM')
   await once(core, 'exit')
 })

@@ -6,14 +6,14 @@ import { Worker } from 'node:worker_threads'
 import { randomUUID } from 'node:crypto'
 import { snapshot, hash } from './parser.js'
 import { Media } from './media.js'
-import { readObject, mergeConfig, defaultRoot } from '../../src/bootstrap/config-layout.js'
 import { runtimePaths } from '../../src/bootstrap/paths.js'
 import path from 'node:path'
 import { pluginStatisticsParsers } from '../../src/bootstrap/plugin-manifests.js'
+import { settings } from './settings.js'
+export { settings } from './settings.js'
 import { logDelivery, messageLine, receiveTiming, replyLogs, type CaptureTrace, type MessageCounts } from './log-counts.js'
-import { logEnabled, writeLog } from '../core/log.js'
+import { formatOriginLabel, logEnabled, writeLog } from '../core/log.js'
 import { remainingCleanupMs } from '../core/resource-scope.js'
-import util from '../core/util.js'
 
 function settleWithin(work: Promise<unknown>, ms: number): Promise<boolean> {
   if (ms <= 0) return Promise.resolve(false)
@@ -26,48 +26,6 @@ function settleWithin(work: Promise<unknown>, ms: number): Promise<boolean> {
   ]).finally(() => { if (timer) clearTimeout(timer) })
 }
 
-export function settings(paths: any = runtimePaths()) {
-  const config = mergeConfig(
-    readObject(path.join(defaultRoot, 'statistics.yaml')),
-    readObject(path.join(paths.config, 'statistics.yaml')),
-  )
-  for (const [v, max] of [
-    [config.database.batch_size, 5000],
-    [config.identity.group_refresh_hours, 720],
-    [config.cache.overview_ttl, 86400],
-    [config.cache.ranking_ttl, 86400],
-    [config.database.busy_timeout_ms, 30000],
-    [config.ranking.max_rows, 100],
-    [config.ranking.trend_days, 365],
-    [config.media.concurrency, 8],
-    [config.media.max_file_mb, 128],
-    [config.media.max_total_mb, 1048576],
-    [config.media.min_free_mb, 1048576],
-  ])
-    if (!Number.isSafeInteger(v) || v < 1 || v > max) throw Error('Invalid statistics limit')
-  if (
-    !['metadata', 'selective', 'full'].includes(config.media.mode) ||
-    !Array.isArray(config.media.hosts) ||
-    !Array.isArray(config.media.types) ||
-    ![...config.media.hosts, ...config.media.types].every((x) => typeof x === 'string' && x.trim()) ||
-    !['image', 'text'].includes(config.ranking.format)
-  )
-    throw Error('Invalid media policy')
-  for (const v of [
-    config.enabled,
-    ...Object.values(config.capture),
-    ...Object.values(config.policy),
-    config.logging.private_content,
-    config.ranking.avatar,
-    config.cache.enabled,
-  ])
-    if (typeof v !== 'boolean') throw Error('Invalid statistics switch')
-  new Intl.DateTimeFormat('sv-SE', { timeZone: config.timezone })
-  const hours = config.database.backup_hours
-  if (!Number.isInteger(hours) || hours < 0 || hours > 720) throw Error('Invalid backup interval')
-  statisticsStart(config.start_at)
-  return config
-}
 export class Statistics {
   config: any
   paths: any
@@ -136,6 +94,7 @@ export class Statistics {
     const worker = (this.worker = new Worker(new URL('../storage/sqlite/worker.js', import.meta.url), {
       workerData: { dir: this.dir, config: this.config, parsers: this.parsers },
       execArgv: [],
+      resourceLimits: { maxYoungGenerationSizeMb: 8 },
     }))
     const ready: any = Promise.withResolvers()
     this.pending.set(0, ready)
@@ -339,7 +298,7 @@ export class Statistics {
     const request = randomUUID()
     const at = Date.now()
     const timing = replyLogs.getStore()
-    const origin = util.formatOrigin(meta?.source || meta?.adapter, meta?.bot ?? meta?.self, true)
+    const origin = formatOriginLabel(meta?.source || meta?.adapter, meta?.bot ?? meta?.self, true)
     const sourceParts = Array.isArray(parts) ? parts : [parts]
     for (const [index, result] of results.entries()) {
       const msg = sourceParts[index] ?? original

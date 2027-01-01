@@ -2,7 +2,7 @@ import { connectRpc, RpcConnection } from '../adapters/ipc.js'
 import { hostPaths } from '../adapters/paths.js'
 import { runtimePaths } from '../../src/bootstrap/paths.js'
 import path from 'node:path'
-import { settings } from './service.js'
+import { settings } from './settings.js'
 import { statisticsStart } from './start.js'
 
 type Aliases = () => any[] | undefined
@@ -121,6 +121,10 @@ export class RemoteStatistics {
   takeCounts(id: any, log?: any) { return this.write('takeCounts', { id, log }, 1000, 1) }
   logStats(origin: any, line: string) { return this.write('logStats', { origin, line }, 1000, 1) }
   renderEvent(data: any) { return this.write('renderEvent', { data }, 5000, 1) }
+  async hostMetrics() {
+    if (this.offline) return { offline: true }
+    try { return await this.request('host.metrics', undefined, 2500) } catch { return { offline: true } }
+  }
 
   private query(method: string, options: any = {}, withAliases = false) {
     const params = withAliases ? { ...options, identityAliases: this.aliases?.() ?? [] } : options

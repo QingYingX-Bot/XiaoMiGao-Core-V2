@@ -3,6 +3,7 @@ apps:
     script: ./app.js
     kill_timeout: 30000
     max_memory_restart: 512M
+    node_args: "--max-semi-space-size=8 --optimize-for-size"
     exp_backoff_restart_delay: 1000
     env:
       app_type: pm2

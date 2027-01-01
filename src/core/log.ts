@@ -13,6 +13,25 @@ const installationLogs = fileURLToPath(new URL('../../runtime/logs', import.meta
 
 export const chalk = new Chalk({ level: 3 })
 
+/** 统一的来源标签格式：用于消息日志和统计日志共享，避免统计进程加载完整 util。 */
+export function formatOriginLabel(adapter: any, account: any, colored = true) {
+  let name = String(adapter ?? '').trim()
+  if (/^(?:qq|icqq)$/i.test(name)) name = 'ICQQ'
+  else if (/^qqbot$/i.test(name)) name = 'QBot'
+  let id = account == null || account === '' ? '' : String(account)
+  if (name && id && name === id) id = ''
+  if (!name && !id) return ''
+  if (!colored) return `[${[name, id].filter(Boolean).join(' ')}]`
+  const adapterColor = name === 'ICQQ'
+    ? chalk.cyanBright
+    : name === 'QBot'
+      ? chalk.magentaBright
+      : chalk.gray
+  const open = chalk.gray('[')
+  const close = chalk.gray(']')
+  return `${open}${name ? adapterColor(name) : ''}${name && id ? chalk.gray(' ') : ''}${id ? chalk.gray(id) : ''}${close}`
+}
+
 export type LogLevel = 'trace' | 'debug' | 'info' | 'command' | 'mark' | 'warn' | 'error' | 'fatal' | 'off'
 
 const LEVEL_RANK: Record<string, number> = {

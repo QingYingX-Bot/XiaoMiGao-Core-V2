@@ -116,6 +116,7 @@
 |`apps[].script`|`"./app.js"`|PM2 重载|
 |`apps[].kill_timeout`|`30000`|PM2 重载|
 |`apps[].max_memory_restart`|`"512M"`|PM2 重载|
+|`apps[].node_args`|`"--max-semi-space-size=8 --optimize-for-size"`|PM2 重载|
 |`apps[].exp_backoff_restart_delay`|`1000`|PM2 重载|
 |`apps[].env.app_type`|`"pm2"`|PM2 重载|
 

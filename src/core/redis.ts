@@ -6,16 +6,16 @@ import { redisIdentity } from '../storage/identity.js'
  * 连接真实 Redis；本机地址连接失败时尝试拉起本地 redis-server；
  * 仍失败则按 cfg.redis.redis_fallback 决定降级为内存实现（未实现的命令抛出错误并告警一次）或退出。
  */
-import { createClient } from 'redis'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import cfg from './config/index.js'
-import { logger } from './log.js'
+import { getLogProcess, logger } from './log.js'
 import util from './util.js'
 
 /** ============ 内存降级实现 ============ */
 import { memoryRedis, MemoryRedis } from '../storage/memory.js'
+import { LightRedis } from './redis-light.js'
 export { memoryRedis } from '../storage/memory.js'
 
 /** ============ 真实客户端封装（兼容 TRSS 的 Redis 类行为） ============ */
@@ -31,15 +31,31 @@ export class Redis {
   constructor(opts: any, exit?: boolean) {
     this.opts = opts
     this.exit = exit
-    this.redis = createClient({
-      ...opts,
-      socket: {
-        ...opts.socket,
-        // 首次连接失败时交给 start()；运行时由 node-redis 在原客户端上重连。
-        reconnectStrategy: (retries: number) =>
-          this.hasConnected ? Math.min(250 * 2 ** retries, 5000) : false,
-      },
-    })
+  }
+
+  private async ensureClient() {
+    if (this.redis) return this.redis
+    const role = getLogProcess()
+    if (role === 'stats' || role === 'icqq' || role === 'qqbot') {
+      this.redis = new LightRedis({
+        host: this.opts?.socket?.host,
+        port: this.opts?.socket?.port,
+        username: this.opts?.username,
+        password: this.opts?.password,
+        database: this.opts?.database,
+      })
+    } else {
+      const { createClient } = await import('redis')
+      this.redis = createClient({
+        ...this.opts,
+        socket: {
+          ...this.opts.socket,
+          // 首次连接失败时交给 start()；运行时由 node-redis 在原客户端上重连。
+          reconnectStrategy: (retries: number) =>
+            this.hasConnected ? Math.min(250 * 2 ** retries, 5000) : false,
+        },
+      })
+    }
     this.redis.class = this
     this.redis.on('error', this.onerror)
     this.redis.on('ready', () => {
@@ -47,6 +63,7 @@ export class Redis {
       this.hasConnected = true
       this.errAt = 0
     })
+    return this.redis
   }
 
   async connect(force?: boolean) {
@@ -54,9 +71,10 @@ export class Redis {
     this.lock = true
 
     try {
-      await this.redis.connect()
+      const client = await this.ensureClient()
+      await client.connect()
     } catch (err) {
-      await this.redis.disconnect().catch(() => {})
+      try { await this.redis?.disconnect?.() } catch {}
       this.err = err
       this.lock = false
       if (!force) return this.start()

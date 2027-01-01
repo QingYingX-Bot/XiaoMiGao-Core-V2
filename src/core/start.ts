@@ -202,7 +202,7 @@ export function heapCap(): number {
 /** 拉子进程时要拼在 argv 前的参数；每轮重新读配置，所以改完 max_old_space_size 后 #重启 即生效 */
 export function heapCapArgs(): string[] {
   const n = heapCap()
-  return n ? [`--max-old-space-size=${n}`] : []
+  return ['--max-semi-space-size=8', '--optimize-for-size', ...(n ? [`--max-old-space-size=${n}`] : [])]
 }
 
 export async function supervise() {

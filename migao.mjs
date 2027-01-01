@@ -33,6 +33,7 @@ const APP_NAME = envValue('MIGAO_PROCESS_NAME') || 'MiGao'
 process.chdir(CWD)
 const PLUGINS = runtimePaths(CWD).extensions
 const nodeBuiltins = new Set(builtinModules)
+const V8_MEMORY_ARGS = ['--max-semi-space-size=8', '--optimize-for-size']
 const isWin = process.platform === 'win32'
 
 const color = (code, text) => `\u001b[${code}m${text}\u001b[0m`
@@ -243,7 +244,7 @@ async function cmdSession(args = []) {
   if (process.env.TMUX || process.env.STY) {
     const which = process.env.TMUX ? 'tmux' : 'screen'
     info(`已在 ${which} 会话内，直接启动 …`)
-    return run(process.execPath, [path.join(ROOT, 'app.js'), ...appArgs])
+    return run(process.execPath, [...V8_MEMORY_ARGS, path.join(ROOT, 'app.js'), ...appArgs])
   }
 
   if (tmux) {
@@ -251,7 +252,7 @@ async function cmdSession(args = []) {
     const shell =
       process.env.SHELL && fs.existsSync(process.env.SHELL) ? process.env.SHELL : '/bin/sh'
     const loginFlag = /\/(ba|z)sh$/.test(shell) ? '-lc' : '-c'
-    const inner = `${shell} ${loginFlag} '"${process.execPath}" "${path.join(ROOT, 'app.js')}" ${appArgs.join(' ')}; exec "${shell}"'`
+    const inner = `${shell} ${loginFlag} '"${process.execPath}" ${V8_MEMORY_ARGS.join(' ')} "${path.join(ROOT, 'app.js')}" ${appArgs.join(' ')}; exec "${shell}"'`
     info(`进入 tmux 会话 ${SESSION}（不存在则新建）…`)
     const ret = run('tmux', ['new-session', '-A', '-s', SESSION, '-c', CWD, inner])
     if (ret.status === 0) {
@@ -265,7 +266,7 @@ async function cmdSession(args = []) {
 
   if (hasCmd('screen')) {
     info(`进入 screen 会话 ${SESSION}（不存在则新建）…`)
-    const ret = run('screen', ['-D', '-R', SESSION, process.execPath, path.join(ROOT, 'app.js'), ...appArgs])
+    const ret = run('screen', ['-D', '-R', SESSION, process.execPath, ...V8_MEMORY_ARGS, path.join(ROOT, 'app.js'), ...appArgs])
     if (ret.status === 0) info(`脱离：Ctrl+A 然后按 D · 重新接上：node migao.mjs attach`)
     return ret
   }
@@ -384,10 +385,13 @@ function ensureConfig() {
 function applyNodeOptions() {
   const size = readObject(path.join(configRoot(),'core.yaml')).max_old_space_size ??
     readObject(path.join(defaultRoot,'core.yaml')).max_old_space_size
-  if (!(size > 0)) return
-  if (String(process.env.NODE_OPTIONS || '').includes('--max-old-space-size')) return
-  process.env.NODE_OPTIONS = `${process.env.NODE_OPTIONS || ''} --max-old-space-size=${size}`.trim()
-  info(`V8 老生代上限 ${size}MB（config/core.yaml → max_old_space_size）`)
+  const current = String(process.env.NODE_OPTIONS || '')
+  const flags = []
+  if (!current.includes('--max-semi-space-size')) flags.push('--max-semi-space-size=8')
+  if (size > 0 && !current.includes('--max-old-space-size')) flags.push(`--max-old-space-size=${size}`)
+  if (!flags.length) return
+  process.env.NODE_OPTIONS = [current.trim(), ...flags].filter(Boolean).join(' ')
+  if (size > 0) info(`V8 老生代上限 ${size}MB（config/core.yaml → max_old_space_size）`)
 }
 
 /** 一键内存优化：写配置 + 提示生效方式；--revert 按优化前的备份还原 */
@@ -497,14 +501,14 @@ async function cmdStart(args) {
 
   if (fg) {
     info('前台启动（Ctrl+C 退出）…')
-    const child = spawn(process.execPath, [path.join(ROOT, 'app.js')], { stdio: 'inherit', cwd: CWD })
+    const child = spawn(process.execPath, [...V8_MEMORY_ARGS, path.join(ROOT, 'app.js')], { stdio: 'inherit', cwd: CWD })
     process.exitCode = await waitForForeground(child)
     return
   }
 
   if (!hasPm2()) {
     warn('未找到 pm2，改为前台启动（可用 pnpm add -D pm2 后使用后台模式）')
-    const child = spawn(process.execPath, [path.join(ROOT, 'app.js')], { stdio: 'inherit', cwd: CWD })
+    const child = spawn(process.execPath, [...V8_MEMORY_ARGS, path.join(ROOT, 'app.js')], { stdio: 'inherit', cwd: CWD })
     process.exitCode = await waitForForeground(child)
     return
   }

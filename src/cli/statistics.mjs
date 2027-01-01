@@ -5,7 +5,8 @@ import { runtimePaths } from '../bootstrap/paths.js'
 import { pluginStatisticsParsers } from '../bootstrap/plugin-manifests.js'
 import { lockDirectory, readInstance } from '../bootstrap/instance-guard.js'
 import { Database } from '../../lib/storage/sqlite/database.js'
-import { settings, Statistics } from '../../lib/statistics/service.js'
+import { Statistics } from '../../lib/statistics/service.js'
+import { settings } from '../../lib/statistics/settings.js'
 
 export async function stats(args) {
   const [cmd, ...rest] = args

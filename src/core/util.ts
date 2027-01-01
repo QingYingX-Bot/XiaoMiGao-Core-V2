@@ -14,7 +14,7 @@ import { Buffer } from 'node:buffer'
 import { fileTypeFromBuffer } from 'file-type'
 import { ulid } from 'ulid'
 import cfg from './config/index.js'
-import { effectiveChannelLevel, logger, logEnabled, writeLog } from './log.js'
+import { effectiveChannelLevel, formatOriginLabel, logger, logEnabled, writeLog } from './log.js'
 
 class Util {
   /** 最近发言过的 user_id → 昵称缓存（徽章日志里用于 @ 显示名字） */
@@ -194,21 +194,7 @@ class Util {
 
   /** 日志归属标签：适配器 + 账号，例如 [ICQQ 3911591474] / [QBot 4015469418] */
   formatOrigin(adapter: any, account: any, colored = false) {
-    let name = String(adapter ?? '').trim()
-    if (/^(?:qq|icqq)$/i.test(name)) name = 'ICQQ'
-    else if (/^qqbot$/i.test(name)) name = 'QBot'
-    let id = account == null || account === '' ? '' : String(account)
-    if (name && id && name === id) id = ''
-    if (!name && !id) return ''
-    if (!colored) return `[${[name, id].filter(Boolean).join(' ')}]`
-    const adapterColor = name === 'ICQQ'
-      ? logger.cyanBright
-      : name === 'QBot'
-        ? logger.magentaBright
-        : logger.gray
-    const open = logger.gray('[')
-    const close = logger.gray(']')
-    return `${open}${name ? adapterColor(name) : ''}${name && id ? logger.gray(' ') : ''}${id ? logger.gray(id) : ''}${close}`
+    return formatOriginLabel(adapter, account, colored)
   }
 
   /** 原生适配器日志的账号标签：来源列已经显示适配器时只补账号。 */
