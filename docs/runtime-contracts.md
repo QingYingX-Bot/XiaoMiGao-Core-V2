@@ -74,6 +74,17 @@ Puppeteer 支持脚本，配置外部端点时仅 disconnect；自建浏览器�
 
 关闭服务拒绝新请求并等待工作，遍历后端释放，最后关闭模板 watcher。任意自定义后端也须满足 RenderBackend 契约；健康状态中的已加载不等于浏览器已启动，首次渲染才实际启动引擎。
 
+
+## 进程分离与 IPC
+
+`process_isolation` 是可选运行模式，默认关闭。Core 在启动阶段创建 `AdapterHub`，通过 Unix 域套接字连接 `runtime/run/hosts/adapters/<source>/ipc.sock`；统计宿主使用 `runtime/run/hosts/stats/ipc.sock`。令牌文件与套接字权限均为 `0600`，握手校验角色与随机令牌，协议只承载本地 JSON-safe 数据（Buffer、Map、Set、Error、BigInt 与循环引用由协议层编码）。
+
+适配器宿主负责平台连接与事件规范化，事件先进入内存队列，收到 Core 的 `eventAck` 后才出队；连接断开时队列保留，重连后重放，Core 按事件 ID 去重。宿主定期或由连接、掉线、配置变更触发账号快照，Core 据此更新虚拟账号、好友、群和身份映射。`RemoteAdapterProxy` 提供 `sendMsg`、`getChatHistory`、`getInfo`、`pickMember`、`groupMembership`、`statusSnapshots` 等虚拟对象能力；跨适配器媒体上传、身份写入和 Bot 方法通过 Core 路由到目标宿主。
+
+统计宿主拥有唯一的 `Statistics` 实例和 SQLite 工作线程；Core 与适配器宿主只保留远程客户端，客户端断线时按 1 秒退避重连，写入失败不会阻塞平台收发。远程查询会把 Core 汇总的身份别名带入统计宿主，供水群榜和身份归并使用。
+
+Core 关闭时先停止接收事件，再关闭 `AdapterHub`；适配器宿主在 Core 重启期间继续运行。`node migao.mjs rs` 只重载 Core，`rs --all` 才重启辅助宿主；`stop` 删除当前实例的 Core 与全部受管辅助进程。PM2 配置由 `ensurePm2Config` 在开启对应开关时生成，已有文件不覆盖。
+
 ## 升级和回退
 
 项目直接通过源码更新，不使用 GitHub Actions、发布包或远程发布脚本：`git pull` 后执行 `pnpm install --frozen-lockfile --ignore-scripts` 与 `pnpm build`，再重启实例。构建会重新 `tsc` 并生成 `lib/` 下的云崽兼容转发文件。

@@ -28,7 +28,7 @@ export function limitRows(rows, limit) {
     const names = tail.map(row => row.label).join('/');
     return [...head, { label: `其他（${names}）`, count, pct }];
 }
-function distribution(rows, labelWidth) {
+function distribution(rows, labelWidth = 0) {
     if (!rows.length) {
         return `<div style="padding:12px 0;font-size:17px;color:${T.mute}">暂无数据</div>`;
     }
@@ -85,7 +85,8 @@ export function botMessageCard(data) {
     const segments = limitRows(nonEmptyRows(data.segments ?? []), data.segmentLimit ?? 6);
     const platforms = nonEmptyRows(data.platforms ?? []);
     const blocks = [];
-    for (const row of data.strips || []) blocks.push(section({ title: row.title, body: miniStats(row.items), borderTop: blocks.length > 0 }));
+    for (const row of data.strips || [])
+        blocks.push(section({ title: row.title, body: miniStats(row.items), borderTop: blocks.length > 0 }));
     if (data.privateStats)
         blocks.push(section({ title: data.privateStats.title ?? '私聊消息', body: miniStats(data.privateStats.items), borderTop: blocks.length > 0 }));
     if (data.trend)
@@ -96,7 +97,8 @@ export function botMessageCard(data) {
         blocks.push(section({ title: data.groupsTitle ?? '群排行', body: groupList(data.groups), borderTop: blocks.length > 0 }));
     }
     for (const list of data.lists || []) {
-        if (list.rows?.length) blocks.push(section({title: list.title, body: groupList(list.rows), borderTop: blocks.length > 0}));
+        if (list.rows?.length)
+            blocks.push(section({ title: list.title, body: groupList(list.rows), borderTop: blocks.length > 0 }));
     }
     if (segments.length) {
         blocks.push(section({ title: data.segmentsTitle ?? '发言类型分布', body: distribution(segments, 260), borderTop: blocks.length > 0 }));

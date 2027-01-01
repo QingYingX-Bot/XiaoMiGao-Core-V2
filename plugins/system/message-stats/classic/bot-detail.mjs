@@ -50,8 +50,8 @@ export function botMessageDetail(data) {
     const body = [
         section({ title: '周期统计', body: periodTable }),
         data.hours ? section({ title: '发言时段', body: lineChart(data.hours, {
-            labels: data.hours.map((_,h) => h + '时'), height: 210, formatValue: formatCount,
-        }), borderTop: true }) : '',
+                labels: data.hours.map((_, h) => h + '时'), height: 210, formatValue: formatCount,
+            }), borderTop: true }) : '',
         data.firstAtText ? section({ title: '首次发言', body: e(data.firstAtText), borderTop: true }) : '',
         data.groups?.length ? section({ title: '活跃群排行', body: miniStats(data.groups), borderTop: true }) : '',
         typeTable ? section({ title: '消息类型', body: typeTable, borderTop: true }) : '',

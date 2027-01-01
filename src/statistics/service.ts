@@ -436,7 +436,9 @@ export class Statistics {
     }
   }
   async query(op: any, options: any = {}) {
-    const aliases = op === 'rank' ? this.identityAliases() : undefined
+    const aliases = op === 'rank'
+      ? (Array.isArray(options?.identityAliases) ? options.identityAliases : this.identityAliases())
+      : undefined
     const request = aliases ? { ...options, identityAliases: aliases } : options
     const key = [
       op,
@@ -483,12 +485,14 @@ export class Statistics {
     return this.query('overview', o)
   }
   async waterAdmin(options: any) {
-    const n = await this.call('waterAdmin', { ...options, identityAliases: this.identityAliases() })
+    const aliases = Array.isArray(options?.identityAliases) ? options.identityAliases : this.identityAliases()
+    const n = await this.call('waterAdmin', { ...options, identityAliases: aliases })
     if (n) this.invalidate()
     return n
   }
-  async waterDedupe() {
-    const n = await this.call('waterDedupe', { identityAliases: this.identityAliases() })
+  async waterDedupe(options: any = {}) {
+    const aliases = Array.isArray(options?.identityAliases) ? options.identityAliases : this.identityAliases()
+    const n = await this.call('waterDedupe', { identityAliases: aliases })
     if (n) this.invalidate()
     return n
   }

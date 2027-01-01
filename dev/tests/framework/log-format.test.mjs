@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 const { default: util } = await import('../../../lib/core/util.js')
-const { logger } = await import('../../../lib/core/log.js')
+const { logger, setLog } = await import('../../../lib/core/log.js')
 
 test('log scene strips repeated bot prefixes and shortens scoped identifiers', () => {
   assert.equal(util.shortId('4015469418:FB57F2580960B41BCC3E356F87390D42', '4015469418'), 'FB57..0D42')
@@ -29,8 +29,6 @@ test('log scene strips repeated bot prefixes and shortens scoped identifiers', (
   assert.ok(coloredGroup.includes(logger.green('管理员')))
   assert.ok(coloredGroup.includes(logger.red('主人')))
   assert.ok(!util.describeScene(group, true).includes('4015469418'))
-  assert.ok(!util.describeSceneBadge(group).includes('4015469418'))
-  assert.match(util.describeSceneBadge(group), /FB57\.\.0D42/)
 
   const privateEvent = {
     isPrivate: true,
@@ -128,4 +126,45 @@ test('media-only messages get an INFO log summary without overwriting adapter me
   }
   loader.dealEvent(rich)
   assert.equal(rich.__mediaLog, '[图片 100×100 12B]')
+})
+
+test('plugin logs use the active plugin key as their source', async (t) => {
+  const { runAsLoading } = await import('../../../lib/core/loading.js')
+  const lines = []
+  t.mock.method(console, 'log', (line) => lines.push(String(line)))
+  t.after(() => {
+    logger.setWriteFile(false)
+    setLog('off')
+  })
+  logger.setWriteFile(false)
+  setLog('info')
+  await runAsLoading('Mys-plugin', async () => {
+    logger.mark('[米游社推送任务] source attribution')
+  })
+  assert.ok(lines.some((line) => line.includes('source attribution') && line.includes('米游社')))
+  assert.ok(!lines.some((line) => line.includes('source attribution') && line.includes('MiGao')))
+})
+
+test('task runner logs use the TASK source', async (t) => {
+  const { PluginsLoader } = await import('../../../lib/core/loader.js')
+  const lines = []
+  t.mock.method(console, 'log', (line) => lines.push(String(line)))
+  t.after(() => {
+    logger.setWriteFile(false)
+    setLog('off')
+  })
+  logger.setWriteFile(false)
+  setLog('info')
+  const loader = new PluginsLoader()
+  let ran = false
+  await loader.runTask('[demo(* * * * * *)]', {
+    name: 'demo',
+    cron: '* * * * * *',
+    log: true,
+    self: {},
+    fnc: () => { ran = true },
+  })
+  assert.equal(ran, true)
+  assert.ok(lines.some((line) => /\[\s*TASK\s*\]/.test(line) && line.includes('[开始处理]')))
+  assert.ok(lines.some((line) => /\[\s*TASK\s*\]/.test(line) && line.includes('[完成')))
 })

@@ -1,4 +1,4 @@
-import { configRoot, defaultRoot, readObject } from './config-layout.js'
+import { configRoot, defaultRoot, readObject, mergeConfig } from './config-layout.js'
 import { runtimePaths } from './paths.js'
 import { envValue, envKeys } from './env.js'
 import fs from 'node:fs'
@@ -20,8 +20,25 @@ export function ensurePm2Config(root, cwd = process.cwd(), name = processName())
   fs.mkdirSync(path.dirname(file), { recursive: true })
   const template = readObject(path.join(defaultRoot,'pm2.yaml')).apps[0]
   const dirs = {MIGAO_PLUGINS_DIR:paths.extensions,MIGAO_DATA_DIR:paths.data,MIGAO_RUN_DIR:paths.run,MIGAO_TEMP_DIR:paths.temp,MIGAO_LOG_DIR:paths.logs}
-  const config = { apps: [{ ...template, name, script: path.resolve(root, template.script), cwd,
-    interpreter: process.execPath, env: { ...template.env, ...dirs, MIGAO_RUNTIME_DIR: cwd, MIGAO_PROCESS_NAME: name, MIGAO_CONFIG_DIR: configRoot(cwd) } }] }
+  const baseEnv = { ...template.env, ...dirs, MIGAO_RUNTIME_DIR: cwd, MIGAO_PROCESS_NAME: name, MIGAO_CONFIG_DIR: configRoot(cwd) }
+  const coreConfig = mergeConfig(readObject(path.join(defaultRoot, 'core.yaml')), readObject(path.join(paths.config, 'core.yaml')))
+  const isolation = coreConfig.process_isolation || {}
+  const apps = [{ ...template, name, script: path.resolve(root, template.script), cwd, interpreter: process.execPath, env: baseEnv }]
+  const aux = (suffix, kind, source) => ({
+    ...template,
+    name: `${name}-${suffix}`,
+    script: path.resolve(root, 'host.js'),
+    cwd,
+    interpreter: process.execPath,
+    args: source ? [kind, source] : [kind],
+    env: { ...baseEnv, MIGAO_HOST_KIND: kind, ...(source ? { MIGAO_ADAPTER_SOURCE: source } : {}) },
+  })
+  if (isolation.stats === true) apps.push(aux('Stats', 'stats'))
+  if (isolation.adapters === true) {
+    if (fs.existsSync(path.join(paths.extensions, 'ICQQ-Plugin', 'index.js'))) apps.push(aux('ICQQ', 'adapter', 'icqq'))
+    if (fs.existsSync(path.join(paths.extensions, 'QQBot-Plugin', 'index.js'))) apps.push(aux('QQBot', 'adapter', 'qqbot'))
+  }
+  const config = { apps }
   try { fs.writeFileSync(file, JSON.stringify(config, null, 2) + '\n', { flag: 'wx', mode: 0o600 }) }
   catch (error) { if (error.code !== 'EEXIST') throw error }
   return file

@@ -1,0 +1,21 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "src/plugins/system",
+    "outDir": "plugins/system",
+    "declaration": false,
+    "declarationMap": false,
+    "strict": false,
+    "noImplicitAny": false,
+    "strictNullChecks": false,
+    "strictPropertyInitialization": false,
+    "strictFunctionTypes": false,
+    "useUnknownInCatchVariables": false,
+    "noEmitOnError": true
+  },
+  "include": [
+    "src/plugins/system/**/*.ts",
+    "src/plugins/system/**/*.mts"
+  ],
+  "exclude": []
+}

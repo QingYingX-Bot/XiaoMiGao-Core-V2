@@ -236,6 +236,12 @@ export class Cfg {
     return this.getAllCfg('migao').perf || {}
   }
 
+  /** Optional process isolation: Core keeps plugins/rendering while hosts own platform and stats workers. */
+  isolation(): { stats: boolean; adapters: boolean } {
+    const value = this.getAllCfg('core').process_isolation || {}
+    return { stats: value.stats === true, adapters: value.adapters === true }
+  }
+
   /** 群配置 4 层合并：default → bot:default → group → bot:group */
   getGroup(bot_id: string | number = '', group_id: string | number = ''): Record<string, any> {
     const key = `${bot_id}:${group_id}`

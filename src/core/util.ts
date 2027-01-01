@@ -14,7 +14,7 @@ import { Buffer } from 'node:buffer'
 import { fileTypeFromBuffer } from 'file-type'
 import { ulid } from 'ulid'
 import cfg from './config/index.js'
-import { effectiveChannelLevel, isBadgeLogStyle, logger, logEnabled, writeLog } from './log.js'
+import { effectiveChannelLevel, logger, logEnabled, writeLog } from './log.js'
 
 class Util {
   /** 最近发言过的 user_id → 昵称缓存（徽章日志里用于 @ 显示名字） */
@@ -35,7 +35,6 @@ class Util {
   /** 截断文本（日志预览用） */
   truncate(str: any, length = 60) {
     let text = String(str ?? '')
-    if (isBadgeLogStyle()) text = text.replace(/<faceType=\d+,faceId="[^"]*",ext="[^"]*">/g, '[表情]')
     text = text.replace(/\s+/g, ' ').trim()
     return text.length > length ? `${text.slice(0, length)}…(${text.length}字)` : text
   }
@@ -122,7 +121,6 @@ class Util {
 
   /** 描述消息内容（日志用），输出如 `"你好" + @10001 + 图片(11.5KB)` */
   describeMsg(msg: any, e?: any): string {
-    if (isBadgeLogStyle()) return this.describeMsgBadge(msg, e)
     if (msg === undefined || msg === null) return '(空)'
     const items = Array.isArray(msg) ? msg : [msg]
     const parts: string[] = []
@@ -151,68 +149,6 @@ class Util {
           break
         case 'at':
           parts.push(`@${item.qq}`)
-          break
-        case 'reply':
-          parts.push('引用')
-          break
-        case 'face':
-          parts.push(`表情(${item.id})`)
-          break
-        case 'node':
-          parts.push(`转发(${Array.isArray(item.data) ? item.data.length : 1}节点)`)
-          break
-        case 'button':
-          parts.push('按钮')
-          break
-        case 'markdown':
-          parts.push('markdown')
-          break
-        case 'raw':
-          parts.push('raw')
-          break
-        default:
-          parts.push(item.type ? `${item.type}` : '未知段')
-      }
-    }
-    return parts.join(' + ') || '(空)'
-  }
-
-  /** 徽章风格的 describeMsg：@ 解析昵称、图片显示 MB、空文本段跳过 */
-  describeMsgBadge(msg: any, e?: any): string {
-    if (msg === undefined || msg === null) return '(空)'
-    const items = Array.isArray(msg) ? msg : [msg]
-    const parts: string[] = []
-    for (const item of items) {
-      if (typeof item !== 'object' || item === null) {
-        parts.push(`"${this.truncate(item)}"`)
-        continue
-      }
-      switch (item.type) {
-        case 'text': {
-          const t = this.truncate(item.text)
-          if (t) parts.push(`"${t}"`)
-          break
-        }
-        case 'image': {
-          let size = ''
-          if (Buffer.isBuffer(item.file)) {
-            const kb = item.file.length / 1024
-            size = kb >= 1024 ? ` ${(kb / 1024).toFixed(2)}MB` : ` ${kb.toFixed(1)}KB`
-          }
-          parts.push(`图片${size}`)
-          break
-        }
-        case 'record':
-          parts.push('语音')
-          break
-        case 'video':
-          parts.push('视频')
-          break
-        case 'file':
-          parts.push(`文件(${item.name || '未命名'})`)
-          break
-        case 'at':
-          parts.push(this.formatAt(item, e))
           break
         case 'reply':
           parts.push('引用')
@@ -299,7 +235,6 @@ class Util {
 
   /** 事件场景描述（日志用），如 `群 测试群(888777666) · 测试用户(10001) · 主人` */
   describeScene(e: any, colored = false): string {
-    if (isBadgeLogStyle()) return this.describeSceneBadge(e, colored)
     const paint = (fn: (s: string) => string, text: any) => (colored ? fn(String(text)) : String(text))
     const scene: string[] = []
 
@@ -321,35 +256,6 @@ class Util {
     const tags = this.sceneTags(e, colored, { owner: logger.yellow, admin: logger.green, master: logger.red, extra: logger.yellow })
     if (tags.length) scene.push(tags.join('/'))
     return scene.join(' · ') || String(e.self_id ?? '')
-  }
-
-  /** 徽章风格的场景描述：缩略长 ID、标签方括号、收紧分隔符 */
-  describeSceneBadge(e: any, colored = false): string {
-    const paint = (fn: (s: string) => string, text: any) => (colored ? fn(String(text)) : String(text))
-    const dim = (text: any) => paint(logger.gray, text)
-    const scene: string[] = []
-
-    if (e.isGroup || e.group_id) {
-      const gid = this.shortId(e.group_id, e.self_id)
-      const gname = e.group_name ? `${paint(logger.cyan, e.group_name)}` : ''
-      scene.push(`${dim('群')}${gname ? ` ${gname}` : ''}${dim(`(${gid})`)}`)
-      const who = e.sender?.card || e.sender?.nickname
-      if (who && e.user_id) this.rememberUserName(e.user_id, who)
-      const uid = this.shortId(e.user_id, e.self_id)
-      if (who) scene.push(`${paint(logger.magentaBright, who)}${dim(`(${uid})`)}`)
-      else if (e.user_id) scene.push(paint(logger.magentaBright, uid))
-    } else if (e.user_id) {
-      const who = e.sender?.nickname || e.sender?.card || ''
-      if (who && e.user_id) this.rememberUserName(e.user_id, who)
-      const uid = this.shortId(e.user_id, e.self_id)
-      scene.push(`${dim('私')}${who ? ` ${paint(logger.magentaBright, who)}` : ''}${dim(`(${uid})`)}`)
-    } else if (e.notice_type || e.request_type) {
-      scene.push(paint(logger.cyan, `${e.post_type}.${e.notice_type || e.request_type}`))
-    }
-
-    const tags = this.sceneTags(e, colored, { owner: logger.yellowBright, admin: logger.greenBright, master: logger.redBright, extra: logger.yellowBright })
-    if (tags.length) scene.push(`${dim('[')}${tags.join(dim('/'))}${dim(']')}`)
-    return scene.join(' ') || String(e.self_id ?? '')
   }
 
   /** 耗时着色：<300ms 绿、<1s 黄、再慢红 */

@@ -93,14 +93,67 @@ export function needsBuild(root) {
   const timestamp = fs.statSync(marker).mtimeMs
   if (fs.statSync(path.join(root,'tsconfig.json')).mtimeMs > timestamp) return true
   for (const name of fs.readdirSync(src,{recursive:true})) {
-    if (!name.endsWith('.ts')) continue
-    if (fs.statSync(path.join(src,name)).mtimeMs > timestamp) return true
-    if (name.endsWith('.d.ts')) continue
+    const rel = String(name).split(path.sep).join('/')
+    if (rel === 'plugins/system' || rel.startsWith('plugins/system/')) continue
+    if (!rel.endsWith('.ts')) continue
+    if (fs.statSync(path.join(src,rel)).mtimeMs > timestamp) return true
+    if (rel.endsWith('.d.ts')) continue
     for (const ext of ['.js','.d.ts']) {
-      const file = path.join(root,'lib',name.slice(0,-3)+ext)
+      const file = path.join(root,'lib',rel.slice(0,-3)+ext)
       const stat = fs.statSync(file,{throwIfNoEntry:false})
       if (!stat?.isFile() || !stat.size) return true
     }
   }
   return false
+}
+
+/** src/plugins/system 的 TS 源与 plugins/system 的编译产物一一对应（.mts → .mjs）。 */
+function systemOutputs(root) {
+  const src = path.join(root, 'src/plugins/system')
+  if (!fs.existsSync(src)) return []
+  const rows = []
+  for (const name of fs.readdirSync(src, { recursive: true })) {
+    const rel = String(name).split(path.sep).join('/')
+    if (rel.endsWith('.d.ts') || !/\.m?ts$/.test(rel)) continue
+    const outputRel = rel.endsWith('.mts') ? rel.slice(0, -4) + '.mjs' : rel.slice(0, -3) + '.js'
+    rows.push({ source: path.join(src, rel), output: path.join(root, 'plugins/system', outputRel) })
+  }
+  return rows
+}
+
+/** 内置 system 插件源文件、产物或删除残留发生变化时返回 true。 */
+export function needsSystemBuild(root) {
+  const rows = systemOutputs(root)
+  if (!rows.length) return false
+  const configTime = Math.max(
+    ...['tsconfig.json', 'tsconfig.system.json'].map(file => {
+      const stat = fs.statSync(path.join(root, file), { throwIfNoEntry: false })
+      return stat?.isFile() ? stat.mtimeMs : 0
+    }),
+  )
+  for (const row of rows) {
+    const stat = fs.statSync(row.output, { throwIfNoEntry: false })
+    if (!stat?.isFile() || !stat.size) return true
+    if (stat.mtimeMs < Math.max(fs.statSync(row.source).mtimeMs, configTime)) return true
+  }
+  const expected = new Set(rows.map(row => row.output))
+  const out = path.join(root, 'plugins/system')
+  if (fs.existsSync(out)) {
+    for (const name of fs.readdirSync(out, { recursive: true })) {
+      const file = path.join(out, name)
+      if (!/\.(?:m?js)$/.test(String(name))) continue
+      if (!expected.has(file)) return true
+    }
+  }
+  return false
+}
+
+/** 清掉 plugins/system 下的编译产物，保留模板等非生成文件。 */
+export function cleanSystemPlugins(root) {
+  const out = path.join(root, 'plugins/system')
+  if (!fs.existsSync(out)) return
+  for (const name of fs.readdirSync(out, { recursive: true })) {
+    if (!/\.(?:m?js)$/.test(String(name))) continue
+    fs.rmSync(path.join(out, name), { force: true })
+  }
 }

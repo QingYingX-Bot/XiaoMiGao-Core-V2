@@ -34,6 +34,8 @@
 |`perf.event_max_pending`|`256`|重启|
 |`perf.metrics`|`true`|重启|
 |`perf.count_flush_ms`|`1000`|仅旧宿主兼容，新统计忽略|
+|`process_isolation.stats`|`false`|重启|
+|`process_isolation.adapters`|`false`|重启|
 
 ## groups.yaml
 
@@ -58,7 +60,6 @@
 |`log_length`|`10000`|重启|
 |`log_object`|`true`|重启|
 |`log_align`|`"  MiGao  "`|重启|
-|`log_style`|`"default"`|重启|
 |`log_dedupe`|`0`|重启|
 |`log_msg`|`true`|重启|
 |`log_msg_length`|`60`|重启|

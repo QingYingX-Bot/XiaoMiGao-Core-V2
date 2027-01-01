@@ -22,7 +22,7 @@ import Runtime from './runtime.js'
 import plugin from './plugin.js'
 import Handler from './handler.js'
 import util from './util.js'
-import { isBadgeLogStyle, logger } from './log.js'
+import { logger } from './log.js'
 import metrics from './metrics.js'
 import { ensureGlobalSegment } from './segment.js'
 import { convertMysWebpReply, isMysPluginSource } from './mys-webp.js'
@@ -549,14 +549,6 @@ class PluginsLoader {
     this.buildEventIndex()
     this.sortPriority()
     this.createTask()
-    if (isBadgeLogStyle()) {
-      const lateSummary =
-        mine.length > 3
-          ? `${logger.greenBright.bold(file.name)} ${logger.gray(`(共 ${mine.length} 个插件)`)}`
-          : `${logger.greenBright.bold(mine.map(i => i.name).join(' · '))} ${logger.gray(`(${file.name})`)}`
-      util.makeLog('mark', `${logger.greenBright(' 就绪 ')} ${lateSummary} ${logger.gray('· 迟到就绪，已加入分发')}`, 'Plugin')
-      return
-    }
     util.makeLog(
       'mark',
       `${logger.green(mine.map(i => i.name).join(' · '))} ${logger.gray(file.name)} 迟到就绪，已加入分发`,
@@ -893,7 +885,7 @@ class PluginsLoader {
         if (!e.__statId) return
         const result = e.__dispatchFailed ? 'failed' : e.__handled ? 'handled' : 'ignored'
         const stats = (globalThis as any).Bot?.statistics
-        const skipped = stats?.takeCounts?.(e.__statId)
+        const skipped = await stats?.takeCounts?.(e.__statId)
         const finalizing = performance.now()
         const saved = await stats?.process({
           id: e.__statId, result,
@@ -977,37 +969,13 @@ class PluginsLoader {
       cfg.bot.log_msg !== false &&
       (e.msg !== undefined || e.__mediaLog || e.__replyLog || e.__privateLog || util.hasReply(e)) &&
       (commandOnly ? util.isLogLevelEnabled('command') : util.isLogLevelEnabled('info'))
-    const badge = isBadgeLogStyle()
     const ats = util.extractAts(e)
     let msgText: string
-    let msgDisplay = ''
-    if (badge) {
-      const hasReply = util.hasReply(e)
-      const mediaTags = e.msg ? util.extractMediaTags(e) : []
-      const nonMeta = Array.isArray(e.message)
-        ? e.message.filter((m: any) => m?.type !== 'at' && m?.type !== 'reply')
-        : e.message
-      const bodyText = e.msg
-        ? util.truncate(e.msg, msgLength)
-        : Array.isArray(nonMeta) && !nonMeta.length
-          ? ''
-          : util.describeMsg(nonMeta, e)
-      const cleanBody = bodyText === '(空)' && (hasReply || ats.length) ? '' : bodyText
-      msgText = [hasReply ? '[引用]' : '', ats.join(' '), cleanBody, mediaTags.join(' ')].filter(Boolean).join(' ') || '(空)'
-      msgDisplay =
-        [
-          hasReply ? logger.gray('[引用]') : '',
-          ats.length ? logger.cyanBright(ats.join(' ')) : '',
-          cleanBody ? logger.whiteBright(cleanBody) : '',
-          mediaTags.length ? logger.cyan(mediaTags.join(' ')) : '',
-        ]
-          .filter(Boolean)
-          .join(' ') || logger.whiteBright('(空)')
-    } else {
+    {
       const bodyText = e.msg ? util.truncate(e.msg, msgLength) : util.describeMsg(e.message)
       msgText = e.msg ? [ats.join(' '), bodyText].filter(Boolean).join(' ') : bodyText
     }
-    if(e.__privateLog) msgText=msgDisplay=e.isGroup ? '[敏感指令]' : '[私聊消息]'
+    if (e.__privateLog) msgText = e.isGroup ? '[敏感指令]' : '[私聊消息]'
     else if (e.__mediaLog || e.__replyLog) {
       const body = String(e.msg || (e.__mediaLog ? '' : e.raw_message) || '').replace(/[\x00-\x1f\x7f]/g, ' ')
       const clip = (x: string,n: number) => Array.from(x).length <= n ? x : Array.from(x).slice(0,Math.max(0,n-1)).join('')+'…'
@@ -1020,27 +988,19 @@ class PluginsLoader {
       const atText = ats.join(' ')
       const room = Math.max(1,limit-(quote?.length||0)-(atText?.length||0)-(media?.length||0)-2)
       msgText = clip([quote, atText, clip(body,room), media].filter(Boolean).join(' '),limit)
-      msgDisplay = msgText
-    } else if (!badge && util.hasReply(e) && e.msg) {
+    } else if (util.hasReply(e) && e.msg) {
       msgText = '[回复消息] ' + msgText
     }
     let receiveLogged = false
     const logReceive = () => {
       if (!logMsg || receiveLogged) return
       receiveLogged = true
-      if (badge)
-        util.makeLog(
-          commandOnly ? 'command' : 'info',
-          addOrigin(`${logger.gray(' 接收 ')} ${util.describeScene(e, true)} ${logger.gray('»')} ${msgDisplay}`),
-          'Msg',
-        )
-      else
-        util.makeLog(commandOnly ? 'command' : 'info', addOrigin(`收 ◀ ${util.describeScene(e, true)} · ${logger.yellow(msgText)}`), 'Msg')
+      util.makeLog(commandOnly ? 'command' : 'info', addOrigin(`收 ◀ ${util.describeScene(e, true)} · ${logger.yellow(msgText)}`), 'Msg')
     }
     if (!commandOnly) logReceive()
     if (pending && !lazy) await admit()
     if (e.__statId && (util.isLogLevelEnabled('debug') || timings.hasSubscribers)) {
-      const counts = (globalThis as any).Bot?.statistics?.takeCounts?.(e.__statId)
+      const counts = await (globalThis as any).Bot?.statistics?.takeCounts?.(e.__statId)
       if (counts?.trace && timings.hasSubscribers) {
         const t = counts.trace
         const sample: Record<string, number> = {}
@@ -1183,20 +1143,13 @@ class PluginsLoader {
           const token = !e.__privateLog && e.__statCommandText
           const statCommand = token ? ` · 命令 ${logger.yellowBright(token)}` : ''
           const notCounted = token ? ` · ${token} · 未计入调用` : ''
-          if (badge)
-            util.makeLog(
-              v.log === false ? 'debug' : commandOnly ? 'command' : 'info',
-              addOrigin(`${logger.bgGreenBright.black.bold(' 命中 ')} ${logger.greenBright.bold(i.name)} ${logger.cyan(`<${i.key}>`)}${statCommand} ${logger.gray('· 方法')} ${logger.cyanBright(fncName)} ${logger.gray(`· P${i.priority}`)}`),
-              'Plugin',
-            )
-          else
-            util.makeLog(
-              v.log === false ? 'debug' : commandOnly ? 'command' : 'info',
-              addOrigin(`中 ▶ ${logger.greenBright.bold(i.name)} ${logger.cyan(`<${i.key}>`)}${statCommand} · 方法 ${logger.cyan(
-                fncName,
-              )} · 优先级 ${i.priority}`),
-              'Plugin',
-            )
+          util.makeLog(
+            v.log === false ? 'debug' : commandOnly ? 'command' : 'info',
+            addOrigin(`中 ▶ ${logger.greenBright.bold(i.name)} ${logger.cyan(`<${i.key}>`)}${statCommand} · 方法 ${logger.cyan(
+              fncName,
+            )} · 优先级 ${i.priority}`),
+            'Plugin',
+          )
 
           if (!(await this.filtPermission(e, v))) {
             e.__statReason = 'permission'
@@ -1222,7 +1175,7 @@ class PluginsLoader {
               const sendMs = Math.max(0, (Number(e.__sendMs) || 0) - sendBefore)
               const handlerCost = Math.max(0, cost - sendMs)
               if (timings.hasSubscribers) timings.publish({ 插件处理: handlerCost })
-              const slowThreshold = metrics.record(i, handlerCost, util.describeScene(e))
+              metrics.record(i, handlerCost, util.describeScene(e))
               const costText = sendMs > 0
                 ? `处理 ${util.colorCost(handlerCost)} · 发送 ${util.colorCost(sendMs)} · 总计 ${util.colorCost(cost)}`
                 : util.colorCost(cost)
@@ -1230,9 +1183,7 @@ class PluginsLoader {
               if (res === false) {
                 util.makeLog(
                   v.log === false ? 'debug' : 'mark',
-                  addOrigin(badge
-                    ? `${logger.gray(' 跳过 ')} ${logger.greenBright.bold(i.name)} ${logger.gray('· 返回 false，继续匹配 ·')} ${util.colorCost(handlerCost)}`
-                    : `${logger.greenBright.bold(i.name)} · 返回 false，继续匹配后续规则 · ${util.colorCost(handlerCost)}`),
+                  addOrigin(`${logger.greenBright.bold(i.name)} · 返回 false，继续匹配后续规则 · ${util.colorCost(handlerCost)}`),
                   'Plugin',
                 )
                 continue
@@ -1242,12 +1193,8 @@ class PluginsLoader {
               e.__statRule = regStr
               e.__statPermission = v.permission ?? 'all'
               e.__handled = true
-              const slow = badge && slowThreshold
-              const label = slow ? logger.bgYellowBright.black.bold(' 过慢 ') : logger.greenBright.bold(' 完成 ')
-              const summary = badge
-                ? `${label} ${logger.greenBright.bold(i.name)} ${logger.gray('·')} ${costText}${slow ? logger.gray(` (阈值 ${slowThreshold}ms)`) : ''}`
-                : `完成 ${logger.green.bold(i.name)} · ${costText}`
-              const level = v.log === false ? 'debug' : slow ? 'warn' : 'mark'
+              const summary = `完成 ${logger.green.bold(i.name)} · ${costText}`
+              const level = v.log === false ? 'debug' : 'mark'
               onComplete(suffix => util.makeLog(level, addOrigin(summary + suffix), 'Plugin'))
             } catch (err) {
               util.makeLog(
@@ -1613,31 +1560,17 @@ class PluginsLoader {
       if (muted) this.markMuted(e)
       else if (failed) util.makeLog('error', addOrigin(['发送消息错误', msg, res?.error?.[0] ?? res]), 'Msg')
 
-      const badge = isBadgeLogStyle()
       const sceneGroupId = util.shortId(e.group_id, e.self_id)
       const sceneUserId = util.shortId(e.user_id, e.self_id)
       /** 日志用带色目标，最近消息记录用无色的 targetPlain */
       const targetPlain = e.isGroup || e.group_id
         ? `群 ${e.group_name || ''}(${sceneGroupId})`
-        : badge
-          ? `私 ${sceneUserId}`
-          : `好友 ${sceneUserId}`
-      const who = e.sender?.card || e.sender?.nickname || ''
-      const target = !badge
-        ? e.isGroup || e.group_id
-          ? `群 ${logger.cyan(e.group_name || '')}(${logger.cyan(sceneGroupId)})`
-          : `好友 ${logger.magenta(sceneUserId)}`
-        : e.isGroup || e.group_id
-          ? `${logger.gray('群')}${e.group_name ? ` ${logger.cyan(e.group_name)}` : ''}${logger.gray(`(${sceneGroupId})`)}`
-          : `${logger.gray('私')}${who ? ` ${logger.magentaBright(who)}` : ''}${logger.gray(`(${sceneUserId})`)}`
-      const content = e.__privateLog ? '[私聊消息]' : badge ? util.describeMsg(msg, e) : util.describeMsg(msg)
-      const byPlugin = badge
-        ? e.logPlugin
-          ? ` ${logger.gray('·')} ${logger.greenBright.bold(e.logPlugin)}`
-          : ''
-        : e.logPlugin
-          ? ` · 由 ${logger.green.bold(e.logPlugin)}`
-          : ''
+        : `好友 ${sceneUserId}`
+      const target = e.isGroup || e.group_id
+        ? `群 ${logger.cyan(e.group_name || '')}(${logger.cyan(sceneGroupId)})`
+        : `好友 ${logger.magenta(sceneUserId)}`
+      const content = e.__privateLog ? '[私聊消息]' : util.describeMsg(msg)
+      const byPlugin = e.logPlugin ? ` · 由 ${logger.green.bold(e.logPlugin)}` : ''
       const cost = Date.now() - sendStart
       e.__sendMs = (Number(e.__sendMs) || 0) + cost
       if (timings.hasSubscribers) timings.publish({ 消息发送: cost })
@@ -1647,11 +1580,9 @@ class PluginsLoader {
       const failReason = failed ? util.truncate(describeSendError(res), 120) : ''
       util.makeLog(
         failed ? (muted ? 'debug' : 'error') : 'info',
-        addOrigin(badge
-          ? `${failed ? logger.bgRedBright.whiteBright.bold(' 失败 ') : logger.bgCyanBright.black.bold(' 发送 ')} ${target} ${logger.gray('»')} ${logger.whiteBright(content)}${byPlugin} ${logger.gray('·')} 发送 ${util.colorCost(cost)}${breakdown}${failed ? ` ${logger.redBright(`· 失败: ${failReason}`)}` : ''}`
-          : `发 ${failed ? '✖' : '▶'} ${target} · ${logger.yellow(content)}${byPlugin} · 发送 ${util.colorCost(cost)}${breakdown}${
-              failed ? ` · 发送失败：${failReason}` : ''
-            }`),
+        addOrigin(`发 ${failed ? '✖' : '▶'} ${target} · ${logger.yellow(content)}${byPlugin} · 发送 ${util.colorCost(cost)}${breakdown}${
+          failed ? ` · 发送失败：${failReason}` : ''
+        }`),
         'Msg',
       )
       for (const line of trace.lines) util.makeLog('debug', addOrigin(line), 'Stats')
@@ -1745,33 +1676,23 @@ class PluginsLoader {
   }
 
   private async runTask(name: string, i: any) {
-    const badge = isBadgeLogStyle()
-    const taskLabel = badge ? `${logger.cyanBright(i.name)} ${logger.gray(`(${i.cron})`)}` : ''
     /** skip：上次还没跑完就跳过这一轮，避免长任务堆积 */
     if (i.skip && i._running) {
-      if (badge) util.makeLog('debug', `${logger.gray(' 跳过 ')} ${taskLabel} ${logger.gray('· 上次执行未结束')}`, 'Task')
-      else util.makeLog('debug', `${name}${logger.yellow('[上次执行未结束，跳过]')}`, false)
+      util.makeLog('debug', `${name}${logger.yellow('[上次执行未结束，跳过]')}`, 'TASK')
       return
     }
     i._running = true
     try {
       const start_time = Date.now()
-      if (badge) util.makeLog(i.log === false ? 'debug' : 'mark', `${logger.yellowBright(' 开始 ')} ${taskLabel}`, 'Task')
-      else util.makeLog(i.log === false ? 'debug' : 'mark', `${name}${logger.yellow('[开始处理]')}`, false)
+      util.makeLog(i.log === false ? 'debug' : 'mark', `${name}${logger.yellow('[开始处理]')}`, 'TASK')
       const fn = typeof i.fnc === 'function' ? i.fnc.bind(i.self ?? i) : i.self?.[i.fnc]?.bind(i.self) ?? i.fnc
       if (typeof fn !== 'function') throw new Error(`找不到定时任务执行方法 ${String(i.fnc)}`)
       await fn()
-      if (badge)
-        util.makeLog(
-          i.log === false ? 'debug' : 'mark',
-          `${logger.greenBright(' 完成 ')} ${taskLabel} ${logger.gray('·')} ${util.colorCost(Date.now() - start_time)}`,
-          'Task',
-        )
-      else util.makeLog(i.log === false ? 'debug' : 'mark', `${name}${logger.green(`[完成${util.getTimeDiff(start_time)}]`)}`, false)
+      util.makeLog(i.log === false ? 'debug' : 'mark', `${name}${logger.green(`[完成${util.getTimeDiff(start_time)}]`)}`, 'TASK')
     } catch (err) {
-      const label = badge ? i.name : name
-      util.makeLog('error', util.describeError(err, `定时任务出错 ${logger.green.bold(label)}`, '该任务的这次执行中断；完整堆栈见 debug 日志'), 'Task')
-      util.makeLog('debug', [`${label} 任务堆栈`, err], 'Task')
+      const label = name
+      util.makeLog('error', util.describeError(err, `定时任务出错 ${logger.green.bold(label)}`, '该任务的这次执行中断；完整堆栈见 debug 日志'), 'TASK')
+      util.makeLog('debug', [`${label} 任务堆栈`, err], 'TASK')
     } finally {
       i._running = false
     }
@@ -1785,11 +1706,11 @@ class PluginsLoader {
       const name = `${logger.blue(`[${i.name}(${i.cron})]`)}`
       const identity = JSON.stringify([i.__owner, i.name, i.cron, this.task.indexOf(i)])
       if (created.has(identity)) {
-        util.makeLog('warn', `重复定时任务 ${name} 已跳过`, 'Task')
+        util.makeLog('warn', `重复定时任务 ${name} 已跳过`, 'TASK')
         continue
       }
       created.add(identity)
-      util.makeLog('debug', `加载定时任务 ${name}`, 'Task')
+      util.makeLog('debug', `加载定时任务 ${name}`, 'TASK')
       i.job = schedule.scheduleJob(String(i.cron).split(/\s+/).slice(0, 6).join(' '), this.startTask.bind(this, name, i))
     }
   }

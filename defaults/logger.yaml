@@ -2,7 +2,6 @@ log_level: info
 log_length: 10000
 log_object: true
 log_align: "  MiGao  "
-log_style: default
 log_dedupe: 0
 log_msg: true
 log_msg_length: 60

@@ -4,6 +4,9 @@
  * 并带 uin / adapter 两个云崽约定的特化数组，内置 HTTP / WebSocket 与文件托管。
  */
 import { Statistics } from '../statistics/service.js'
+import { RemoteStatistics } from '../statistics/remote.js'
+import { AdapterHub } from '../adapters/hub.js'
+import { runtimePaths } from '../../src/bootstrap/paths.js'
 import { createStorage } from '../storage/redis/index.js'
 import express from 'express'
 import compression from 'compression'
@@ -16,7 +19,7 @@ import { WebSocketServer } from 'ws'
 import { ulid } from 'ulid'
 import cfg from './config/index.js'
 import util from './util.js'
-import { logger, isBadgeLogStyle } from './log.js'
+import { logger } from './log.js'
 import { invalidateLoading, currentLoadingKey } from './loading.js'
 import { ensureGlobalSegment } from './segment.js'
 import { RuntimeContext } from './runtime-context.js'
@@ -30,6 +33,8 @@ type TextMessageWaitOptions = { timeoutMs?: number; signal?: AbortSignal }
 
 export default class MiGaoBot extends EventEmitter {
   statistics!: Statistics
+  adapters?: AdapterHub
+  statisticsIdentityAliases?: any
   storage!: ReturnType<typeof createStorage>
   lifecycle = new Lifecycle()
   context?: RuntimeContext
@@ -868,13 +873,22 @@ ${stage}`
     this.context = new RuntimeContext({ config: cfg, logger, storage: () => (globalThis as any).redis, renderer: renderService, dispatch: e => this.dispatch(e), ready: () => this.lifecycle.state === 'ready' }, Number(cfg.getPerf().event_max_pending ?? 256))
     await step('Redis', initRedisOrFallback, () => this.redisExit())
     this.storage = createStorage((globalThis as any).redis,cfg.redis)
-    this.statistics = new Statistics(undefined,this.storage.statistics)
+    const isolation = cfg.isolation()
+    this.statistics = isolation.stats
+      ? (new RemoteStatistics({
+          role: 'core',
+          paths: runtimePaths(),
+          aliases: () => typeof this.statisticsIdentityAliases === 'function' ? this.statisticsIdentityAliases() : [],
+        }) as any)
+      : new Statistics(undefined, this.storage.statistics)
     await step('statistics', () => this.statistics.start(), () => this.statistics.close())
     await step('HTTP/WS', async () => {
       await this.serverLoad()
       if (cfg.server.https?.key && cfg.server.https?.cert) await this.httpsLoad()
     }, () => this.closeServers())
     await step('renderers', () => renderService.load(), () => renderService.stop())
+    this.adapters = new AdapterHub({ bot: this, paths: runtimePaths(), isolation: isolation.adapters })
+    await step('adapter hub', () => this.adapters!.start(), () => this.adapters!.close())
     await import('./index.js')
     await import('../index.js')
     this.lifecycle.resources.defer('runtime accounts', () => this.context!.close())
@@ -893,9 +907,7 @@ ${stage}`
     this.fallbackLayers = fallbackRouter?.stack?.slice(fallbackBefore) ?? []
     util.makeLog(
       'info',
-      isBadgeLogStyle()
-        ? `连接地址：${logger.blueBright(`${this.url.replace(/^http/, 'ws')}/`)}${logger.cyanBright(`[${Object.keys(this.wsf)}]`)}`
-        : `连接地址：${logger.blue(`${this.url.replace(/^http/, 'ws')}/`)}${logger.cyan(`[${Object.keys(this.wsf)}]`)}`,
+      `连接地址：${logger.blue(`${this.url.replace(/^http/, 'ws')}/`)}${logger.cyan(`[${Object.keys(this.wsf)}]`)}`,
       'WebSocket',
     )
     const adapterNames = this.adapter.map((a: any) => `${a.name}(${a.id})`).join(' · ')
@@ -1028,7 +1040,7 @@ ${stage}`
     if (data.user_id) {
       if (!data.friend)
         Object.defineProperty(data, 'friend', {
-          value: data.bot.pickFriend?.(data.user_id),
+          value: data.bot.pickFriendForEvent?.(data.user_id, data) ?? data.bot.pickFriend?.(data.user_id),
         })
       data.sender ||= { user_id: data.user_id }
       data.sender.nickname ||= data.friend?.name || data.friend?.nickname
@@ -1037,7 +1049,7 @@ ${stage}`
     if (data.group_id) {
       if (!data.group)
         Object.defineProperty(data, 'group', {
-          value: data.bot.pickGroup?.(data.group_id),
+          value: data.bot.pickGroupForEvent?.(data.group_id, data) ?? data.bot.pickGroup?.(data.group_id),
         })
       data.group_name ||= data.group?.name || data.group?.group_name
     }
@@ -1045,7 +1057,7 @@ ${stage}`
     if (data.group && data.user_id) {
       if (!data.member)
         Object.defineProperty(data, 'member', {
-          value: data.group.pickMember?.(data.user_id),
+          value: data.group.pickMemberForEvent?.(data.user_id, data) ?? data.group.pickMember?.(data.user_id),
         })
       data.sender!.nickname ||= data.member?.name || data.member?.nickname
       data.sender!.card ||= data.member?.card

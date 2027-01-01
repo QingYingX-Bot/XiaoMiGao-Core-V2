@@ -27,15 +27,16 @@
     "restart": "node migao.mjs rs",
     "rs": "node migao.mjs rs",
     "log": "node migao.mjs log",
-    "build": "node dev/scripts/clean-lib.mjs && tsc && node dev/scripts/build-compat-lib.mjs",
+    "build": "node dev/scripts/clean-lib.mjs && tsc && node dev/scripts/build-compat-lib.mjs && node dev/scripts/build-system-plugins.mjs",
     "watch": "tsc --watch",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.system.json --noEmit",
     "test": "npm run typecheck && npm run test:framework && npm run docs:check",
     "test:framework": "npm run build && node --test --test-concurrency=5 dev/tests/framework/*.test.mjs",
     "docs:config": "node dev/scripts/config-reference.mjs",
     "docs:check": "node dev/scripts/config-reference.mjs --check && node dev/scripts/statistics/schema.mjs --check",
     "migao": "node migao.mjs",
-    "bench:stats": "node dev/scripts/statistics/benchmark.mjs"
+    "bench:stats": "node dev/scripts/statistics/benchmark.mjs",
+    "watch:system": "tsc -p tsconfig.system.json --watch"
   },
   "dependencies": {
     "art-template": "4.13.2",

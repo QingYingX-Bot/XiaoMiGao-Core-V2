@@ -10,6 +10,7 @@
 - 仓库不保留 GitHub Actions 工作流或自动发布配置。
 - 当前 QQBot / ICQQ 交叉状态查询已完成实机确认：任一适配器会话均可查询两个适配器各自的全部账号状态，不按消息来源账号误查。管理命令权限仍分别跟随插件配置。
 - 本地回归入口为 `npm test`、`npm run test:framework` 和 `npm run docs:check`。
+- 可选进程分离已完成回归与实机验证：Core、统计宿主、ICQQ、QQBot 四进程在线；Core 重启不改变三个宿主 PID，适配器持续收发；虚拟联系人、跨进程状态快照、事件 ACK 队列与身份/成员能力由 `process-isolation.test.mjs` 覆盖。
 
 ## 覆盖范围
 
@@ -24,7 +25,8 @@
 |跨适配器|账号快照、群成员缓存与探测、群消息路由去重、绑定身份解析、水群榜合并|
 |渲染|Puppeteer、Shotium、队列、缓存失效、初始化期限和停止清理|
 |扩展|类式与 DSL 插件、热重载、资源释放、配置绑定和隔离状态|
-|构建|本地编译、类型检查、配置检查和文档检查|
+|构建|本地编译、类型检查、配置检查和文档检查；内置 system 插件 TS 源与产物漂移检测|
+|进程分离|IPC 双向请求与事件 ACK、PM2 辅助进程生成、Core 与宿主重连、虚拟联系人发送、状态快照、群成员/退出与 Bot 方法转发|
 
 真实服务测试通过环境变量启用：`MIGAO_TEST_PM2=1`、`MIGAO_TEST_REDIS=<redis-server 路径>`、`MIGAO_TEST_BROWSER=<chrome 路径>`、`MIGAO_TEST_SHOTIUM=1`。未提供对应环境时相关用例明确显示 skipped，不能把跳过结果当作完整实机验收。
 

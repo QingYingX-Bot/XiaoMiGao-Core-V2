@@ -83,7 +83,6 @@ export function validateConfig(name: string, value: any, file: string) {
     if(value.timezone!==undefined)try{new Intl.DateTimeFormat('en',{timeZone:value.timezone})}catch{bad('timezone')}
   }
   if (name === 'logger') {
-    if (value.log_style !== undefined && !['default','badge'].includes(value.log_style)) bad('log_style')
     for (const key of ['log_msg','log_object']) boolean(value,key)
     integer(value,'log_dedupe')
     if (value.log_retention_days !== undefined) {
@@ -137,6 +136,13 @@ export function validateConfig(name: string, value: any, file: string) {
     for(const key of ['file_watch','reload_restart_on_error','slash_to_hash'])boolean(value,key)
     for(const key of ['plugin_load_timeout','file_max_bytes','file_max_count'])integer(value,key,1)
     for(const key of ['max_old_space_size','log_length','log_msg_length','log_rule_length','online_msg_exp'])integer(value,key)
+  }
+  if (name === 'core') {
+    object(value.process_isolation, 'process_isolation')
+    if (value.process_isolation) {
+      boolean(value.process_isolation, 'stats')
+      boolean(value.process_isolation, 'adapters')
+    }
   }
   if (name === 'migao') {
     for (const key of ['once_instance','event_index','metrics','reload_restart_on_heap_pressure']) boolean(value.perf,key)

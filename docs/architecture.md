@@ -30,6 +30,18 @@ flowchart TD
 
 详见[运行契约](runtime-contracts.md)和[当前验收](acceptance.md)。
 
+## 可选进程分离
+
+`config/core.yaml` 的 `process_isolation.stats` 与 `process_isolation.adapters` 默认均为 `false`。开启后，PM2 配置会生成 `MiGao-Stats`、`MiGao-ICQQ`、`MiGao-QQBot` 辅助进程，由 `host.js` 启动：
+
+- Core 保留插件分发、渲染、HTTP/WS 与命令处理，只持有适配器的虚拟账号、联系人快照和 IPC 代理。
+- 统计宿主独占 SQLite 工作线程，Core 与适配器宿主通过远程统计客户端写入和查询。
+- ICQQ / QQBot 宿主独占平台 SDK、登录状态、账号数据库和事件队列；Core 重启不会重新登录平台账号。
+- 适配器宿主按快照同步账号、好友、群与绑定身份，事件带 ACK 队列，Core 短暂离线时保留待分发事件。
+- Core 通过能力 RPC 调用媒体上传、文件托管、身份探测、群成员列表和平台 Bot 方法；跨适配器查询仍由 Core 统一汇总。
+
+运行 `node migao.mjs rs` 只重启 Core；`node migao.mjs rs --all` 按“辅助进程先、Core 后”的顺序重启全部进程；`node migao.mjs stop` 会清理当前实例的全部受管进程。IPC 套接字与令牌位于 `runtime/run/hosts/`，权限为 `0600`。
+
 ## 职责补充
 
 `src/bootstrap/instance-config.js` 是 CLI 与直接启动共享的 PM2 配置生成器，不在导入时写盘。它只生成缺失文件，安装根与实例 cwd 显式传入。

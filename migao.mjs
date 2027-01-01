@@ -10,7 +10,7 @@
  *   node migao.mjs build|status
  */
 import { readInstance } from './src/bootstrap/instance-guard.js'
-import { needsBuild, writeCompatForwards, cleanLib } from './src/build/build.js'
+import { needsBuild, needsSystemBuild, writeCompatForwards, cleanLib } from './src/build/build.js'
 import { runtimePaths } from './src/bootstrap/paths.js'
 import { envValue, envFlag } from './src/bootstrap/env.js'
 import { frameworkDependencyHint } from './src/bootstrap/plugin-paths.js'
@@ -116,6 +116,29 @@ function pm2(args) {
   const result = spawnCmd(bin, args, { stdio: 'inherit', cwd: CWD })
   if (result.error || result.status !== 0) fail(`pm2 ${args[0]} 失败（${result.status ?? result.error?.message}）`)
   return result
+}
+
+function pm2List() {
+  const bin = pm2Bin()
+  if (!bin) return null
+  const result = spawnCmd(bin, ['jlist'], { cwd: CWD, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })
+  if (result.status !== 0) return null
+  const json = String(result.stdout || '').split('\n').find(line => line.trimStart().startsWith('[{') || line.trim() === '[]')
+  if (!json) return null
+  try { return JSON.parse(json) } catch { return null }
+}
+
+function managedAuxIds() {
+  const list = pm2List() || []
+  return list
+    .filter(item => item.name === APP_NAME || item.name.startsWith(`${APP_NAME}-`))
+    .filter(item => {
+      const env = item.pm2_env || {}
+      if (path.resolve(String(env.pm_cwd || '')) !== path.resolve(CWD)) return false
+      const exec = path.resolve(String(env.pm_exec_path || ''))
+      if (item.name === APP_NAME) return exec === path.resolve(ROOT, 'app.js')
+      return exec === path.resolve(ROOT, 'host.js')
+    })
 }
 
 /** pm2 的 node 入口，延迟保存时直接跑它，省掉 Windows 上 .cmd 的引号问题 */
@@ -311,16 +334,29 @@ function ensureDeps({ auto = true } = {}) {
   return true
 }
 
-function srcNewerThanBuild() { return needsBuild(ROOT) }
+function srcNewerThanBuild() { return needsBuild(ROOT) || needsSystemBuild(ROOT) }
+
+function buildSystemPlugins() {
+  const ret = run(process.execPath, [path.join(ROOT, 'dev/scripts/build-system-plugins.mjs')], { cwd: ROOT })
+  if (ret.status !== 0) fail('内置系统插件编译失败，请检查 src/plugins/system 下的 TypeScript 错误')
+}
 
 function ensureBuild({ auto = true } = {}) {
-  if (!srcNewerThanBuild() && fs.existsSync(path.join(ROOT, 'lib', 'core'))) return true
+  const core = needsBuild(ROOT)
+  const system = needsSystemBuild(ROOT)
+  if (!core && !system && fs.existsSync(path.join(ROOT, 'lib', 'core'))) return true
   if (!auto) return false
-  info('正在编译内核（tsc）…')
-  cleanLib(ROOT)
-  const ret = run(process.execPath, [path.join(ROOT,'node_modules/typescript/bin/tsc')], { cwd: ROOT })
-  if (ret.status !== 0) fail('编译失败，请检查 src/ 下的 TypeScript 错误')
-  writeCompatForwards(ROOT)
+  if (core) {
+    info('正在编译内核（tsc）…')
+    cleanLib(ROOT)
+    const ret = run(process.execPath, [path.join(ROOT,'node_modules/typescript/bin/tsc')], { cwd: ROOT })
+    if (ret.status !== 0) fail('编译失败，请检查 src/ 下的 TypeScript 错误')
+    writeCompatForwards(ROOT)
+  }
+  if (system) {
+    info('正在编译内置系统插件（tsc）…')
+    buildSystemPlugins()
+  }
   ok('内核编译完成')
   return true
 }
@@ -480,7 +516,15 @@ async function cmdStart(args) {
   if (!settings?.apps?.some(app => app.name === APP_NAME)) fail(`config/pm2.yaml 中没有 ${APP_NAME}，请设置 MIGAO_PROCESS_NAME 为已有名称或调整配置`)
   checkInstance(settings)
   managedProcess(readInstance(runtimePaths(CWD)))
-  pm2(['start', pm2File, '--only', APP_NAME])
+  const appNames = settings.apps
+    .map(app => app.name)
+    .filter(name => name === APP_NAME || name.startsWith(`${APP_NAME}-`))
+  const running = new Set((pm2List() || []).map(item => item.name))
+  const ordered = [
+    ...appNames.filter(name => name !== APP_NAME && !running.has(name)),
+    ...appNames.filter(name => name === APP_NAME && !running.has(name)),
+  ]
+  for (const name of ordered) pm2(['start', pm2File, '--only', name])
   pm2(['save'])
   ok('已后台运行。查看日志：node migao.mjs log；重启：node migao.mjs rs；停止：node migao.mjs stop')
 }
@@ -517,14 +561,17 @@ async function cmdStop() {
     }
     return fail('停止超时，请检查实例日志')
   }
+  const auxIds = managedAuxIds().map(item => String(item.pm_id))
   const id = managedProcess(instance || (process.env.MIGAO_STOPPING_PID===String(process.ppid)?{pid:process.ppid}:null))
-  if (id===null) return ok('当前实例未运行，无需停止')
-  pm2(['delete', id])
+  if (id===null && !auxIds.length) return ok('当前实例未运行，无需停止')
+  const ids = [...new Set([...(id === null ? [] : [id]), ...auxIds])]
+  pm2(['delete', ...ids])
   pm2(['save','--force'])
   ok('已停止 MiGao')
 }
 
-function cmdRestart() {
+function cmdRestart(args = []) {
+  const all = args.includes('--all')
   const instance = readInstance(runtimePaths(CWD))
   if (instance?.mode==='external') return fail('外部实例缺少可验证的重启管理器')
   if (instance?.mode==='internal') return process.kill(instance.pid,'SIGUSR2')
@@ -536,12 +583,19 @@ function cmdRestart() {
     pm2(['restart', id])
     return ok('已重启 MiGao')
   }
-  info('正在重启，并按 config/pm2.yaml 重新加载配置…')
+  info(all ? '正在重启全部进程，并按 config/pm2.yaml 重新加载配置…' : '正在重启核心进程，并按 config/pm2.yaml 重新加载配置（适配器与统计进程保持运行）…')
   checkInstance(readObject(pm2File))
-  const ret = pm2(['startOrReload', pm2File, '--only', APP_NAME])
+  const settings = readObject(pm2File)
+  const configured = settings.apps.map(app => app.name).filter(name => name === APP_NAME || name.startsWith(`${APP_NAME}-`))
+  const names = all
+    ? [...configured.filter(name => name !== APP_NAME), ...configured.filter(name => name === APP_NAME)]
+    : [APP_NAME]
+  for (const name of names) {
+    const ret = pm2(['startOrReload', pm2File, '--only', name])
+    if (ret.status) fail('重新加载 config/pm2.yaml 失败，请检查配置')
+  }
   pm2(['save'])
-  if (ret.status) fail('重新加载 config/pm2.yaml 失败，请检查配置')
-  ok('已重启 MiGao（已重读 config/pm2.yaml）')
+  ok(all ? '已重启 MiGao 全部进程（已重读 config/pm2.yaml）' : '已重启 MiGao 核心进程（适配器与统计进程保持运行）')
 }
 
 function cmdLog(args) {
@@ -557,6 +611,7 @@ function cmdBuild() {
   const ret = run(process.execPath, [path.join(ROOT,'node_modules/typescript/bin/tsc')], { cwd: ROOT })
   if (ret.status !== 0) fail('编译失败')
   writeCompatForwards(ROOT)
+  buildSystemPlugins()
   ok('内核编译完成')
 }
 
@@ -980,9 +1035,9 @@ const commands = {
   stop: cmdStop,
   x: cmdStop,
   kill: cmdStop,
-  restart: cmdRestart,
-  r: cmdRestart,
-  rs: cmdRestart,
+  restart: () => cmdRestart(args),
+  r: () => cmdRestart(args),
+  rs: () => cmdRestart(args),
   // 观测
   log: () => cmdLog(args),
   l: () => cmdLog(args),

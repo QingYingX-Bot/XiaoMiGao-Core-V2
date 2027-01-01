@@ -7,6 +7,7 @@ import { Chalk } from 'chalk'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { currentLoadingKey } from './loading.js'
 
 const installationLogs = fileURLToPath(new URL('../../runtime/logs', import.meta.url))
 
@@ -60,11 +61,6 @@ export interface LoggerChannel {
   warn(...args: any[]): void
   error(...args: any[]): void
   fatal(...args: any[]): void
-}
-
-/** 日志风格：default 原版的箭头格式，badge 徽章/彩色标签格式（logger.yaml → log_style） */
-export function isBadgeLogStyle() {
-  return (globalThis as any).cfg?.bot?.log_style === 'badge'
 }
 
 let logLevel: LogLevel = 'info'
@@ -568,20 +564,32 @@ function trackRepeat(key: string, level: string, id: any) {
   return { print: true, folded }
 }
 
+const PLUGIN_LOG_LABELS: Record<string, string> = {
+  'Mys-plugin': '米游社',
+  'ICQQ-Plugin': 'ICQQ',
+  'QQBot-Plugin': 'QQBot',
+  'Daily-Info-Plugin': '每日信息',
+}
+
+function resolveSourceId(id: any) {
+  if (id !== undefined) return id
+  try {
+    const key = currentLoadingKey()
+    return key ? PLUGIN_LOG_LABELS[key] || key : DEFAULT_ID
+  } catch {
+    return DEFAULT_ID
+  }
+}
+
 function formatLine(text: string, lvl: string, sourceId: any, raw = false) {
-  const badge = isBadgeLogStyle()
-  const levelStyle = badge && lvl === 'mark'
-    ? chalk.magentaBright
-    : badge && lvl === 'warn'
-      ? chalk.yellowBright
-      : LEVEL_STYLE[lvl] || ((str: string) => str)
+  const levelStyle = LEVEL_STYLE[lvl] || ((str: string) => str)
   /** id 为 false 表示这行不带来源列；raw 用于长 id（如 `10001 => 20002`），不做对齐 */
   const source = sourceId ?? DEFAULT_ID
   const name = raw ? String(source) : alignId(String(source))
-  const color = String(source) === DEFAULT_ID ? chalk.bold.green : badge ? chalk.blueBright : chalk.blue
+  const color = String(source) === DEFAULT_ID ? chalk.bold.green : chalk.blue
   const tag = sourceId === false ? '' : `${color(`[${name}]`)} `
   const label = (LEVEL_LABEL[lvl] || lvl.toUpperCase()).padEnd(5)
-  const time = badge ? chalk.gray(timeStr()) : timeStr()
+  const time = timeStr()
   return `${time} ${levelStyle(label)} ${tag}${text}`
 }
 
@@ -602,16 +610,17 @@ function printConsole(msg: string, lvl: string) {
   }
 }
 
-function output(level: string, args: any[], id?: string | false, raw = false, channel?: string) {
-  const info = resolveChannel(channel, typeof id === 'string' ? id : undefined)
+function output(level: string, args: any[], id?: any, raw = false, channel?: string) {
+  const sourceId = resolveSourceId(id)
+  const info = resolveChannel(channel, typeof sourceId === 'string' ? sourceId : undefined)
   const consoleOk = channelConsoleAllowed(level, info)
   const channelFileOk = channelFileAllowed(level, info)
   if (!consoleOk && !channelFileOk) return
   const plain = renderArgs(args)
-  const msg = capLine(redactLog(formatLine(plain, level, id, raw)))
+  const msg = capLine(redactLog(formatLine(plain, level, sourceId, raw)))
 
   if (consoleOk) {
-    const { print, folded } = trackRepeat(`${level}|${String(id)}|${info.key}|${plain}`, level, id)
+    const { print, folded } = trackRepeat(`${level}|${String(sourceId)}|${info.key}|${plain}`, level, sourceId)
     if (folded) {
       printConsole(capLine(redactLog(formatLine(
         `↑ 相同内容 ${Math.max(1, Math.round((folded.at - folded.startedAt) / 1000))} 秒内重复 ${folded.count} 次，已折叠（完整日志见 ${logDir}）`,

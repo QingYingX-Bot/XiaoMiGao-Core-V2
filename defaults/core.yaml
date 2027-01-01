@@ -15,3 +15,6 @@ perf:
   event_max_pending: 256
   metrics: true
   count_flush_ms: 1000
+process_isolation:
+  stats: false
+  adapters: false
