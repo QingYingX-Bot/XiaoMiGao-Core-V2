@@ -2,6 +2,7 @@ import os from 'node:os'
 import fs from 'node:fs'
 import path from 'node:path'
 import si from 'systeminformation'
+import { runtimePaths } from 'migao'
 import { avatar } from '../message-stats/avatar.mjs'
 import { accountLabel } from '../account-label.mjs'
 import { getNodeStats, getPerformance } from './perf.mjs'
@@ -371,6 +372,153 @@ function messagesFrom(dashboard, sqlite, deps) {
   return { available: false, waiting: Boolean(sqlite?.waiting), startAt: sqlite?.startAt || '', today: null, yesterday: null, total: null, trend: [] }
 }
 
+function readHostPid(file: string): number | null {
+  try {
+    const value = Number(fs.readFileSync(file, 'utf8').trim())
+    return Number.isSafeInteger(value) && value > 0 ? value : null
+  } catch {
+    return null
+  }
+}
+
+function pidAlive(pid: number) {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false
+  try { process.kill(pid, 0); return true } catch { return false }
+}
+
+function processUptimeFromRow(row: any) {
+  if (!row?.started) return null
+  const at = new Date(String(row.started).replace(' ', 'T')).getTime()
+  return Number.isFinite(at) ? Math.max(0, (Date.now() - at) / 1000) : null
+}
+
+function hostProcessLabel(source: string) {
+  if (source === 'icqq') return { label: 'QQ适配器', name: 'MiGao-ICQQ' }
+  if (source === 'qqbot') return { label: 'QQBot适配器', name: 'MiGao-QQBot' }
+  return { label: `${displayAdapterName(source)}适配器`, name: `MiGao-${source.toUpperCase()}` }
+}
+
+export async function collectFrameworkProcesses(deps: any, node: any, proc: any) {
+  const paths = deps?.runtimePaths || runtimePaths()
+  const hostRoot = path.join(paths.run, 'hosts')
+  const adapterRoot = path.join(hostRoot, 'adapters')
+  const osRows = new Map<number, any>()
+  for (const row of Array.isArray(proc?.list) ? proc.list : []) {
+    const pid = num(row?.pid)
+    if (pid) osRows.set(pid, row)
+  }
+  const isolation = (() => {
+    try { return deps?.cfg?.isolation?.() || { stats: false, adapters: false } } catch { return { stats: false, adapters: false } }
+  })()
+  const rows: any[] = [{
+    id: 'core', role: 'core', label: '主进程', name: 'MiGao', pid: process.pid,
+    state: '运行中', online: true,
+    cpuPercent: node.cpuPercent,
+    rss: node.memory.rss, heapUsed: node.memory.heapUsed, heapTotal: node.memory.heapTotal,
+    heapLimit: node.heap?.heap_size_limit ?? null,
+    uptime: process.uptime(), eventLoop: node.eventLoop, queue: null,
+  }]
+
+  const sources = new Set<string>()
+  for (const source of deps?.Bot?.adapters?.connections?.keys?.() || []) sources.add(String(source))
+  for (const proxy of deps?.Bot?.adapter || []) {
+    if (proxy?.source && !AUX.has(String(proxy.source))) sources.add(String(proxy.source))
+  }
+  try {
+    for (const entry of fs.readdirSync(adapterRoot, { withFileTypes: true }))
+      if (entry.isDirectory()) sources.add(entry.name)
+  } catch {}
+  const order = ['icqq', 'qqbot']
+  const sortedSources = isolation.adapters === false ? [] : [...sources].filter((s) => !AUX.has(s)).sort((a, b) => {
+    const ia = order.indexOf(a), ib = order.indexOf(b)
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b)
+  })
+
+  const adapterWork = Promise.all(sortedSources.map(async (source) => {
+    const pid = readHostPid(path.join(adapterRoot, source, 'pid'))
+    let metrics: any = null
+    try {
+      metrics = await withTimeout(
+        deps?.Bot?.adapters?.hostMetrics?.(source) ?? null,
+        1500,
+        { offline: true },
+      )
+    } catch {}
+    return { source, pid, metrics }
+  }))
+
+  const statsWork = isolation.stats === true
+    ? (async () => {
+        const pid = readHostPid(path.join(hostRoot, 'stats', 'pid'))
+        let metrics: any = null
+        try {
+          metrics = await withTimeout(
+            deps?.Bot?.statistics?.hostMetrics?.() ?? null,
+            1500,
+            { offline: true },
+          )
+        } catch {}
+        return { pid, metrics }
+      })()
+    : Promise.resolve(null)
+
+  const [adapterRows, statsRow] = await Promise.all([adapterWork, statsWork])
+  for (const { source, pid, metrics } of adapterRows) {
+    const osRow = pid ? osRows.get(pid) : null
+    const rpcOnline = Boolean(metrics && !metrics.offline)
+    const rpcPid = Number(metrics?.pid)
+    const finalPid = Number.isSafeInteger(rpcPid) && rpcPid > 0 ? rpcPid : pid
+    const alive = rpcOnline || Boolean(finalPid && (osRows.has(finalPid) || pidAlive(finalPid)))
+    const meta = hostProcessLabel(source)
+    rows.push({
+      id: source, role: 'adapter', source,
+      label: meta.label, name: meta.name, pid: finalPid,
+      state: rpcOnline ? '运行中' : alive ? '未连接' : '未运行',
+      online: rpcOnline,
+      cpuPercent: metrics?.cpuPercent ?? (osRow ? num(osRow.cpu) : null),
+      rss: metrics?.memory?.rss ?? (osRow ? num(osRow.memRss) * 1024 : null),
+      heapUsed: metrics?.memory?.heapUsed ?? null,
+      heapTotal: metrics?.memory?.heapTotal ?? null,
+      heapLimit: null,
+      uptime: metrics?.uptime ?? (osRow ? processUptimeFromRow(osRow) : null),
+      eventLoop: metrics?.eventLoop ?? null,
+      queue: metrics?.queue ?? null,
+      coreConnected: metrics?.coreConnected ?? rpcOnline,
+    })
+  }
+  if (statsRow) {
+    const { pid, metrics } = statsRow
+    const osRow = pid ? osRows.get(pid) : null
+    const rpcOnline = Boolean(metrics && !metrics.offline)
+    const rpcPid = Number(metrics?.pid)
+    const finalPid = Number.isSafeInteger(rpcPid) && rpcPid > 0 ? rpcPid : pid
+    const alive = rpcOnline || Boolean(finalPid && (osRows.has(finalPid) || pidAlive(finalPid)))
+    rows.push({
+      id: 'stats', role: 'stats', label: '统计服务', name: 'MiGao-Stats',
+      pid: finalPid,
+      state: rpcOnline ? '运行中' : alive ? '未连接' : '未运行',
+      online: rpcOnline,
+      cpuPercent: metrics?.cpuPercent ?? (osRow ? num(osRow.cpu) : null),
+      rss: metrics?.memory?.rss ?? (osRow ? num(osRow.memRss) * 1024 : null),
+      heapUsed: metrics?.memory?.heapUsed ?? null,
+      heapTotal: metrics?.memory?.heapTotal ?? null,
+      heapLimit: null,
+      uptime: metrics?.uptime ?? (osRow ? processUptimeFromRow(osRow) : null),
+      eventLoop: metrics?.eventLoop ?? null,
+      queue: metrics?.queue ?? null,
+      recovery: metrics?.recovery ?? null,
+    })
+  }
+  const totalRss = rows.reduce((sum, p) => sum + (hasNum(p.rss) ? num(p.rss) : 0), 0)
+  return {
+    list: rows,
+    count: rows.length,
+    running: rows.filter((p) => p.state === '运行中' || p.state === '未连接').length,
+    online: rows.filter((p) => p.online).length,
+    totalRss,
+  }
+}
+
 export async function collectBase(deps: any = {}, { force = false } = {}) {
   const staticInfo = await getStatic(deps, force)
   const [hardware, redis, sqlite] = await Promise.all([
@@ -397,7 +545,9 @@ export async function collectBase(deps: any = {}, { force = false } = {}) {
     core: i, load: num(c.load), speed: Array.isArray(speed.cores) ? speed.cores[i] : null,
   }))
   const { list: disks, total: disksTotal } = collectDisks(fsSize)
-  const processes = collectProcesses(hardware.proc)
+  const processes: any = collectProcesses(hardware.proc)
+  const frameworkProcesses = await collectFrameworkProcesses(deps, node, hardware.proc)
+  processes.framework = frameworkProcesses
   const framework = {
     version: deps?.cfg?.package?.real_version || deps?.cfg?.package?.version || '0.0.0',
     node: process.version, v8: node.v8, platform: process.platform, arch: process.arch,

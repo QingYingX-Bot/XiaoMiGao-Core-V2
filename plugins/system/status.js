@@ -251,9 +251,12 @@ export class Diagnose extends MiGaoPlugin {
         const alertLines = alerts.length
             ? alerts.map((a) => `${a.level === 'critical' ? '严重' : '注意'}：${a.title}${a.detail ? ` · ${a.detail}` : ''}`)
             : [snapshot ? '异常：无' : '异常：状态采集失败'];
+        const processSummary = (snapshot?.processes?.framework?.list || [])
+            .map((p) => `${p.label || p.name} ${fmtBytes(p.rss)}${p.state && p.state !== '运行中' ? `(${p.state})` : ''}${p.pid ? ` PID ${p.pid}` : ''}`);
         nodes.push([
             `MiGao 诊断报告 · ${formatDateTime()}`,
-            `MiGao v${version} · 运行 ${uptime} · 内存 ${fmtBytes(memory.rss)} / ${fmtBytes(systemMem)}`,
+            `MiGao v${version} · 运行 ${uptime} · 主进程内存 ${fmtBytes(memory.rss)} / ${fmtBytes(systemMem)}`,
+            ...(processSummary.length ? [`进程：${processSummary.join(' · ')}`] : []),
             `Node ${process.version} · ${process.platform}/${process.arch} · ${osText}${kernel ? ` · ${kernel}` : ''}`,
             ...alertLines,
         ].join('\n'));

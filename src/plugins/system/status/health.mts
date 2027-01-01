@@ -31,6 +31,12 @@ export function buildAlerts(s) {
   for (const a of s.accounts || []) {
     if (a.configured && a.state === '连接异常') add('warning', `机器人连接异常 · ${a.label}`, a.reason || '适配器报告连接失败')
   }
+  const processes = Array.isArray(s.processes?.framework?.list) ? s.processes.framework.list : []
+  for (const p of processes) {
+    if (!p || p.id === 'core') continue
+    if (p.state === '未运行') add('warning', `${p.label || p.name || '子进程'}未运行`, p.pid ? `PID ${p.pid}` : '进程未启动')
+    else if (p.state === '未连接') add('warning', `${p.label || p.name || '子进程'}未连接`, p.pid ? `PID ${p.pid} · IPC 未连接` : 'IPC 未连接')
+  }
   return out.sort((a, b) => (a.level === b.level ? 0 : a.level === 'critical' ? -1 : 1))
 }
 

@@ -35,6 +35,10 @@ function columns(...sections) {
   return `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start">${sections.join('')}</div>`
 }
 
+function columnsFill(...sections) {
+  return `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:stretch">${sections.join('')}</div>`
+}
+
 function stateColor(state) {
   if (state === '在线') return '#16A34A'
   if (state === '在线（未验证）') return '#65A30D'
@@ -96,6 +100,36 @@ function chart(series, labels, { height = 130, formatValue = (v) => fmtCount(v),
 
 function visibleAccounts(s) {
   return (s.accounts || []).filter((a) => !['stdin', 'mock'].includes(String(a.id)))
+}
+
+function frameworkProcesses(s) {
+  const value = s?.processes?.framework
+  const list = Array.isArray(value?.list) ? value.list : Array.isArray(value) ? value : []
+  return list
+}
+
+function processStateColor(state) {
+  if (state === '运行中') return '#15803D'
+  if (state === '未运行') return '#DC2626'
+  return '#B45309'
+}
+
+function processCard(p) {
+  const color = processStateColor(p.state)
+  const state = p.state || '—'
+  const sub = [
+    hasNum(p.cpuPercent) ? `CPU ${fmtPct(p.cpuPercent)}` : '',
+    hasNum(p.uptime) ? fmtDurationShort(p.uptime) : '',
+  ].filter(Boolean).join(' · ')
+  return `<div style="min-width:0;padding:10px;background:rgba(15,23,42,.025);border-radius:8px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+      <div style="font-size:13px;font-weight:800;color:${C.ink};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.label || p.name || p.id)}</div>
+      <span style="font-size:11px;font-weight:800;color:${color};flex:none">${esc(state)}</span>
+    </div>
+    <div style="font-size:11px;color:${C.mute};margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name || '')}${p.pid ? ` · PID ${p.pid}` : ''}</div>
+    <div style="font-size:19px;font-weight:800;color:${C.ink};margin-top:6px;font-variant-numeric:tabular-nums">${esc(fmtBytes(p.rss))}</div>
+    <div style="font-size:11px;color:${C.sub};margin-top:2px">${esc(sub || '—')}</div>
+  </div>`
 }
 
 function accountLabelOf(a) {
@@ -161,11 +195,14 @@ function sectionOverview(s, overall) {
     : overall.level === 'ok'
       ? `<div style="border-left:3px solid #16A34A;padding:9px 14px;background:rgba(22,163,74,.06);margin-bottom:14px;font-size:13px;color:#15803D;font-weight:700">● 运行正常 · 当前未发现需要处理的异常</div>`
       : `<div style="border-left:3px solid ${C.mute};padding:9px 14px;background:rgba(100,116,139,.06);margin-bottom:14px;font-size:13px;color:${C.sub};font-weight:700">● ${esc(overall.label)}</div>`
+  const processes = frameworkProcesses(s)
+  const runningProcesses = processes.filter((p) => p.state === '运行中').length
   const metrics = [
     { label: '在线机器人', value: `${visibleAccounts(s).filter((a) => a.online).length} / ${visibleAccounts(s).length}` },
+    ...(processes.length ? [{ label: '进程', value: `${runningProcesses} / ${processes.length}` }] : []),
     { label: '插件', value: fmtCount(s.framework?.plugins ?? s.runtime?.plugins ?? 0) },
     { label: '系统运行', value: fmtDurationShort(s.uptime?.system) },
-    { label: '框架运行', value: s.uptime?.processText || fmtDurationShort(s.uptime?.process) },
+    { label: '主进程运行', value: s.uptime?.processText || fmtDurationShort(s.uptime?.process) },
   ]
   return alertHtml + metricStrip(metrics) + `<div style="display:flex;justify-content:space-between;gap:12px;font-size:12px;color:${C.mute};padding-top:10px"><span>状态：${esc(overall.label)}</span><span>采样 ${esc(fmtClock(s.time))} · 每 5 秒更新</span></div>`
 }
@@ -334,23 +371,59 @@ function sectionRenderAndNode(s) {
   return reportSection({
     title: '渲染与框架性能', note: 'Shotium / Puppeteer · Node',
     body: `<div style="display:flex;gap:26px"><div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:700;color:${C.ink};margin-bottom:6px">渲染服务</div>${backendRows}<div style="font-size:12px;color:${C.sub};margin-top:8px">运行 ${fmtCount(r.active)} / 并发 ${hasNum(r.concurrency) ? r.concurrency : '—'} · 等待 ${fmtCount(r.waiting)} · 缓存 ${fmtCount(cache.entries)} 条 · ${esc(fmtBytes(cache.bytes))}${cache.maxBytes ? ` / ${esc(fmtBytes(cache.maxBytes))}` : ''}${cache.disk ? ' · 磁盘缓存' : ''}</div><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px">${renderMetrics}</div></div>
-      <div style="flex:1;min-width:0;border-left:1px solid ${C.stroke};padding-left:26px"><div style="font-size:13px;font-weight:700;color:${C.ink};margin-bottom:6px">框架进程</div><div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">${node}</div><div style="font-size:12px;color:${C.sub};margin-top:8px;line-height:1.7">事件循环均值 ${esc(fmtMs(fw.eventLoop?.mean))} · 利用率 ${hasNum(fw.eventLoop?.utilization) ? fmtPct(fw.eventLoop.utilization) : '—'}${fw.heapLimit ? ` · 堆上限 ${esc(fmtBytes(fw.heapLimit))}` : ''}</div></div></div>
+      <div style="flex:1;min-width:0;border-left:1px solid ${C.stroke};padding-left:26px"><div style="font-size:13px;font-weight:700;color:${C.ink};margin-bottom:6px">主进程性能</div><div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">${node}</div><div style="font-size:12px;color:${C.sub};margin-top:8px;line-height:1.7">事件循环均值 ${esc(fmtMs(fw.eventLoop?.mean))} · 利用率 ${hasNum(fw.eventLoop?.utilization) ? fmtPct(fw.eventLoop.utilization) : '—'}${fw.heapLimit ? ` · 堆上限 ${esc(fmtBytes(fw.heapLimit))}` : ''}</div></div></div>
       <div style="margin-top:14px;border-top:1px solid ${C.faint};padding-top:10px"><div style="font-size:13px;font-weight:700;color:${C.ink}">最近 5 分钟处理耗时</div>${perf}</div>`,
+  })
+}
+
+function sectionProcessesCompact(s) {
+  const list = frameworkProcesses(s)
+  if (!list.length) return ''
+  const totalRss = list.reduce((sum, p) => sum + (hasNum(p.rss) ? num(p.rss) : 0), 0)
+  const running = list.filter((p) => p.state === '运行中').length
+  return reportSection({
+    title: '进程',
+    note: `${running} / ${list.length} 运行中 · 合计 ${fmtBytes(totalRss)}`,
+    body: `<div style="display:grid;grid-template-columns:repeat(${Math.min(4, list.length)},minmax(0,1fr));gap:8px">${list.map(processCard).join('')}</div>`,
   })
 }
 
 function sectionProcesses(s) {
   const p = s.processes || {}
+  const framework = frameworkProcesses(s)
+  const frameworkTable = framework.length ? `<div style="font-size:13px;font-weight:700;color:${C.ink};margin-bottom:6px">框架进程</div>
+    <table style="width:100%;border-collapse:collapse">
+      <thead><tr>${['进程', '状态', '运行', 'CPU', '内存 / 堆'].map((h, i) => `<th style="text-align:${i ? 'right' : 'left'};font-size:11px;color:${C.mute};font-weight:600;padding-bottom:5px">${h}</th>`).join('')}</tr></thead>
+      <tbody>${framework.map((row) => {
+        const color = processStateColor(row.state)
+        const state = row.state || '—'
+        const queue = row.queue != null ? ` · 队列 ${fmtCount(row.queue)}` : ''
+        const heap = hasNum(row.heapUsed) && hasNum(row.heapTotal)
+          ? `<div style="font-size:10px;color:${C.mute};font-weight:500">堆 ${esc(fmtBytes(row.heapUsed))} / ${esc(fmtBytes(row.heapTotal))}</div>`
+          : ''
+        return `<tr>
+          <td style="padding:7px 0;border-top:1px solid ${C.faint};font-size:12px;color:${C.ink};font-weight:700">${esc(row.label || row.name || row.id)}<div style="font-weight:500;color:${C.mute};font-size:10px">${esc(row.name || '')}${row.pid ? ` · PID ${row.pid}` : ''}</div></td>
+          <td style="padding:7px 0;border-top:1px solid ${C.faint};text-align:right;font-size:12px;color:${color};font-weight:700;white-space:nowrap">● ${esc(state)}${esc(queue)}</td>
+          <td style="padding:7px 0;border-top:1px solid ${C.faint};text-align:right;font-size:12px;color:${C.sub};font-variant-numeric:tabular-nums">${hasNum(row.uptime) ? esc(fmtDurationShort(row.uptime)) : '—'}</td>
+          <td style="padding:7px 0;border-top:1px solid ${C.faint};text-align:right;font-size:12px;color:${C.sub};font-variant-numeric:tabular-nums">${hasNum(row.cpuPercent) ? esc(fmtPct(row.cpuPercent)) : '—'}</td>
+          <td style="padding:7px 0;border-top:1px solid ${C.faint};text-align:right;font-size:12px;color:${C.ink};font-weight:700;font-variant-numeric:tabular-nums">${esc(fmtBytes(row.rss))}${heap}</td>
+        </tr>`
+      }).join('')}</tbody>
+    </table>` : ''
   const overview = `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">${miniMetric('全部进程', fmtCount(p.all))}${miniMetric('运行中', fmtCount(p.running), { color: '#15803D' })}${miniMetric('睡眠', fmtCount(p.sleeping))}${miniMetric('阻塞', fmtCount(p.blocked), { color: p.blocked ? '#D97706' : C.ink })}</div>`
   const related = p.related || (p.top || []).filter((row) => row.related)
-  const relatedHtml = related.length ? `<div style="margin-top:12px;font-size:12px;color:${C.sub}"><b style="color:${C.ink}">框架相关进程</b>　${related.map((r) => `${esc(r.label)} PID ${r.pid} · ${fmtBytes(r.mem)}`).join('　')}</div>` : ''
+  const relatedHtml = related.length ? `<div style="margin-top:12px;font-size:12px;color:${C.sub}"><b style="color:${C.ink}">相关子进程</b>　${related.map((r) => `${esc(r.label)} PID ${r.pid} · ${fmtBytes(r.mem)}`).join('　')}</div>` : ''
   const rows = (p.top || []).length ? p.top.map((row, i) => `<tr>
     <td style="padding:7px 0;border-top:1px solid ${C.faint};font-size:12px;color:${C.ink};font-weight:${row.current ? 800 : 600}">${esc(row.label || row.name)} <span style="font-weight:400;color:${C.mute};font-size:11px">PID ${row.pid}</span></td>
     <td style="padding:7px 0;border-top:1px solid ${C.faint};text-align:right;font-size:12px;color:${C.sub};font-variant-numeric:tabular-nums">${num(row.cpu).toFixed(1)}%</td>
     <td style="padding:7px 0;border-top:1px solid ${C.faint};text-align:right;font-size:12px;color:${C.ink};font-weight:700;font-variant-numeric:tabular-nums">${esc(fmtBytes(row.mem))}</td>
   </tr>`).join('') : `<tr><td colspan="3" style="padding:12px 0;font-size:13px;color:${C.mute}">暂无进程数据</td></tr>`
-  const table = `<table style="width:100%;border-collapse:collapse;margin-top:10px"><thead><tr><th style="text-align:left;font-size:11px;color:${C.mute};font-weight:600;padding-bottom:4px">进程 / PID</th><th style="text-align:right;font-size:11px;color:${C.mute};font-weight:600;padding-bottom:4px">CPU</th><th style="text-align:right;font-size:11px;color:${C.mute};font-weight:600;padding-bottom:4px">内存</th></tr></thead><tbody>${rows}</tbody></table>`
-  return reportSection({ title: '进程信息', note: `共 ${fmtCount(p.all)} 个进程 · 按内存排序`, body: overview + relatedHtml + table })
+  const table = `<table style="width:100%;border-collapse:collapse;margin-top:10px"><thead><tr><th style="text-align:left;font-size:11px;color:${C.mute};font-weight:600;padding-bottom:4px">系统进程 Top / PID</th><th style="text-align:right;font-size:11px;color:${C.mute};font-weight:600;padding-bottom:4px">CPU</th><th style="text-align:right;font-size:11px;color:${C.mute};font-weight:600;padding-bottom:4px">内存</th></tr></thead><tbody>${rows}</tbody></table>`
+  return reportSection({
+    title: '进程信息',
+    note: `${framework.length ? `${framework.length} 个框架进程 · ` : ''}系统共 ${fmtCount(p.all)} 个进程`,
+    body: (frameworkTable ? `${frameworkTable}<div style="margin-top:14px;padding-top:12px;border-top:1px solid ${C.stroke}">` : '') + overview + relatedHtml + table + (frameworkTable ? '</div>' : ''),
+  })
 }
 
 function sectionSystem(s) {
@@ -363,7 +436,7 @@ function sectionSystem(s) {
     ['内核', os.kernel || '—'],
     ['平台', `${s.platform || os.platform || '—'} ${s.arch || os.arch || ''}`],
     ['系统运行', fmtDuration(s.uptime?.system)],
-    ['框架运行', s.uptime?.processText || fmtDuration(s.uptime?.process)],
+    ['主进程运行', s.uptime?.processText || fmtDuration(s.uptime?.process)],
     ['Node / V8', `${s.node || fw.node || '—'} · V8 ${s.v8 || fw.v8 || '—'}`],
     ['MiGao', `v${s.version || fw.version || '0.0.0'}`],
     ['渲染后端', renderer], ['适配器', adapters],
@@ -423,9 +496,20 @@ function sectionFrameworkCompact(s) {
     { label: '今日接收', value: fmtCount(today.received) }, { label: '今日发送', value: fmtCount(today.sent) },
     { label: '今日命令', value: fmtCount(today.commands) }, { label: '今日渲染', value: fmtCount(today.renders) },
   ]
+  const trend = m.trend || []
+  const trendLabels = trend.map((row) => (row.at ? fmtHour(row.at) : ''))
+  const accountCount = visibleAccounts(s).length
+  const trendHeight = accountCount <= 1 ? 0 : Math.min(220, 96 + (accountCount - 2) * 110)
+  const chartHtml = trend.length && trendHeight
+    ? chart([
+        { name: '接收', color: COLORS.rx, values: trend.map((r) => r.received) },
+        { name: '发送', color: COLORS.tx, values: trend.map((r) => r.sent) },
+        { name: '命令', color: COLORS.cmd, values: trend.map((r) => r.commands) },
+      ], trendLabels, { height: trendHeight, aria: '最近 24 小时消息', width: HALF_PANEL_WIDTH - 8 })
+    : ''
   return reportSection({
     title: '框架运行统计', note: '全部机器人 · 今日',
-    body: metricStrip(metrics) + `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px">${miniMetric('插件', fmtCount(plugins))}${miniMetric('规则', fmtCount(rules))}${miniMetric('定时任务', fmtCount(tasks))}${miniMetric('适配器', `${adapters.length} 个`)}</div>`,
+    body: metricStrip(metrics) + `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px">${miniMetric('插件', fmtCount(plugins))}${miniMetric('规则', fmtCount(rules))}${miniMetric('定时任务', fmtCount(tasks))}${miniMetric('适配器', `${adapters.length} 个`)}</div>${chartHtml}`,
   })
 }
 
@@ -453,8 +537,9 @@ export function buildStatusHtml(s, { renderer = '' } = {}) {
   return reportPage(`
     ${reportHeader({ eyebrow: 'MiGao Status', title: 'MiGao 状态', subtitle: `运行摘要 · 更新 ${updated}`, badges })}
     ${reportSection({ title: '运行概览', note: overall.label, body: sectionOverview(s, overall), padding: '14px 16px' })}
-    ${columns(sectionAccountsCompact(s), sectionFrameworkCompact(s))}
+    ${columnsFill(sectionAccountsCompact(s), sectionFrameworkCompact(s))}
     ${sectionResources(s, { compact: true })}
+    ${sectionProcessesCompact(s)}
     ${columns(sectionDisks(s, { compact: true }), `<div style="min-width:0">${sectionNetwork(s, { compact: true })}${sectionHealthCompact(s)}</div>`)}
     ${reportFooter(`每 5 秒采样 · 完整监控请用 #状态pro · ${rendererText} 渲染`, undefined, { divider: false })}
   `, { width: COMPACT_WIDTH })
@@ -470,7 +555,8 @@ export function buildStatusProHtml(s, { renderer = '' } = {}) {
     ${reportSection({ title: '运行概览', note: overall.label, body: sectionOverview(s, overall), padding: '16px 18px' })}
     ${sectionAccounts(s)}
     ${sectionFramework(s)}
-    ${columns(sectionResources(s, { toHalf: true }), sectionProcesses(s))}
+    ${sectionResources(s)}
+    ${sectionProcesses(s)}
     ${columns(sectionDisks(s), sectionNetwork(s))}
     ${sectionServices(s)}
     ${sectionRenderAndNode(s)}
@@ -483,17 +569,20 @@ export function buildStatusText(s, { pro = false } = {}) {
   const alerts = s.alerts || []
   const overall = overallStatus(alerts, visibleAccounts(s))
   const cpu = s.cpu || {}, mem = s.mem || {}
+  const processes = frameworkProcesses(s)
   const lines = [
     `MiGao v${s.version || '0.0.0'} 状态 · ${overall.label}`,
     `更新：${fmtDateTime(s.time || Date.now())} · Node ${s.node || process.version} · 渲染 ${(s.render?.backends || []).map((b) => b.id).join('/') || '—'}`,
-    `运行：系统 ${fmtDuration(s.uptime?.system)} · 框架 ${s.uptime?.processText || fmtDuration(s.uptime?.process)} · 插件 ${s.framework?.plugins ?? 0} 个`,
+    `运行：系统 ${fmtDuration(s.uptime?.system)} · 主进程 ${s.uptime?.processText || fmtDuration(s.uptime?.process)} · 插件 ${s.framework?.plugins ?? 0} 个`,
     ...visibleAccounts(s).map((a) => `${accountLabelOf(a)} · ${a.state} · 今日 收 ${fmtCount(a.currentPeriod?.received)} / 发 ${fmtCount(a.currentPeriod?.sent)}`),
+    ...(processes.length ? [`进程：${processes.map((p) => `${p.label || p.name} ${fmtBytes(p.rss)}${p.state && p.state !== '运行中' ? `（${p.state}）` : ''}`).join(' · ')}`] : []),
     `资源：CPU ${fmtPct(cpu.load)} ${fmtTemp(cpu.temp)} · 内存 ${fmtPct(memoryPercent(mem))}（已用 ${fmtBytes(memoryUsed(mem))} / 可用 ${fmtBytes(mem.available)}） · Swap ${fmtPct(mem.swapTotal ? (mem.swapUsed / mem.swapTotal) * 100 : 0)}`,
     ...(alerts.length ? alerts.map((a) => `${a.level === 'critical' ? '严重' : '注意'}：${a.title} · ${a.detail}`) : ['异常：无']),
   ]
   if (pro) {
     const r = s.render || {}, fw = s.framework || {}, db = s.sqlite || {}, redis = s.redis || {}
     lines.push(`账号：${visibleAccounts(s).map((a) => `${accountLabelOf(a)}${a.online ? '在线' : '离线'}`).join(' / ') || '—'}`)
+    if (processes.length) lines.push(`进程详情：${processes.map((p) => `${p.label || p.name} PID ${p.pid ?? '—'} · ${p.state || '—'} · ${fmtBytes(p.rss)}${hasNum(p.cpuPercent) ? ` · CPU ${fmtPct(p.cpuPercent)}` : ''}${hasNum(p.uptime) ? ` · ${fmtDurationShort(p.uptime)}` : ''}`).join(' / ')}`)
     lines.push(`服务：${redis.available ? (redis.connected ? 'Redis 正常' : 'Redis 异常') : 'Redis 未配置'} · ${db.enabled && db.available && !db.offline ? 'SQLite 正常' : 'SQLite 异常'} · ${r.backends?.length ? r.backends.map((b) => b.id).join('/') + ' 已加载' : '渲染后端不可用'}`)
     lines.push(`系统：${[s.os?.distro, s.os?.release].filter(Boolean).join(' ')} · ${s.os?.kernel || '—'} · ${s.platform} ${s.arch} · V8 ${s.v8 || fw.v8 || '—'} · 适配器 ${(fw.adapters || []).map(displayAdapterName).join(' / ') || '—'}`)
   }

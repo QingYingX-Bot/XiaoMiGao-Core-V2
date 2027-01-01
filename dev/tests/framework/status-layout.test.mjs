@@ -204,3 +204,46 @@ test('pro status two-column panels omit bottom borders on both columns last rows
   assert.match(kvRows.get('命令') || '', /border-bottom/)
   assert.match(kvRows.get('结构版本') || '', /border-bottom/)
 })
+
+test('multi-process status shows framework processes in compact, pro and text outputs', () => {
+  const base = fixture()
+  const processes = {
+    ...base.processes,
+    framework: {
+      count: 4, running: 3, online: 3, totalRss: 418e6,
+      list: [
+        { id: 'core', label: '主进程', name: 'MiGao', pid: 1001, state: '运行中', online: true, cpuPercent: 2.5, rss: 220e6, heapUsed: 90e6, heapTotal: 120e6, uptime: 3600 },
+        { id: 'icqq', label: 'QQ适配器', name: 'MiGao-ICQQ', pid: 1002, state: '运行中', online: true, cpuPercent: 0.4, rss: 100e6, heapUsed: 35e6, heapTotal: 50e6, uptime: 3500, queue: 0 },
+        { id: 'qqbot', label: 'QQBot适配器', name: 'MiGao-QQBot', pid: 1003, state: '运行中', online: true, cpuPercent: 0.2, rss: 98e6, heapUsed: 30e6, heapTotal: 48e6, uptime: 3400 },
+        { id: 'stats', label: '统计服务', name: 'MiGao-Stats', pid: 1004, state: '未运行', online: false, cpuPercent: null, rss: null, heapUsed: null, heapTotal: null, uptime: null },
+      ],
+    },
+  }
+  const s = fixture({ processes })
+  const compact = buildStatusHtml(s, { renderer: 'Shotium' })
+  assert.match(compact, /进程/)
+  assert.match(compact, /align-items:stretch/)
+  assert.match(compact, /MiGao-Stats/)
+  assert.match(compact, /PID 1004/)
+  assert.match(compact, /3 \/ 4 运行中/)
+  const pro = buildStatusProHtml(s, { renderer: 'Shotium' })
+  assert.match(pro, /框架进程/)
+  assert.match(pro, /QQ适配器/)
+  assert.match(pro, /MiGao-ICQQ/)
+  assert.match(pro, /堆 85\.8 MB \/ 114\.4 MB/)
+  assert.match(buildStatusText(s), /进程：主进程 209\.8 MB · QQ适配器 95\.4 MB/)
+  assert.match(buildStatusProText(s), /进程详情：主进程 PID 1001/)
+  assert.ok(buildAlerts(s).some((a) => a.title === '统计服务未运行'))
+})
+
+
+test('compact status stretches the account/framework row and adds a compact trend when needed', () => {
+  const base = fixture()
+  const second = { ...base.accounts[0], id: '3911591474', name: '米糕?', label: '米糕?(3911591474)', adapter: 'QQ', protocol: 'v1.12.3' }
+  const twoAccounts = fixture({ accounts: [base.accounts[0], second] })
+  const html = buildStatusHtml(twoAccounts, { renderer: 'Shotium' })
+  assert.match(html, /align-items:stretch/)
+  assert.match(html, /最近 24 小时消息/)
+  const single = buildStatusHtml(fixture(), { renderer: 'Shotium' })
+  assert.doesNotMatch(single, /最近 24 小时消息/)
+})
