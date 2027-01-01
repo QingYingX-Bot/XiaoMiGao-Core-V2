@@ -16,7 +16,9 @@ const avatarSql = (col: any) =>
 const usableAvatarSql = (col: any) => `CASE WHEN lower(${col})='https://thirdqq.qlogo.cn/bqqthird' THEN NULL ELSE ${avatarSql(col)} END`
 const memberAvatarSql = `coalesce(${usableAvatarSql('b.avatar_url')},${usableAvatarSql('u.avatar_url')},
  CASE WHEN a.adapter='icqq' AND u.platform_id<>'self' AND u.platform_id GLOB '[0-9]*' AND u.platform_id NOT GLOB '*[^0-9]*'
- THEN 'https://q1.qlogo.cn/g?b=qq&nk='||u.platform_id||'&s=640' END)`
+ THEN 'https://q1.qlogo.cn/g?b=qq&nk='||u.platform_id||'&s=640' END,
+ CASE WHEN a.adapter='qqbot' AND a.app_id IS NOT NULL AND a.app_id<>'' AND u.platform_id<>'self' AND u.platform_id<>''
+ THEN 'https://q.qlogo.cn/qqapp/'||a.app_id||'/'||u.platform_id||'/640' END)`
 
 const isReadOnly = (db: any) => Boolean(db.sql?.readOnly) || db.get('PRAGMA query_only')?.query_only === 1
 function aliasPairs(db: any, options: any = {}): any[] {
@@ -83,6 +85,9 @@ export function repairAvatars(db: any) {
     db.run("UPDATE user_identities SET avatar_url='https://q1.qlogo.cn/g?b=qq&nk='||platform_id||'&s=640' WHERE (avatar_url IS NULL OR avatar_url='') AND platform_id<>'self' AND platform_id GLOB '[0-9]*' AND platform_id NOT GLOB '*[^0-9]*' AND " + icqq)
     db.run("UPDATE users SET avatar_url='https://q1.qlogo.cn/g?b=qq&nk='||(SELECT u.platform_id FROM user_identities u WHERE u.user_id=users.id AND u.platform_id<>'self' AND u.platform_id GLOB '[0-9]*' AND u.platform_id NOT GLOB '*[^0-9]*' ORDER BY u.id LIMIT 1)||'&s=640' WHERE (avatar_url IS NULL OR avatar_url='') AND id IN (SELECT u.user_id FROM user_identities u WHERE u.platform_id<>'self' AND u.platform_id GLOB '[0-9]*' AND u.platform_id NOT GLOB '*[^0-9]*' AND " + icqq.replace('account_id','u.account_id') + ")")
     db.run("UPDATE members SET avatar_url=(SELECT 'https://q1.qlogo.cn/g?b=qq&nk='||u.platform_id||'&s=640' FROM user_identities u JOIN conversations c ON c.account_id=u.account_id WHERE u.id=identity_id AND c.id=conversation_id AND u.platform_id<>'self' AND u.platform_id GLOB '[0-9]*' AND u.platform_id NOT GLOB '*[^0-9]*' AND " + icqq.replace('account_id','u.account_id') + ") WHERE (avatar_url IS NULL OR avatar_url='') AND identity_id IN (SELECT u.id FROM user_identities u WHERE u.platform_id<>'self' AND u.platform_id GLOB '[0-9]*' AND u.platform_id NOT GLOB '*[^0-9]*' AND " + icqq.replace('account_id','u.account_id') + ")")
+    db.run("UPDATE user_identities SET avatar_url='https://q.qlogo.cn/qqapp/'||(SELECT a.app_id FROM accounts a WHERE a.id=user_identities.account_id)||'/'||platform_id||'/640' WHERE (avatar_url IS NULL OR avatar_url='') AND platform_id<>'self' AND platform_id<>'' AND account_id IN (SELECT id FROM accounts WHERE adapter='qqbot' AND app_id IS NOT NULL AND app_id<>'')")
+    db.run("UPDATE users SET avatar_url=(SELECT ui.avatar_url FROM user_identities ui WHERE ui.user_id=users.id AND ui.avatar_url LIKE 'https://q.qlogo.cn/qqapp/%' ORDER BY ui.id LIMIT 1) WHERE (avatar_url IS NULL OR avatar_url='') AND id IN (SELECT ui.user_id FROM user_identities ui WHERE ui.avatar_url LIKE 'https://q.qlogo.cn/qqapp/%')")
+    db.run("UPDATE members SET avatar_url=(SELECT ui.avatar_url FROM user_identities ui WHERE ui.id=members.identity_id) WHERE (avatar_url IS NULL OR avatar_url='') AND identity_id IN (SELECT ui.id FROM user_identities ui WHERE ui.avatar_url LIKE 'https://q.qlogo.cn/qqapp/%')")
   })
 }
 
