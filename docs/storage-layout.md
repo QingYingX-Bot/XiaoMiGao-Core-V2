@@ -5,7 +5,7 @@
 |位置|职责|
 |---|---|
 |`src/core`、`src/render`、`src/storage`、`src/statistics`、`src/types`|框架源码和类型（TS，编译到 `lib/`）；`src/core/accounts` 管连接注册，`src/core/listeners` 是内置事件监听，`src/statistics` 与 `src/storage/sqlite` 是统计与 SQLite 实现|
-|`src/plugins/system`|内置系统插件 TS 源码；`npm run build` / `node migao.mjs build` 编译到 `plugins/system`，`npm run watch:system` 可单独监听|
+|`src/plugins/system`|内置系统插件 TS 源码；`npm run build` / `node migao.mjs build` 按内容增量编译到 `plugins/system`（未变化产物不重写，避免触发热重载），`npm run watch:system` 可单独监听|
 |`src/bootstrap`、`src/build`、`src/cli`|手写 JS（不参与 tsc，运行期直接从 `src/` 引用）：实例路径/配置布局/实例锁，构建转发与浏览器发现，CLI 命令/调优/模板|
 |`plugins/other/`|旧云崽路径别名：仅 `update.js` 转发到 `plugins/system/update.js`；加载器跳过，不作为插件扫描|
 |`lib/`|TypeScript 编译输出，加构建生成的 4 个旧云崽路径转发（`config/config.js`、`common/common.js`、`renderer/loader.js`、`plugins/config.js`）。重建用 `pnpm build`，无需修改产物|
