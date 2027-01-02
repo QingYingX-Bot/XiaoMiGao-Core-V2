@@ -182,7 +182,7 @@ export default class CommandStats extends MiGaoPlugin {
         { label: '独立插件', value: fmt(data.uniquePlugins) },
         { label: '调用用户', value: fmt(data.users) },
       ]) : ''}
-      ${total ? sections.join('') : reportSection({ body: emptyBlock('该范围内没有命令调用记录', '命令调用统计只记录带前缀并实际命中的指令') })}
+      ${total ? sections.join('') : reportSection({ body: emptyBlock('该范围内没有命令调用记录', '命令调用统计只记录实际完成并最终命中的规则命令（含无前缀别名）') })}
       ${reportFooter(rangeNote)}
     `)
 

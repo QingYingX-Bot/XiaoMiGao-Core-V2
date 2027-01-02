@@ -78,11 +78,12 @@ function commandCounts(db: any, m: any, token: string) {
     db.run('DELETE FROM log_commands')
     const midnight = Date.parse(day + 'T00:00:00Z')
     db.run(`WITH hits AS MATERIALIZED (
-      SELECT m.account_id a,cast(m.conversation_id as text) c,u.platform_id u,p.command_text t,min(p.id)
+      SELECT m.account_id a,cast(m.conversation_id as text) c,u.platform_id u,
+        coalesce(nullif(p.command_text,''),p.plugin_name||'/'||coalesce(p.command_name,'unknown')) t,min(p.id)
       FROM accounts a CROSS JOIN messages m ON m.account_id=a.id
       CROSS JOIN message_processing p ON p.message_id=m.id LEFT JOIN user_identities u ON u.id=m.sender_identity_id
       WHERE m.event_at BETWEEN ? AND ? AND local_day(m.event_at)=?
-      AND p.result='handled' AND p.command_text<>'' GROUP BY m.id
+      AND p.result='handled' AND (p.command_text<>'' OR p.plugin_name IS NOT NULL) GROUP BY m.id
     ) INSERT INTO log_commands SELECT ?,?,* FROM (
       SELECT 0,'global','',count(*) FROM hits UNION ALL
       SELECT a,'total','',count(*) FROM hits GROUP BY a UNION ALL

@@ -44,7 +44,7 @@ export function dashboard(this: any) {
   for (const r of this.all(`SELECT account_id, CASE WHEN event_at>=? THEN local_day(event_at) END d,
     CASE WHEN event_at BETWEEN ? AND ? THEN cast(event_at/3600000 AS INTEGER) END h,
     count(DISTINCT m.id) n FROM message_processing p JOIN messages m ON m.id=p.message_id
-    WHERE p.result='handled' AND p.command_text<>'' AND m.event_at >= ?
+    WHERE p.result='handled' AND (p.command_text<>'' OR p.plugin_name IS NOT NULL) AND m.event_at >= ?
       AND m.account_id IN (SELECT id FROM accounts WHERE bot_id NOT IN ('mock','stdin'))
     GROUP BY account_id,d,h`,
     Date.parse(yesterday + 'T00:00:00Z') - 86400000, first * hour, now, Date.parse(yesterday + 'T00:00:00Z') - 86400000)) {

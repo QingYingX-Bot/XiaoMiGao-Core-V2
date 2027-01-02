@@ -4,6 +4,7 @@
 
 ## [未发布]
 
+- 命令统计改为按最终成功完成的规则命令计数：无前缀别名（如 `jrzz`、`jrys`、`鹿`）也计入，使用 `插件/方法` 作为安全标签；权限不足、返回 false、执行失败、上下文钩子和定时任务不计入。历史无前缀记录查询时自动按同一规则归并。
 - 修复 Shotium 适配层对 PNG 请求透传 `quality` 导致渲染报错并回退 Puppeteer 的问题；PNG 忽略 `quality`，JPEG/WebP 保持透传。
 - 增加 Mys-plugin 回复图片兼容转换：仅对 `Mys-plugin` 来源的 PNG 图片在发送前转成 WebP，可通过 `config/compat.yaml → yunzai.mysWebp` 关闭。
 - 移除 `JiuLi*` 类名/类型别名、`jiuli` 配置特殊分支及 `JIULI_*` 环境变量回退；兼容范围收敛为 Mys-plugin 实际使用的旧路径与事件接口。

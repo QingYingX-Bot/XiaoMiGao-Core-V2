@@ -216,8 +216,9 @@ export const aggregates: Record<string, any> = {
     if (!m) return
     if (m.processing_state === 'blacklist' && reason !== 'blacklist') return
     if (reason === 'blacklist') this.dirty?.add(id)
-    const counted = result === 'handled' && commandText &&
-      !this.get("SELECT 1 FROM message_processing WHERE message_id=? AND result='handled' AND command_text<>''", id)
+    const commandKey = commandText || (result === 'handled' && plugin ? `${plugin}/${command || 'unknown'}`.slice(0, 64) : undefined)
+    const counted = result === 'handled' && commandKey &&
+      !this.get("SELECT 1 FROM message_processing WHERE message_id=? AND result='handled' AND (command_text<>'' OR plugin_name IS NOT NULL)", id)
     this.add('message_processing', {
       message_id: id,
       processing_stage: 'dispatch',
@@ -228,7 +229,7 @@ export const aggregates: Record<string, any> = {
       rule_name: rule,
       command_name: command,
       permission,
-      command_text: commandText,
+      command_text: commandKey,
       is_master: master,
       duration_ms: ms,
       finished_at: Date.now(),
@@ -271,7 +272,7 @@ export const aggregates: Record<string, any> = {
       m.conversation_id,
     )
     if (pending && debug && out.scene === 'group' && !unverified) out.group = readGroupCounts(this, m)
-    if (counted) out.commands = readCommandCounts(this, m, commandText)
+    if (counted) out.commands = readCommandCounts(this, m, commandKey)
     return out
   },
   repairDay(m: any) {
@@ -1125,7 +1126,7 @@ export const aggregates: Record<string, any> = {
       `SELECT a.adapter,a.bot_id bot,a.nickname,a.app_id app,${render} renders,
        (SELECT count(distinct m.id) FROM messages m JOIN message_processing p ON p.message_id=m.id
          WHERE m.account_id=a.id AND m.event_at BETWEEN ? AND ? AND local_day(m.event_at) BETWEEN ? AND ?
-         AND p.result='handled' AND p.command_text<>'') commands,
+         AND p.result='handled' AND (p.command_text<>'' OR p.plugin_name IS NOT NULL)) commands,
        sum(coalesce(d.group_received,0)+coalesce(d.private_received,0)+coalesce(d.guild_received,0)) received,
        sum(coalesce(d.group_sent,0)+coalesce(d.private_sent,0)+coalesce(d.guild_sent,0)) sent
        FROM accounts a LEFT JOIN account_daily d ON d.account_id=a.id AND d.generation_id=? AND d.day BETWEEN ? AND ?
@@ -1135,7 +1136,7 @@ export const aggregates: Record<string, any> = {
       from, to, this.active.id, from, to, ...accountArgs,
     )
   },
-  /** 命令调用统计：只统计带命令前缀的最终分发结果，不返回聊天正文 */
+  /** 命令调用统计：统计最终成功完成的规则命令（含无前缀别名），不返回聊天正文 */
   commandStats({ account, scene, group, user, from = '0001-01-01', to, limit = 10, plugin }: any = {}) {
     const end = to || this.day()
     const start = from || '0001-01-01'
@@ -1172,16 +1173,17 @@ export const aggregates: Record<string, any> = {
       base += ' AND p.plugin_name=?'
       args.push(String(plugin))
     }
-    const handled = base + " AND p.result='handled' AND p.command_text IS NOT NULL AND p.command_text<>''"
+    const commandLabel = "coalesce(nullif(p.command_text,''),p.plugin_name||'/'||coalesce(p.command_name,'unknown'))"
+    const handled = base + " AND p.result='handled' AND (p.command_text IS NOT NULL AND p.command_text<>'' OR p.plugin_name IS NOT NULL)"
     const pluginDisplay = "CASE p.plugin_name WHEN 'QQBotAdapter' THEN 'QQBot适配器' WHEN 'ICQQAdapter' THEN 'QQ适配器' ELSE p.plugin_name END"
     const head = this.get(
-      'SELECT count(distinct p.message_id) total,count(distinct p.command_text) uniqueCommands,round(avg(p.duration_ms)) averageMs,' +
+      'SELECT count(distinct p.message_id) total,count(distinct ' + commandLabel + ') uniqueCommands,round(avg(p.duration_ms)) averageMs,' +
         `count(distinct ${pluginDisplay}) uniquePlugins,count(distinct m.account_id||':'||u.platform_id) FILTER (WHERE m.direction='in' AND u.platform_id<>'') users` +
         handled,
       ...args,
     )
     const commands = this.all(
-      'SELECT p.command_text command,' + pluginDisplay + ' plugin,p.command_name handler,' +
+      'SELECT ' + commandLabel + ' command,' + pluginDisplay + ' plugin,p.command_name handler,' +
         "count(distinct p.message_id) count,count(distinct m.account_id||':'||u.platform_id) FILTER (WHERE m.direction='in' AND u.platform_id<>'') users" +
         handled +
         ' GROUP BY 1,2,3 ORDER BY count DESC,command LIMIT ?',
@@ -1198,7 +1200,7 @@ export const aggregates: Record<string, any> = {
     const outcomeRows = this.all(
       'SELECT p.result result,p.filter_reason reason,count(distinct p.message_id) count' +
         base +
-        ' AND (p.command_text IS NOT NULL OR p.plugin_name IS NOT NULL) GROUP BY 1,2',
+        " AND (p.command_text IS NOT NULL AND p.command_text<>'' OR p.plugin_name IS NOT NULL) GROUP BY 1,2",
       ...args,
     )
     const outcomes = { handled: 0, failed: 0, permission: 0, unknown: 0 }
@@ -1230,7 +1232,7 @@ export const aggregates: Record<string, any> = {
         AND c.scene IN ('group','private') ${group ? "AND c.scene='group' AND c.platform_id=?" : ''}
         ${scene ? 'AND c.scene=?' : ''}
         AND EXISTS(SELECT 1 FROM message_processing p WHERE p.message_id=m.id AND p.result='handled'
-          AND p.command_text<>'' ${plugin ? 'AND p.plugin_name=?' : ''})
+          AND (p.command_text IS NOT NULL AND p.command_text<>'' OR p.plugin_name IS NOT NULL) ${plugin ? 'AND p.plugin_name=?' : ''})
       ) SELECT count(*) total,count(*) FILTER(WHERE day=?) today,
         count(*) FILTER(WHERE day>=?) week,count(*) FILTER(WHERE day>=?) month,
         count(*) FILTER(WHERE scene='private') direct,min(at) firstAt,max(at) lastAt FROM calls WHERE day<=?`,

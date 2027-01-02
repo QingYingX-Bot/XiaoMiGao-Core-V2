@@ -1193,6 +1193,8 @@ class PluginsLoader {
               e.__statCommand = fncName
               e.__statRule = regStr
               e.__statPermission = v.permission ?? 'all'
+              /** 无前缀命令也计入命令统计；用插件/方法作为安全标识，不保存聊天原文 */
+              if (!e.__statCommandText) e.__statCommandText = `${i.name}/${fncName}`.slice(0, 64)
               e.__handled = true
               const summary = `完成 ${logger.green.bold(i.name)} · ${costText}`
               const level = v.log === false ? 'debug' : 'mark'

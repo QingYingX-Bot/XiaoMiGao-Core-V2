@@ -69,6 +69,46 @@ test('commandStats aggregates handled commands and permission outcomes', (t) => 
   assert.deepEqual({ ...row }, { command_text: '#水群查询', rule_name: '^[#/]水群查询', permission: 'all' })
 })
 
+test('commandStats counts completed no-prefix handlers and ignores unfinished outcomes', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'migao-cmdstats-'))
+  const cfg = settings({ config: root })
+  cfg.media.mode = 'metadata'
+  const db = new Database(root, cfg)
+  t.after(() => {
+    db.close()
+    rmSync(root, { recursive: true, force: true })
+  })
+  const base = { account: { app: '456', bot: '456', self: '456' } }
+  const add = (key, content) => db.ingest(messageEvent(key, { ...base, content })).id
+
+  const noPrefix = add('no-prefix', 'jrzz')
+  db.process({ id: noPrefix, result: 'handled', plugin: '今日猪猪', command: 'today' })
+  const prefixed = add('prefixed', '#今日猪猪')
+  db.process({ id: prefixed, result: 'handled', plugin: '今日猪猪', command: 'today', commandText: '#今日猪猪' })
+  const legacy = add('legacy', 'jrys')
+  db.process({ id: legacy, result: 'handled', plugin: '每日运势', command: 'sign' })
+  db.run('UPDATE message_processing SET command_text=NULL WHERE message_id=?', legacy)
+  const denied = add('denied', '#今日猪猪')
+  db.process({ id: denied, result: 'ignored', reason: 'permission', plugin: '今日猪猪', command: 'today', commandText: '#今日猪猪' })
+  const failed = add('failed', 'jrzz')
+  db.process({ id: failed, result: 'failed', plugin: '今日猪猪', command: 'today' })
+
+  const result = db.commandStats({ account: '456', from: '0001-01-01', to: db.day(), limit: 10 })
+  assert.equal(result.total, 3)
+  assert.equal(result.outcomes.handled, 3)
+  assert.equal(result.outcomes.permission, 1)
+  assert.deepEqual(result.commands.map((x) => [x.command, x.plugin, x.count]), [
+    ['#今日猪猪', '今日猪猪', 1],
+    ['今日猪猪/today', '今日猪猪', 1],
+    ['每日运势/sign', '每日运势', 1],
+  ])
+  assert.deepEqual(result.plugins.map((x) => [x.plugin, x.count]), [
+    ['今日猪猪', 2],
+    ['每日运势', 1],
+  ])
+  assert.equal(db.dashboard().all[2].commands, 3)
+})
+
 test('commandStats maps legacy adapter plugin names to display names', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'migao-cmdstats-'))
   const cfg = settings({ config: root })
@@ -192,8 +232,13 @@ test('loader records only the final handled rule metadata and permission reason'
     constructor() { super({ name: 'hit', priority: 2, event: 'message', rule: [{ reg: '^#测试', fnc: 'handle', permission: 'all' }] }) }
     handle() { return true }
   }
+  class NoPrefix extends Plugin {
+    constructor() { super({ name: 'noprefix', priority: 2, event: 'message', rule: [{ reg: '^jrzz$', fnc: 'handle', permission: 'all' }] }) }
+    handle() { return true }
+  }
   await l.loadPlugin({ name: 'skip', path: 'skip' }, Skip)
   await l.loadPlugin({ name: 'hit', path: 'hit' }, Hit)
+  await l.loadPlugin({ name: 'noprefix', path: 'noprefix' }, NoPrefix)
   l.buildEventIndex()
   const old = globalThis.Bot
   let captured
@@ -206,6 +251,12 @@ test('loader records only the final handled rule metadata and permission reason'
     assert.equal(captured.commandText, '#测试')
     assert.equal(captured.permission, 'all')
     assert.equal(captured.rule, '/^#测试/')
+
+    l.dealEvent = (e) => { e.only_reply_at = true; e.msg = 'jrzz' }
+    await l.deal({ post_type: 'message', message_type: 'private', self_id: 'bot', user_id: 'u', message: [], __statId: 3 })
+    assert.equal(captured.result, 'handled')
+    assert.equal(captured.plugin, 'noprefix')
+    assert.equal(captured.commandText, 'noprefix/handle')
 
     class Denied extends Plugin {
       constructor() { super({ name: 'denied', priority: 3, event: 'message', rule: [{ reg: '^#拒绝', fnc: 'handle', permission: 'master' }] }) }
