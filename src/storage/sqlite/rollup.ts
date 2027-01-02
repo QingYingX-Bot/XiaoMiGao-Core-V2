@@ -1,6 +1,6 @@
 import { dashboard } from './dashboard.js'
 import { readCommandCounts, readGroupCounts } from './log-counts.js'
-import { repairAvatars, waterQuery, waterType, waterOverview as waterOverviewQuery, waterMembers as waterMembersQuery, waterMember as waterMemberQuery, waterGroups as waterGroupsQuery, waterGroup as waterGroupQuery, waterScope as waterScopeQuery, waterVisibility as waterVisibilityQuery } from './water.js'
+import { repairAvatars, waterType, waterOverview as waterOverviewQuery, waterMembers as waterMembersQuery, waterMember as waterMemberQuery, waterGroups as waterGroupsQuery, waterGroup as waterGroupQuery, waterScope as waterScopeQuery, waterVisibility as waterVisibilityQuery } from './water.js'
 import { period, parserVersion, hash, parseEvent } from '../../statistics/parser.js'
 import { statfsSync, lstatSync } from 'node:fs'
 import { checkTotals, deepCheck, sums, predicate, repairActivity } from './checks.js'
@@ -813,7 +813,6 @@ export const aggregates: Record<string, any> = {
   },
   rank(options: any = {}) {
     repairAvatars(this)
-    if (options.mode === 'water') return waterQuery(this, options)
     let {
       account,
       group,

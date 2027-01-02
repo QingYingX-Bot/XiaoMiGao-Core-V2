@@ -92,7 +92,7 @@ test('Z200–201 aggregate across groups, dedupe days, retain scope, names and v
   assert.equal(db.rank(opt).rows[0].n, 2)
   assert.equal(db.rank({ ...opt, mode: 'detail' }).types[0].n, 2)
 })
-test('Z202–203 rank viewport, top-N shares, caller outside the top, escaped names and original content weight', (t) => {
+test('Z202–203 member rank pagination, total shares, caller outside the top, escaped names and original content weight', (t) => {
   const raw = messageEvent('weight', { content: '👩‍💻 A', parts: [{ type: 'text', text: '👩‍💻 A' }, { type: 'image', attachment: { content_type: 'image/png' } }] })
   assert.equal(parseEvent(raw).f.content_weight, 4)
   assert.equal(parseEvent(raw, 1).f.content_weight, 3)
@@ -100,18 +100,18 @@ test('Z202–203 rank viewport, top-N shares, caller outside the top, escaped na
   add('x', 'g', 4, { nickname: '<script>1</script>' })
   add('x')
   add('me')
-  const v = db.rank({
-    mode: 'water',
+  const v = db.waterMembers({
     account: '456',
-    view: 'rank',
     rankFor: 'me',
     from: '1970-01-01',
     to: db.day(),
-    topN: 1,
+    page: 1,
+    pageSize: 1,
+    includeHidden: true,
   })
-  assert.equal(v.users[0].share, 1)
+  assert.equal(v.items[0].share, 0.6667)
   assert.equal(v.rankFor.rank, 2)
-  assert.equal(v.rankFor.user.share, 0.5)
+  assert.equal(v.rankFor.user.share, 0.3333)
 })
 test('Z201–204 commands use actual aggregates, cross-group personal periods and classic templates', async (t) => {
   const { db, cfg, add } = setup(t)

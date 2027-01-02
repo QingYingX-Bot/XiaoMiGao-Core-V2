@@ -241,126 +241,6 @@ export function waterVisibility(db: any, options: any = {}) {
   )
 }
 
-export function waterQuery(db: any, { account, group, user, from, to, senderKind, topN, rankFor, granularity, ranges, view, identityAliases }: any) {
-  const readonly = isReadOnly(db)
-  if (!readonly) {
-    repairAvatars(db)
-    project(db)
-  }
-  const waterSource = readonly ? '(' + readonlyWaterSource(db) + ')' : 'water'
-  const cte = aliasCte(db, { identityAliases })
-  const qget = (q: any, ...v: any[]): any => db.get(withAliasCtes(cte, q), ...v)
-  const qall = (q: any, ...v: any[]): any => db.all(withAliasCtes(cte, q), ...v)
-  const args = account ? [String(account)] : []
-  const accountSql = accountFilter(account)
-  const rankKey = rankFor == null ? rankFor : canonicalAliasValue(db, { identityAliases }, rankFor)
-  if (view === 'scope') {
-    return qget(
-      `SELECT min(w.day) earliest,count(distinct coalesce(${groupKey}, c.platform_id)) groups,count(distinct ${canonicalIdentity()}) users` +
-        baseFrom(waterSource) + accountSql +
-        people,
-      ...args,
-    )
-  }
-  if (view === 'visibility' || view === 'history') return visibility(db, account, group, view, waterSource, identityAliases)
-  const bot = senderKind === 'self'
-  let source = baseFrom(waterSource) + accountSql + (bot ? ' AND w.uid=0' : people)
-  if (group) {
-    source += ' AND (' + canonicalGroup() + '=? OR c.platform_id=? OR EXISTS (SELECT 1 FROM identity_aliases x WHERE x.platform_id=? AND x.alias=c.platform_id))'
-    args.push(String(group), String(group), String(group))
-  }
-  if (user) {
-    source += ' AND (' + canonicalIdentity() + '=? OR u.platform_id=? OR EXISTS (SELECT 1 FROM identity_aliases x WHERE x.platform_id=? AND x.alias=u.platform_id))'
-    args.push(String(user), String(user), String(user))
-  }
-  const visible = bot || !db.rules.hide_left_members ? '' : ' AND NOT ' + hidden
-  if (ranges) {
-    if (!user || ranges.length !== 5) throw Error('Missing member or periods')
-    return personal(
-      qall(
-        `SELECT w.*,u.platform_id key,u.nickname name,b.card,${memberAvatarSql} avatar` +
-          source +
-          visible +
-          ' ORDER BY w.day,w.last',
-        ...args,
-      ),
-      ranges,
-    )
-  }
-  source += ' AND w.day BETWEEN ? AND ?'
-  args.push(from, to)
-  const excluded =
-    visible && view === 'rank'
-      ? qget(
-          `SELECT count(*) members,coalesce(sum(hidden_count),0) messages FROM (
-             SELECT ${canonicalIdentity()}, ${canonicalGroup()} group_key,
-               sum(w.n) hidden_count
-             ${source} AND ${hidden}
-             GROUP BY 1,2
-           )`,
-          ...args,
-        )
-      : null
-  source += visible
-  const limit = Math.max(1, Math.min(500, Number(topN) || 10))
-  const result: any = { hidden: excluded, targets: [], users: [], series: [], segments: [], platforms: [] }
-  if (view === 'rank' || (user && granularity !== 'total')) {
-    const rows = qall(
-      `totals AS (SELECT ${canonicalIdentity()} key,
- max(u.nickname) name,max(coalesce(b.card,'')) card,${memberAvatarSql} avatar,
- sum(w.n) msgCount,sum(w.words) wordCount,count(distinct w.day) activeDays,max(w.last) lastAt
- ${source} GROUP BY ${canonicalIdentity()}), ranked AS (SELECT *,rank() OVER(ORDER BY msgCount DESC) position,
- row_number() OVER(ORDER BY msgCount DESC,key) rn,count(*) OVER() activeUsers,sum(msgCount) OVER() total FROM totals)
- SELECT * FROM ranked WHERE rn<=? OR key=? ORDER BY rn`,
-      ...args,
-      limit,
-      rankKey,
-    )
-    result.users = rows.slice(0, limit)
-    const denominator = share(result.users)
-    const mine = rows.find((x: any) => x.key === rankKey)
-    if (mine) {
-      mine.share = denominator ? Math.round((mine.msgCount / denominator) * 10000) / 10000 : 0
-      result.rankFor = { user: mine, rank: mine.position }
-    }
-    result.summary = { msgCount: rows[0]?.total || 0, activeUsers: rows[0]?.activeUsers || 0 }
-    if (view === 'rank') return result
-  }
-  result.summary = qget(
-    'SELECT coalesce(sum(w.n),0) msgCount,coalesce(sum(w.words),0) wordCount,count(distinct ' + canonicalIdentity() + ') activeUsers' +
-      source,
-    ...args,
-  )
-  if (view === 'active' && granularity !== 'total') return result
-  if (granularity === 'total') {
-    result.targets = qall(
-      `SELECT coalesce(${groupKey},c.platform_id) key,max(c.name) name,max(${avatarSql('c.avatar_url')}) avatar,sum(w.n) msgCount` +
-        source +
-        ` GROUP BY 1 ORDER BY msgCount DESC,1 LIMIT ?`,
-      ...args,
-      limit,
-    )
-    share(result.targets)
-  } else {
-    const bucket = granularity === 'hourOfDay' ? 'w.hour' : granularity === 'hour' ? "w.day||' '||w.hour||':00'" : 'w.day'
-    result.series = qall(
-      'SELECT ' + bucket + ' bucket,sum(w.n) msgCount' + source + ' GROUP BY 1 ORDER BY 1',
-      ...args,
-    )
-  }
-  result.segments = qall(
-    'SELECT w.kind key,sum(w.n) msgCount' + source + ' GROUP BY 1 ORDER BY 2 DESC,1',
-    ...args,
-  )
-  share(result.segments)
-  result.platforms = qall(
-    'SELECT a.adapter key,sum(w.n) msgCount' + source + ' GROUP BY a.adapter ORDER BY 2 DESC,1',
-    ...args,
-  )
-  share(result.platforms)
-  return result
-}
-
 const clampInt = (value: any, min: number, max: number, fallback: number) => {
   const n = Number(value)
   if (!Number.isFinite(n)) return fallback
@@ -380,8 +260,7 @@ const waterGranularity = (value: any) => pickEnum(value, ['day', 'hour', 'hourOf
 /**
  * 面板水群统计的公共查询上下文。
  *
- * 新接口不再复用旧 `waterQuery` 的 view/ranges 语义：每个方法只做一件事，
- * 共用同一套账号、群聊、日期和可见性过滤。
+ * 每个方法只做一件事，共用同一套账号、群聊、日期和可见性过滤。
  */
 function waterBase(db: any, options: any = {}) {
   const readonly = isReadOnly(db)

@@ -18,8 +18,20 @@ function setup(t) {
   cfg.ranking.avatar = false
   const db = new Database(dir, cfg)
   const account = '456'
-  const opts = { mode: 'water', account, from: '1970-01-01', to: '2099-01-01', granularity: 'total' }
-  const rank = (o = {}) => db.rank({ ...opts, view: 'rank', ...o })
+  const opts = { account, from: '1970-01-01', to: '2099-01-01' }
+  const rank = (o = {}) => {
+    const { topN, ...rest } = o
+    const result = db.waterMembers({
+      ...opts,
+      page: 1,
+      pageSize: topN || 50,
+      sort: 'msgCount',
+      order: 'desc',
+      includeHidden: true,
+      ...rest,
+    })
+    return { ...result, users: result.items }
+  }
   let seq = 0
   const add = (extras = {}, g = 'g', u = 'me', meta = {}) => db.ingest(messageEvent(extras.messageId ?? String(++seq), {
     scene: g ? 'group' : 'private',
@@ -123,9 +135,9 @@ test('Z212,222 mixed messages count once by old priority. Personal periods share
   add({ content: '', parts: [{ type: 'text', text: 'a' }, { type: 'face', id: 1 }] })
   add({ content: 'a' })
   add({ content: '', parts: [] })
-  const result = db.rank({ ...opts, user: 'me', ranges: Array(5).fill(opts) })
+  const result = Array.from({ length: 5 }, () => db.waterMember({ ...opts, user: 'me' }))
   for (const r of result) {
-    assert.equal(r.users[0].msgCount, 10)
+    assert.equal(r.summary.msgCount, 10)
     assert.deepEqual(r.segments.map((x) => x.key).sort(), ['at', 'card', 'face', 'file', 'image', 'reply', 'text', 'unknown', 'video', 'voice'])
     assert.ok(r.segments.every((x) => x.msgCount === 1))
   }
@@ -259,7 +271,7 @@ test('Z212–Z215 unfiltered overview exposes matching identity and scene user c
 test('statistics aliases are query-local and do not create a temporary identity table', (t) => {
   const { db } = setup(t)
   db.cfg.identity_aliases = [{ adapter: 'qqbot', openid: 'openid-user', number: '2621529331' }]
-  db.rank({ mode: 'water', account: '456', from: '1970-01-01', to: '2099-01-01', granularity: 'total', view: 'rank' })
+  db.waterMembers({ account: '456', from: '1970-01-01', to: '2099-01-01', page: 1, pageSize: 10 })
   assert.equal(db.get("select count(*) n from sqlite_temp_schema where name='identity_aliases'").n, 0)
 })
 
@@ -269,7 +281,7 @@ test('ICQQ archive and avatar repair keep numeric users on QQ avatars without st
   db.run("UPDATE accounts SET adapter='icqq' WHERE app_id=?", '456')
   db.run("UPDATE conversations SET platform_id='780710871' WHERE platform_id='g'")
   add({ name: 'numeric', nickname: '数字用户', sender: { id: '2621529331', userId: '2621529331', memberId: '2621529331', avatar: 'https://q1.qlogo.cn/g?b=qq&s=640&nk=2621529331' } }, '780710871', '2621529331')
-  const rows = db.rank({ mode: 'water', account: '456', from: '1970-01-01', to: '2099-01-01', granularity: 'total', view: 'rank' }).users
+  const rows = db.waterMembers({ account: '456', from: '1970-01-01', to: '2099-01-01', page: 1, pageSize: 50 }).items
   assert.equal(rows.find((x) => x.key === '2621529331').avatar, 'https://q1.qlogo.cn/g?b=qq&s=640&nk=2621529331')
   assert.notEqual(rows.find((x) => x.key === 'o1')?.avatar, 'https://thirdqq.qlogo.cn/bqqthird')
 })
@@ -282,12 +294,12 @@ test('QQBot group OpenID and ICQQ group number merge in water ranks and targets'
   ]
   add({ nickname: '清影' }, 'BE3DDDDFB0B526F4CB71481881E15C81', '2621529331', { app: '4015469418', bot: '4015469418' })
   add({ nickname: '清影' }, '780710871', '2621529331', { app: '3911591474', bot: '3911591474' })
-  const byGroup = db.rank({ ...opts, account: '3911591474', group: '780710871' })
+  const byGroup = db.waterMembers({ ...opts, account: '3911591474', group: '780710871', page: 1, pageSize: 50 })
   assert.equal(byGroup.summary.msgCount, 1)
-  const all = db.rank({ ...opts, account: '3911591474', from: '1970-01-01', to: '2099-01-01', granularity: 'total', view: 'active' })
-  assert.equal(all.targets.length, 1)
-  assert.equal(all.targets[0].key, '780710871')
-  assert.equal(all.targets[0].msgCount, 1)
-  const userRows = db.rank({ ...opts, account: '3911591474', user: '2621529331', ranges: Array(5).fill(opts) })
-  assert.equal(userRows[0].users[0].msgCount, 1)
+  const all = db.waterGroups({ ...opts, account: '3911591474', page: 1, pageSize: 50 })
+  assert.equal(all.items.length, 1)
+  assert.equal(all.items[0].key, '780710871')
+  assert.equal(all.items[0].msgCount, 1)
+  const userRows = Array.from({ length: 5 }, () => db.waterMember({ ...opts, account: '3911591474', user: '2621529331' }))
+  assert.equal(userRows[0].summary.msgCount, 1)
 })

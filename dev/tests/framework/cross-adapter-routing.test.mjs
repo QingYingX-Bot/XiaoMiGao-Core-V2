@@ -27,12 +27,12 @@ test('cross-adapter group ranks merge bound identities and do not duplicate mess
   add('i1', '780710871', '2621529331', '3911591474', '2621529331', '2621529331')
   db.run("UPDATE accounts SET adapter='qqbot' WHERE bot_id='4015469418'")
   db.run("UPDATE accounts SET adapter='icqq' WHERE bot_id='3911591474'")
-  const rank = db.rank({ mode: 'water', account: '3911591474', group: '780710871', from: '1970-01-01', to: '2099-01-01', granularity: 'total', view: 'rank' })
-  assert.equal(rank.users.filter((row) => row.key === '2621529331').length, 1)
-  const grouped = db.rank({ mode: 'water', account: '3911591474', from: '1970-01-01', to: '2099-01-01', granularity: 'total', view: 'active' })
-  assert.equal(grouped.targets.length, 1)
-  assert.equal(grouped.targets[0].key, '780710871')
-  assert.equal(grouped.targets[0].msgCount, 1)
+  const rank = db.waterMembers({ account: '3911591474', group: '780710871', from: '1970-01-01', to: '2099-01-01', page: 1, pageSize: 50 })
+  assert.equal(rank.items.filter((row) => row.key === '2621529331').length, 1)
+  const grouped = db.waterGroups({ account: '3911591474', from: '1970-01-01', to: '2099-01-01', page: 1, pageSize: 50 })
+  assert.equal(grouped.items.length, 1)
+  assert.equal(grouped.items[0].key, '780710871')
+  assert.equal(grouped.items[0].msgCount, 1)
 })
 
 test('cross-adapter visibility aggregates hidden users and messages once', (t) => {
@@ -57,14 +57,14 @@ test('cross-adapter visibility aggregates hidden users and messages once', (t) =
   const qconv = db.get("SELECT id FROM conversations WHERE platform_id='B-GROUP'").id
   const qmember = db.get('SELECT id FROM members WHERE conversation_id=?', qconv).id
   db.patch('members', qmember, { membership_state: 'left', left_at: Date.now() })
-  const args = { mode: 'water', account: '3911591474', group: '780710871', from: '1970-01-01', to: '2099-01-01', granularity: 'total' }
-  const result = db.rank({ ...args, view: 'visibility' })
+  const args = { account: '3911591474', group: '780710871', from: '1970-01-01', to: '2099-01-01' }
+  const result = db.waterVisibility({ ...args, view: 'visibility' })
   assert.equal(result.stats.active, 1)
   assert.equal(result.stats.hiddenMessages, 2)
   assert.equal(result.rows.length, 1)
   assert.equal(result.rows[0].targetId, '780710871')
   assert.equal(result.rows[0].userId, '2621529331')
-  const combined = db.rank({ ...args, account: undefined, view: 'visibility' })
+  const combined = db.waterVisibility({ ...args, account: undefined, view: 'visibility' })
   assert.equal(combined.stats.hiddenMessages, 2)
 })
 
@@ -93,13 +93,13 @@ test('water total sums both adapters; bound groups dedupe once while unbound gro
   db.run("UPDATE accounts SET adapter='icqq' WHERE bot_id='3911591474'")
 
   assert.equal(dedupeMessages(db, aliases), 1)
-  const all = db.rank({ mode: 'water', from: '1970-01-01', to: '2099-01-01', granularity: 'total', view: 'active' })
-  const targets = new Map(all.targets.map((row) => [row.key, row.msgCount]))
+  const all = db.waterGroups({ from: '1970-01-01', to: '2099-01-01', page: 1, pageSize: 50 })
+  const targets = new Map(all.items.map((row) => [row.key, row.msgCount]))
   assert.equal(targets.get('780710871'), 1)
   assert.equal(targets.get('UB-GROUP'), 1)
   assert.equal(targets.get('999999999'), 1)
-  const bound = db.rank({ mode: 'water', group: 'B-GROUP', from: '1970-01-01', to: '2099-01-01', granularity: 'total', view: 'active' })
+  const bound = db.waterOverview({ group: 'B-GROUP', from: '1970-01-01', to: '2099-01-01', granularity: 'total', top: 1 })
   assert.equal(bound.summary.msgCount, 1)
-  const ranked = db.rank({ mode: 'water', group: 'B-GROUP', rankFor: 'B-USER', from: '1970-01-01', to: '2099-01-01', granularity: 'total', view: 'rank' })
+  const ranked = db.waterMembers({ group: 'B-GROUP', rankFor: 'B-USER', from: '1970-01-01', to: '2099-01-01', page: 1, pageSize: 50 })
   assert.equal(ranked.rankFor.user.key, '2621529331')
 })

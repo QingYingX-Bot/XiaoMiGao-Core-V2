@@ -189,7 +189,7 @@ port.on('message', async (req) => {
       db.interrupt = true
       while (db.building) await new Promise((r) => setImmediate(r))
     }
-    if ((op === 'rank' && data?.mode === 'water') || ['waterOverview', 'waterMembers', 'waterMember', 'waterGroups', 'waterGroup', 'waterScope', 'waterVisibility'].includes(op)) {
+    if (['waterOverview', 'waterMembers', 'waterMember', 'waterGroups', 'waterGroup', 'waterScope', 'waterVisibility'].includes(op)) {
       await prewarm()
       if (stopping) throw Error('Statistics closing')
     }

@@ -408,7 +408,7 @@ export class Statistics {
       : undefined
     const fresh = options?.fresh === true || options?.fresh === 1 || options?.fresh === '1'
     const request = aliases ? { ...options, identityAliases: aliases } : options
-    const waterOp = (op === 'rank' && options.mode === 'water') || String(op).startsWith('water')
+    const waterOp = String(op).startsWith('water')
     const key = [
       op,
       this.epoch,
