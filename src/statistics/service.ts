@@ -402,10 +402,13 @@ export class Statistics {
     }
   }
   async query(op: any, options: any = {}) {
-    const aliases = op === 'rank'
+    const aliasOp = op === 'rank' || String(op).startsWith('water')
+    const aliases = aliasOp
       ? (Array.isArray(options?.identityAliases) ? options.identityAliases : this.identityAliases())
       : undefined
+    const fresh = options?.fresh === true || options?.fresh === 1 || options?.fresh === '1'
     const request = aliases ? { ...options, identityAliases: aliases } : options
+    const waterOp = (op === 'rank' && options.mode === 'water') || String(op).startsWith('water')
     const key = [
       op,
       this.epoch,
@@ -413,12 +416,13 @@ export class Statistics {
         JSON.stringify([
           request,
           new Intl.DateTimeFormat('sv-SE', {
-            timeZone: options.mode === 'water' ? 'Asia/Shanghai' : this.config.timezone,
+            timeZone: waterOp ? 'Asia/Shanghai' : this.config.timezone,
           }).format(Date.now()),
         ]),
       ),
     ]
-    const cached = this.config.cache.enabled && this.cache && !this.pending.size && !this.writes.size
+    const cacheable = this.config.cache.enabled && this.cache && !this.pending.size && !this.writes.size
+    const cached = !fresh && cacheable
     if (cached) {
       try {
         const entry = await this.cache.get(key)
@@ -433,12 +437,12 @@ export class Statistics {
     }
     const revision = this.revisionFor(options),
       value = await this.call(op, request)
-    if (cached && revision === this.revisionFor(options))
+    if (cacheable && revision === this.revisionFor(options))
       try {
         const saved = await this.cache.set(
           key,
           { revision, value },
-          { ttl: op === 'overview' ? this.config.cache.overview_ttl : this.config.cache.ranking_ttl },
+          { ttl: op === 'overview' || op === 'waterOverview' ? this.config.cache.overview_ttl : this.config.cache.ranking_ttl },
         )
         if (!saved) this.cacheMetrics.rejected++
       } catch (err) {
@@ -464,6 +468,21 @@ export class Statistics {
   }
   rank(o: any) {
     return this.query('rank', o)
+  }
+  waterOverview(o: any) {
+    return this.query('waterOverview', o)
+  }
+  waterMembers(o: any) {
+    return this.query('waterMembers', o)
+  }
+  waterMember(o: any) {
+    return this.query('waterMember', o)
+  }
+  waterGroups(o: any) {
+    return this.query('waterGroups', o)
+  }
+  waterGroup(o: any) {
+    return this.query('waterGroup', o)
   }
   lookupTarget(o: any) {
     return this.call('lookupTarget', o)

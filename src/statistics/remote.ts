@@ -133,6 +133,11 @@ export class RemoteStatistics {
 
   overview(o: any) { return this.query('overview', o) }
   rank(o: any) { return this.query('rank', o, true) }
+  waterOverview(o: any) { return this.query('waterOverview', o, true) }
+  waterMembers(o: any) { return this.query('waterMembers', o, true) }
+  waterMember(o: any) { return this.query('waterMember', o, true) }
+  waterGroups(o: any) { return this.query('waterGroups', o, true) }
+  waterGroup(o: any) { return this.query('waterGroup', o, true) }
   lookupTarget(o: any) { return this.query('lookupTarget', o) }
   accountReport(account?: string) { return this.query('accountReport', { account }) }
   robots(o: any) { return this.query('robots', o) }

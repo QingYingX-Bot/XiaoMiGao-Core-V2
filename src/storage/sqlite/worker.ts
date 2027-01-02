@@ -183,13 +183,13 @@ port.on('message', async (req) => {
           "SELECT a.message_id,a.attachment_index,a.metadata_json FROM message_attachments a JOIN message_payloads p ON p.message_id=a.message_id WHERE a.media_status IN ('interrupted','overflow','unavailable','network_error','timeout','http_429','http_503') AND a.local_path IS NULL AND coalesce(p.redacted_fields_json,'') NOT LIKE '%signed_url%' ORDER BY a.id DESC LIMIT 128",
         ),
       )
-    if (!['verify', 'health', 'overview', 'rank', 'backup', 'rebuild', 'close', 'commandStats', 'robotStats', 'renderStats'].includes(op))
+    if (!['verify', 'health', 'overview', 'rank', 'backup', 'rebuild', 'close', 'commandStats', 'robotStats', 'renderStats', 'waterOverview', 'waterMembers', 'waterMember', 'waterGroups', 'waterGroup'].includes(op))
       throw Error('Unsupported operation')
     if (op === 'close' && db.building) {
       db.interrupt = true
       while (db.building) await new Promise((r) => setImmediate(r))
     }
-    if (op === 'rank' && data?.mode === 'water') {
+    if ((op === 'rank' && data?.mode === 'water') || ['waterOverview', 'waterMembers', 'waterMember', 'waterGroups', 'waterGroup'].includes(op)) {
       await prewarm()
       if (stopping) throw Error('Statistics closing')
     }

@@ -339,6 +339,397 @@ export function waterQuery(db: any, { account, group, user, from, to, senderKind
   share(result.platforms)
   return result
 }
+
+const clampInt = (value: any, min: number, max: number, fallback: number) => {
+  const n = Number(value)
+  if (!Number.isFinite(n)) return fallback
+  return Math.min(max, Math.max(min, Math.trunc(n)))
+}
+const pickEnum = (value: any, allowed: string[], fallback: string) => {
+  const text = String(value ?? '').trim()
+  return allowed.includes(text) ? text : fallback
+}
+const roundShare = (value: any, total: any) => {
+  const n = Number(value) || 0
+  const sum = Number(total) || 0
+  return sum ? Math.round((n / sum) * 10000) / 10000 : 0
+}
+const waterGranularity = (value: any) => pickEnum(value, ['day', 'hour', 'hourOfDay'], 'day')
+
+/**
+ * 面板水群统计的公共查询上下文。
+ *
+ * 新接口不再复用旧 `waterQuery` 的 view/ranges 语义：每个方法只做一件事，
+ * 共用同一套账号、群聊、日期和可见性过滤。
+ */
+function waterBase(db: any, options: any = {}) {
+  const readonly = isReadOnly(db)
+  if (!readonly) {
+    repairAvatars(db)
+    project(db)
+  }
+  const waterSource = readonly ? '(' + readonlyWaterSource(db) + ')' : 'water'
+  const cte = aliasCte(db, { identityAliases: options.identityAliases })
+  const qget = (q: any, ...v: any[]): any => db.get(withAliasCtes(cte, q), ...v)
+  const qall = (q: any, ...v: any[]): any => db.all(withAliasCtes(cte, q), ...v)
+  const args: any[] = []
+  const bot = options.senderKind === 'self'
+  let source = baseFrom(waterSource) + accountFilter(options.account) + (bot ? ' AND w.uid=0' : people)
+  if (options.account) args.push(String(options.account))
+  if (options.group) {
+    source += ' AND (' + canonicalGroup() + '=? OR c.platform_id=? OR EXISTS (SELECT 1 FROM identity_aliases x WHERE x.platform_id=? AND x.alias=c.platform_id))'
+    args.push(String(options.group), String(options.group), String(options.group))
+  }
+  if (options.user) {
+    source += ' AND (' + canonicalIdentity() + '=? OR u.platform_id=? OR EXISTS (SELECT 1 FROM identity_aliases x WHERE x.platform_id=? AND x.alias=u.platform_id))'
+    args.push(String(options.user), String(options.user), String(options.user))
+  }
+  if (options.from && options.to) {
+    source += ' AND w.day BETWEEN ? AND ?'
+    args.push(String(options.from), String(options.to))
+  }
+  const visible = bot || !db.rules.hide_left_members ? '' : ' AND NOT ' + hidden
+  return { db, readonly, waterSource, cte, qget, qall, args, source, visible, bot }
+}
+
+function addWaterSearch(ctx: any, kind: 'members' | 'groups', search: any) {
+  const term = String(search ?? '').trim().toLowerCase()
+  if (!term) return
+  if (kind === 'members') {
+    ctx.source += " AND (instr(lower(coalesce(b.card,'')),?)>0 OR instr(lower(coalesce(u.nickname,'')),?)>0 OR instr(lower(coalesce(u.platform_id,'')),?)>0)"
+    ctx.args.push(term, term, term)
+  } else {
+    ctx.source += " AND (instr(lower(coalesce(c.name,'')),?)>0 OR instr(lower(coalesce(c.platform_id,'')),?)>0)"
+    ctx.args.push(term, term)
+  }
+}
+
+function waterSummary(ctx: any) {
+  return ctx.qget(
+    `SELECT coalesce(sum(w.n),0) msgCount,coalesce(sum(w.words),0) wordCount,
+      count(distinct ${canonicalIdentity()}) activeUsers,
+      count(distinct coalesce(${groupKey},c.platform_id)) activeGroups` +
+      ctx.source + ctx.visible,
+    ...ctx.args,
+  )
+}
+
+function waterSeries(ctx: any, granularity: any) {
+  const bucket = granularity === 'hourOfDay'
+    ? 'w.hour'
+    : granularity === 'hour'
+      ? "w.day||' '||w.hour||':00'"
+      : 'w.day'
+  return ctx.qall(
+    'SELECT ' + bucket + ' bucket,sum(w.n) msgCount' + ctx.source + ctx.visible + ' GROUP BY 1 ORDER BY 1',
+    ...ctx.args,
+  )
+}
+
+function waterSegments(ctx: any, total: any) {
+  const rows = ctx.qall(
+    'SELECT w.kind key,sum(w.n) msgCount' + ctx.source + ctx.visible + ' GROUP BY 1 ORDER BY 2 DESC,1',
+    ...ctx.args,
+  )
+  for (const row of rows) row.share = roundShare(row.msgCount, total)
+  return rows
+}
+
+function waterPlatforms(ctx: any, total: any) {
+  const rows = ctx.qall(
+    'SELECT a.adapter key,sum(w.n) msgCount' + ctx.source + ctx.visible + ' GROUP BY a.adapter ORDER BY 2 DESC,1',
+    ...ctx.args,
+  )
+  for (const row of rows) row.share = roundShare(row.msgCount, total)
+  return rows
+}
+
+function userTotalsCte(ctx: any) {
+  return `totals AS (SELECT ${canonicalIdentity()} key,
+    max(u.platform_id) platformId,max(u.nickname) name,max(coalesce(b.card,'')) card,
+    max(${memberAvatarSql}) avatar,
+    sum(w.n) msgCount,sum(w.words) wordCount,count(distinct w.day) activeDays,max(w.last) lastAt
+    ${ctx.source}${ctx.visible} GROUP BY ${canonicalIdentity()})`
+}
+
+function groupTotalsCte(ctx: any) {
+  return `totals AS (SELECT coalesce(${groupKey},c.platform_id) key,
+    max(c.platform_id) platformId,max(c.name) name,max(${avatarSql('c.avatar_url')}) avatar,
+    max(a.adapter) platform,sum(w.n) msgCount,count(distinct ${canonicalIdentity()}) activeUsers,
+    max(w.last) lastAt,max(c.member_count) memberCount,max(c.receive_scope) receiveScope,
+    max(c.membership_state) membershipState,max(c.bot_role) botRole,max(c.allow_proactive) allowProactive
+    ${ctx.source}${ctx.visible} GROUP BY 1)`
+}
+
+function topUsers(ctx: any, limit: number, total: any) {
+  const rows = ctx.qall(
+    userTotalsCte(ctx) +
+      ', ranked AS (SELECT *,rank() OVER (ORDER BY msgCount DESC) position,row_number() OVER (ORDER BY msgCount DESC,key) rn FROM totals)' +
+      ' SELECT * FROM ranked ORDER BY rn LIMIT ?',
+    ...ctx.args,
+    limit,
+  )
+  for (const row of rows) {
+    delete row.rn
+    row.share = roundShare(row.msgCount, total)
+  }
+  return rows
+}
+
+function topGroups(ctx: any, limit: number, total: any) {
+  const rows = ctx.qall(
+    groupTotalsCte(ctx) +
+      ', ranked AS (SELECT *,rank() OVER (ORDER BY msgCount DESC) position,row_number() OVER (ORDER BY msgCount DESC,key) rn FROM totals)' +
+      ' SELECT * FROM ranked ORDER BY rn LIMIT ?',
+    ...ctx.args,
+    limit,
+  )
+  for (const row of rows) {
+    delete row.rn
+    row.share = roundShare(row.msgCount, total)
+  }
+  return rows
+}
+
+/** 面板水群总览：汇总、趋势、类型/平台分布和 Top 列表。 */
+export function waterOverview(db: any, options: any = {}) {
+  const ctx = waterBase(db, options)
+  const summary = waterSummary(ctx)
+  const granularity = waterGranularity(options.granularity)
+  const top = clampInt(options.top ?? 5, 1, 20, 5)
+  return {
+    from: options.from ?? null,
+    to: options.to ?? null,
+    summary,
+    series: waterSeries(ctx, granularity),
+    segments: waterSegments(ctx, summary.msgCount),
+    platforms: waterPlatforms(ctx, summary.msgCount),
+    topUsers: topUsers(ctx, top, summary.msgCount),
+    topGroups: topGroups(ctx, top, summary.msgCount),
+  }
+}
+
+/** 成员水群榜：分页、搜索、排序。 */
+export function waterMembers(db: any, options: any = {}) {
+  const ctx = waterBase(db, options)
+  addWaterSearch(ctx, 'members', options.search)
+  const totals = userTotalsCte(ctx)
+  const total = ctx.qget(
+    totals + ' SELECT count(*) totalUsers,coalesce(sum(msgCount),0) totalMessages FROM totals',
+    ...ctx.args,
+  ) || { totalUsers: 0, totalMessages: 0 }
+  const sort = pickEnum(options.sort, ['msgCount', 'wordCount', 'activeDays', 'lastAt'], 'msgCount')
+  const order = String(options.order ?? '').toLowerCase() === 'asc' ? 'asc' : 'desc'
+  const page = clampInt(options.page, 1, 100000, 1)
+  const pageSize = clampInt(options.pageSize ?? options.limit, 1, 100, 20)
+  const offset = (page - 1) * pageSize
+  const sortSql = sort === 'lastAt' ? 'coalesce(lastAt,0)' : sort
+  const rows = ctx.qall(
+    totals +
+      `, ranked AS (SELECT *,rank() OVER (ORDER BY msgCount DESC) position,row_number() OVER (ORDER BY ${sortSql} ${order},key) rn FROM totals)` +
+      ' SELECT * FROM ranked ORDER BY rn LIMIT ? OFFSET ?',
+    ...ctx.args,
+    pageSize,
+    offset,
+  )
+  for (const row of rows) {
+    delete row.rn
+    row.share = roundShare(row.msgCount, total.totalMessages)
+  }
+  return {
+    from: options.from ?? null,
+    to: options.to ?? null,
+    items: rows,
+    total: Number(total.totalUsers) || 0,
+    page,
+    pageSize,
+    summary: { msgCount: Number(total.totalMessages) || 0, activeUsers: Number(total.totalUsers) || 0 },
+  }
+}
+
+/** 单个成员详情：区间汇总、24 小时分布、消息类型、活跃群聊和日趋势。 */
+export function waterMember(db: any, options: any = {}) {
+  if (!options.user) throw Error('Missing member ID')
+  const ctx = waterBase(db, options)
+  const totalCtx = waterBase(db, { ...options, user: undefined })
+  const total = Number(totalCtx.qget(
+    'SELECT coalesce(sum(w.n),0) n' + totalCtx.source + totalCtx.visible,
+    ...totalCtx.args,
+  )?.n) || 0
+  const rows = ctx.qall(
+    `SELECT w.*,${canonicalIdentity()} key,u.platform_id platformId,u.nickname name,b.card,${memberAvatarSql} avatar,
+      coalesce(${groupKey},c.platform_id) groupKey,c.platform_id groupPlatformId,c.name groupName,${avatarSql('c.avatar_url')} groupAvatar` +
+      ctx.source + ctx.visible + ' ORDER BY w.day,w.hour,w.last',
+    ...ctx.args,
+  )
+  const detail = personal(rows, [{ from: options.from, to: options.to }])[0] || { segments: [], users: [] }
+  const user = detail.users[0]
+  const msgCount = Number(user?.msgCount) || 0
+  const groupMap = new Map<string, any>()
+  const seriesMap = new Map<string, number>()
+  for (const row of rows) {
+    const gkey = String(row.groupKey || row.groupPlatformId || '')
+    if (gkey) {
+      const item = groupMap.get(gkey) || {
+        key: gkey,
+        platformId: row.groupPlatformId ?? null,
+        name: row.groupName ?? null,
+        avatar: row.groupAvatar ?? null,
+        msgCount: 0,
+        lastAt: 0,
+      }
+      item.msgCount += Number(row.n) || 0
+      item.lastAt = Math.max(item.lastAt, Number(row.last) || 0)
+      groupMap.set(gkey, item)
+    }
+    const day = String(row.day || '')
+    if (day) seriesMap.set(day, (seriesMap.get(day) || 0) + (Number(row.n) || 0))
+  }
+  const groups = [...groupMap.values()].map((item) => ({
+    ...item,
+    share: roundShare(item.msgCount, msgCount),
+  })).sort((a, b) => b.msgCount - a.msgCount || a.key.localeCompare(b.key))
+  const series = [...seriesMap.entries()].map(([bucket, n]) => ({ bucket, msgCount: n }))
+  const segments = (detail.segments || []).map((item: any) => ({
+    ...item,
+    share: roundShare(item.msgCount, msgCount),
+  }))
+  return {
+    from: options.from ?? null,
+    to: options.to ?? null,
+    user: user
+      ? {
+          key: user.key,
+          platformId: user.platformId || user.key,
+          name: user.name,
+          card: user.card,
+          avatar: user.avatar,
+        }
+      : null,
+    summary: {
+      msgCount,
+      wordCount: Number(user?.wordCount) || 0,
+      activeDays: Number(user?.activeDays) || 0,
+      continuousDays: Number(user?.continuousDays) || 0,
+      firstAt: Number.isFinite(user?.firstAt) ? user.firstAt : null,
+      lastAt: Number(user?.lastAt) || null,
+      share: roundShare(msgCount, total),
+    },
+    hours: Array.isArray(user?.hours) ? user.hours : Array<number>(24).fill(0),
+    segments,
+    groups,
+    series,
+  }
+}
+
+/** 群聊水群榜 / 群聊目录：分页、搜索、排序。 */
+export function waterGroups(db: any, options: any = {}) {
+  const ctx = waterBase(db, options)
+  addWaterSearch(ctx, 'groups', options.search)
+  const totals = groupTotalsCte(ctx)
+  const total = ctx.qget(
+    totals + ' SELECT count(*) totalGroups,coalesce(sum(msgCount),0) totalMessages FROM totals',
+    ...ctx.args,
+  ) || { totalGroups: 0, totalMessages: 0 }
+  const activeUsers = Number(ctx.qget(
+    'SELECT count(distinct ' + canonicalIdentity() + ') n' + ctx.source + ctx.visible,
+    ...ctx.args,
+  )?.n) || 0
+  const sort = pickEnum(options.sort, ['msgCount', 'activeUsers', 'lastAt', 'name'], 'msgCount')
+  const order = String(options.order ?? '').toLowerCase() === 'asc' ? 'asc' : 'desc'
+  const page = clampInt(options.page, 1, 100000, 1)
+  const pageSize = clampInt(options.pageSize ?? options.limit, 1, 100, 20)
+  const offset = (page - 1) * pageSize
+  const sortSql = sort === 'lastAt'
+    ? 'coalesce(lastAt,0)'
+    : sort === 'name'
+      ? "coalesce(name,'') COLLATE NOCASE"
+      : sort
+  const rows = ctx.qall(
+    totals +
+      `, ranked AS (SELECT *,rank() OVER (ORDER BY msgCount DESC) position,row_number() OVER (ORDER BY ${sortSql} ${order},key) rn FROM totals)` +
+      ' SELECT * FROM ranked ORDER BY rn LIMIT ? OFFSET ?',
+    ...ctx.args,
+    pageSize,
+    offset,
+  )
+  for (const row of rows) {
+    delete row.rn
+    row.share = roundShare(row.msgCount, total.totalMessages)
+  }
+  return {
+    from: options.from ?? null,
+    to: options.to ?? null,
+    items: rows,
+    total: Number(total.totalGroups) || 0,
+    page,
+    pageSize,
+    summary: {
+      groups: Number(total.totalGroups) || 0,
+      msgCount: Number(total.totalMessages) || 0,
+      activeUsers,
+    },
+  }
+}
+
+function groupMetadata(ctx: any, options: any) {
+  const args: any[] = []
+  let where = "c.scene='group' AND (c.platform_id=? OR " + canonicalGroup() +
+    "=? OR EXISTS (SELECT 1 FROM identity_aliases x WHERE x.platform_id=? AND x.alias=c.platform_id))"
+  args.push(String(options.group), String(options.group), String(options.group))
+  if (options.account) {
+    where += ' AND a.bot_id=?'
+    args.push(String(options.account))
+  }
+  return ctx.qget(
+    `SELECT coalesce(${groupKey},c.platform_id) key,max(c.platform_id) platformId,max(c.name) name,
+      max(${avatarSql('c.avatar_url')}) avatar,max(a.adapter) platform,max(c.member_count) memberCount,
+      max(c.receive_scope) receiveScope,max(c.membership_state) membershipState,max(c.bot_role) botRole,
+      max(c.allow_proactive) allowProactive,max(c.id) conversationId,max(c.account_id) accountId
+      FROM conversations c JOIN accounts a ON a.id=c.account_id WHERE ${where} GROUP BY 1
+      ORDER BY max(c.last_seen_at) DESC LIMIT 1`,
+    ...args,
+  )
+}
+
+function coveragePartial(db: any, accountId: any, conversationId: any, from: any, to: any) {
+  if (!accountId || !conversationId) return false
+  return !!db.get(
+    `SELECT 1 FROM coverage_intervals
+      WHERE account_id=? AND (conversation_id IS NULL OR conversation_id=?)
+      AND local_day(started_at)<=? AND (ended_at IS NULL OR local_day(ended_at)>=?)
+      AND (connection_state<>'online' OR (conversation_id IS NOT NULL AND coalesce(receive_scope,'unknown')<>'all'))
+      LIMIT 1`,
+    accountId,
+    conversationId,
+    String(to),
+    String(from),
+  )
+}
+
+/** 单个群聊详情：基础信息、趋势、类型、成员榜和隐藏/离群成员。 */
+export function waterGroup(db: any, options: any = {}) {
+  if (!options.group) throw Error('Missing group ID')
+  const ctx = waterBase(db, options)
+  const meta = groupMetadata(ctx, options)
+  if (!meta) throw Error('Group not found')
+  const summary = waterSummary(ctx)
+  const limit = clampInt(options.limit ?? options.top ?? 10, 1, 50, 10)
+  const hidden = visibility(db, options.account, options.group, 'visibility', ctx.waterSource, options.identityAliases)
+  const history = visibility(db, options.account, options.group, 'history', ctx.waterSource, options.identityAliases)
+  return {
+    from: options.from ?? null,
+    to: options.to ?? null,
+    group: { ...meta, partial: coveragePartial(db, meta.accountId, meta.conversationId, options.from, options.to) },
+    summary,
+    series: waterSeries(ctx, waterGranularity(options.granularity)),
+    segments: waterSegments(ctx, summary.msgCount),
+    topMembers: topUsers(ctx, limit, summary.msgCount),
+    hidden: { count: Number(hidden.stats?.active) || 0, messages: Number(hidden.stats?.hiddenMessages) || 0, rows: hidden.rows || [] },
+    history: { count: Number(history.stats?.active) || 0, messages: Number(history.stats?.hiddenMessages) || 0, rows: history.rows || [] },
+  }
+}
+
 const members = ` FROM members b JOIN conversations c ON c.id=b.conversation_id JOIN accounts a ON a.id=c.account_id
  JOIN user_identities u ON u.id=b.identity_id`
 function visibility(db: any, account: any, group: any, view: any, waterSource: any = 'water', identityAliases: any = undefined) {

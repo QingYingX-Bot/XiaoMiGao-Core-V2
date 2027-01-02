@@ -1,6 +1,6 @@
 import { dashboard } from './dashboard.js'
 import { readCommandCounts, readGroupCounts } from './log-counts.js'
-import { repairAvatars, waterQuery, waterType } from './water.js'
+import { repairAvatars, waterQuery, waterType, waterOverview as waterOverviewQuery, waterMembers as waterMembersQuery, waterMember as waterMemberQuery, waterGroups as waterGroupsQuery, waterGroup as waterGroupQuery } from './water.js'
 import { period, parserVersion, hash, parseEvent } from '../../statistics/parser.js'
 import { statfsSync, lstatSync } from 'node:fs'
 import { checkTotals, deepCheck, sums, predicate, repairActivity } from './checks.js'
@@ -11,6 +11,11 @@ const avatarSql = (col: any) =>
 // so existing archives retain their original checksums, features and daily rows.
 const legacyDelta = 'classic_length(m.plain_text)-f.visible_chars+f.reply_count'
 export const aggregates: Record<string, any> = {
+  waterOverview(options: any) { return waterOverviewQuery(this, options) },
+  waterMembers(options: any) { return waterMembersQuery(this, options) },
+  waterMember(options: any) { return waterMemberQuery(this, options) },
+  waterGroups(options: any) { return waterGroupsQuery(this, options) },
+  waterGroup(options: any) { return waterGroupQuery(this, options) },
   checkTotals,
   repairActivity,
   deepCheck,
