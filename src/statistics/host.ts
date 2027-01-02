@@ -66,6 +66,8 @@ export async function startStatsHost(): Promise<void> {
       if (method === 'waterMember') return statistics.waterMember(params)
       if (method === 'waterGroups') return statistics.waterGroups(params)
       if (method === 'waterGroup') return statistics.waterGroup(params)
+      if (method === 'waterScope') return statistics.waterScope(params)
+      if (method === 'waterVisibility') return statistics.waterVisibility(params)
       if (method === 'lookupTarget') return statistics.lookupTarget(params)
       if (method === 'accountReport') return statistics.accountReport(params?.account)
       if (method === 'robots') return statistics.robots(params)

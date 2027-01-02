@@ -220,6 +220,27 @@ const readonlyWaterSource = (db: any) => `SELECT substr(${date},1,10) day,m.conv
  WHERE m.duplicate_of IS NULL AND f.message_id=m.id AND f.parser_version=m.parser_version AND c.id=m.conversation_id AND c.scene='group'
  AND (m.direction='out' OR (m.direction='in' AND m.sender_kind='human' AND m.sender_identity_id IS NOT NULL AND ${predicate(db.rules)}))
  GROUP BY 1,2,3,4,5`
+export function waterScope(db: any, options: any = {}) {
+  const ctx = waterBase(db, { ...options, from: undefined, to: undefined })
+  return ctx.qget(
+    `SELECT min(w.day) earliest,count(distinct coalesce(${groupKey},c.platform_id)) groups,count(distinct ${canonicalIdentity()}) users` +
+      ctx.source,
+    ...ctx.args,
+  )
+}
+
+export function waterVisibility(db: any, options: any = {}) {
+  const ctx = waterBase(db, { ...options, from: undefined, to: undefined })
+  return visibility(
+    db,
+    options.account,
+    options.group,
+    options.view === 'history' ? 'history' : 'visibility',
+    ctx.waterSource,
+    options.identityAliases,
+  )
+}
+
 export function waterQuery(db: any, { account, group, user, from, to, senderKind, topN, rankFor, granularity, ranges, view, identityAliases }: any) {
   const readonly = isReadOnly(db)
   if (!readonly) {
@@ -354,7 +375,7 @@ const roundShare = (value: any, total: any) => {
   const sum = Number(total) || 0
   return sum ? Math.round((n / sum) * 10000) / 10000 : 0
 }
-const waterGranularity = (value: any) => pickEnum(value, ['day', 'hour', 'hourOfDay'], 'day')
+const waterGranularity = (value: any) => pickEnum(value, ['day', 'hour', 'hourOfDay', 'total'], 'day')
 
 /**
  * 面板水群统计的公共查询上下文。
@@ -414,7 +435,19 @@ function waterSummary(ctx: any) {
   )
 }
 
+function waterHidden(ctx: any) {
+  if (!ctx.db.rules.hide_left_members || ctx.bot) return null
+  return ctx.qget(
+    `SELECT count(*) members,coalesce(sum(hidden_count),0) messages FROM (
+      SELECT ${canonicalIdentity()},${canonicalGroup()} group_key,sum(w.n) hidden_count
+      ${ctx.source} AND ${hidden} GROUP BY 1,2
+    )`,
+    ...ctx.args,
+  )
+}
+
 function waterSeries(ctx: any, granularity: any) {
+  if (granularity === 'total') return []
   const bucket = granularity === 'hourOfDay'
     ? 'w.hour'
     : granularity === 'hour'
@@ -455,7 +488,7 @@ function userTotalsCte(ctx: any) {
 function groupTotalsCte(ctx: any) {
   return `totals AS (SELECT coalesce(${groupKey},c.platform_id) key,
     max(c.platform_id) platformId,max(c.name) name,max(${avatarSql('c.avatar_url')}) avatar,
-    max(a.adapter) platform,sum(w.n) msgCount,count(distinct ${canonicalIdentity()}) activeUsers,
+    max(a.adapter) platform,sum(w.n) msgCount,sum(w.words) wordCount,count(distinct ${canonicalIdentity()}) activeUsers,
     max(w.last) lastAt,max(c.member_count) memberCount,max(c.receive_scope) receiveScope,
     max(c.membership_state) membershipState,max(c.bot_role) botRole,max(c.allow_proactive) allowProactive
     ${ctx.source}${ctx.visible} GROUP BY 1)`
@@ -496,7 +529,7 @@ export function waterOverview(db: any, options: any = {}) {
   const ctx = waterBase(db, options)
   const summary = waterSummary(ctx)
   const granularity = waterGranularity(options.granularity)
-  const top = clampInt(options.top ?? 5, 1, 20, 5)
+  const top = clampInt(options.top ?? 5, 1, 500, 5)
   return {
     from: options.from ?? null,
     to: options.to ?? null,
@@ -521,13 +554,13 @@ export function waterMembers(db: any, options: any = {}) {
   const sort = pickEnum(options.sort, ['msgCount', 'wordCount', 'activeDays', 'lastAt'], 'msgCount')
   const order = String(options.order ?? '').toLowerCase() === 'asc' ? 'asc' : 'desc'
   const page = clampInt(options.page, 1, 100000, 1)
-  const pageSize = clampInt(options.pageSize ?? options.limit, 1, 100, 20)
+  const pageSize = clampInt(options.pageSize ?? options.limit, 1, 500, 20)
   const offset = (page - 1) * pageSize
   const sortSql = sort === 'lastAt' ? 'coalesce(lastAt,0)' : sort
+  const ranked = totals +
+    `, ranked AS (SELECT *,rank() OVER (ORDER BY msgCount DESC) position,row_number() OVER (ORDER BY ${sortSql} ${order},key) rn FROM totals)`
   const rows = ctx.qall(
-    totals +
-      `, ranked AS (SELECT *,rank() OVER (ORDER BY msgCount DESC) position,row_number() OVER (ORDER BY ${sortSql} ${order},key) rn FROM totals)` +
-      ' SELECT * FROM ranked ORDER BY rn LIMIT ? OFFSET ?',
+    ranked + ' SELECT * FROM ranked ORDER BY rn LIMIT ? OFFSET ?',
     ...ctx.args,
     pageSize,
     offset,
@@ -535,6 +568,16 @@ export function waterMembers(db: any, options: any = {}) {
   for (const row of rows) {
     delete row.rn
     row.share = roundShare(row.msgCount, total.totalMessages)
+  }
+  let rankFor: any = null
+  if (options.rankFor != null) {
+    const key = canonicalAliasValue(db, { identityAliases: options.identityAliases }, options.rankFor)
+    const row = ctx.qget(ranked + ' SELECT * FROM ranked WHERE key=? LIMIT 1', ...ctx.args, String(key))
+    if (row) {
+      delete row.rn
+      row.share = roundShare(row.msgCount, total.totalMessages)
+      rankFor = { rank: row.position, user: row }
+    }
   }
   return {
     from: options.from ?? null,
@@ -544,6 +587,8 @@ export function waterMembers(db: any, options: any = {}) {
     page,
     pageSize,
     summary: { msgCount: Number(total.totalMessages) || 0, activeUsers: Number(total.totalUsers) || 0 },
+    ...(rankFor ? { rankFor } : {}),
+    ...(options.includeHidden ? { hidden: waterHidden(ctx) } : {}),
   }
 }
 
@@ -628,7 +673,7 @@ export function waterGroups(db: any, options: any = {}) {
   addWaterSearch(ctx, 'groups', options.search)
   const totals = groupTotalsCte(ctx)
   const total = ctx.qget(
-    totals + ' SELECT count(*) totalGroups,coalesce(sum(msgCount),0) totalMessages FROM totals',
+    totals + ' SELECT count(*) totalGroups,coalesce(sum(msgCount),0) totalMessages,coalesce(sum(wordCount),0) totalWords FROM totals',
     ...ctx.args,
   ) || { totalGroups: 0, totalMessages: 0 }
   const activeUsers = Number(ctx.qget(
@@ -638,7 +683,7 @@ export function waterGroups(db: any, options: any = {}) {
   const sort = pickEnum(options.sort, ['msgCount', 'activeUsers', 'lastAt', 'name'], 'msgCount')
   const order = String(options.order ?? '').toLowerCase() === 'asc' ? 'asc' : 'desc'
   const page = clampInt(options.page, 1, 100000, 1)
-  const pageSize = clampInt(options.pageSize ?? options.limit, 1, 100, 20)
+  const pageSize = clampInt(options.pageSize ?? options.limit, 1, 500, 20)
   const offset = (page - 1) * pageSize
   const sortSql = sort === 'lastAt'
     ? 'coalesce(lastAt,0)'
@@ -667,6 +712,7 @@ export function waterGroups(db: any, options: any = {}) {
     summary: {
       groups: Number(total.totalGroups) || 0,
       msgCount: Number(total.totalMessages) || 0,
+      wordCount: Number(total.totalWords) || 0,
       activeUsers,
     },
   }

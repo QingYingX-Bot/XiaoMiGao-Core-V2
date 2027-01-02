@@ -3,6 +3,7 @@ import { statsWaitingMessage } from './stats-time.mjs';
 import { resolveTarget, resolveRobotTarget, currentAccount, currentUser, currentGroup } from './message-stats/targets.mjs';
 import { personalSummary, robotSummary } from './message-stats/summary.mjs';
 import { showClassic } from './message-stats/views.mjs';
+import { createWaterQuery } from './message-stats/query.mjs';
 import { wrapHtml } from './message-stats/classic/templates.mjs';
 import { avatar, clearAvatars } from './message-stats/avatar.mjs';
 import { MiGaoPlugin } from 'migao';
@@ -198,7 +199,7 @@ export default class MessageStats extends MiGaoPlugin {
             admin,
             avatars: new Map(),
             names: new Map(),
-            query: (o) => stats.rank({ ...o, ...(account ? { account } : {}), mode: 'water' }),
+            query: createWaterQuery(stats, account),
             avatar: async (url, id) => {
                 if (config.format !== 'image')
                     return '';

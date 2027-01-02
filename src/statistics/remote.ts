@@ -138,6 +138,8 @@ export class RemoteStatistics {
   waterMember(o: any) { return this.query('waterMember', o, true) }
   waterGroups(o: any) { return this.query('waterGroups', o, true) }
   waterGroup(o: any) { return this.query('waterGroup', o, true) }
+  waterScope(o: any) { return this.query('waterScope', o, true) }
+  waterVisibility(o: any) { return this.query('waterVisibility', o, true) }
   lookupTarget(o: any) { return this.query('lookupTarget', o) }
   accountReport(account?: string) { return this.query('accountReport', { account }) }
   robots(o: any) { return this.query('robots', o) }

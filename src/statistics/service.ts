@@ -484,6 +484,12 @@ export class Statistics {
   waterGroup(o: any) {
     return this.query('waterGroup', o)
   }
+  waterScope(o: any) {
+    return this.query('waterScope', o)
+  }
+  waterVisibility(o: any) {
+    return this.query('waterVisibility', o)
+  }
   lookupTarget(o: any) {
     return this.call('lookupTarget', o)
   }

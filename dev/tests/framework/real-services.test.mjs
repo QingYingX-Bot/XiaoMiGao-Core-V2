@@ -167,7 +167,14 @@ test('UY: real dispatcher selects Shotium, scripts select Puppeteer and backend 
  t.after(()=>{globalThis.Bot=oldBot})
  const self={name:'示例',key:'x',msgCount:20,wordCount:42,activeDays:2,share:1}
  const result={earliest:'2026-01-01',summary:{msgCount:20,activeUsers:1},users:[self],series:[],segments:[],targets:[],platforms:[]}
- globalThis.Bot={makeLog:util.makeLog.bind(util),statistics:{config:{enabled:true,ranking:{format:'image',avatar:false}},rank:o=>o.ranges?Array(5).fill(result):result}}
+ const waterScope=async()=>({earliest:'2026-01-01',groups:1,users:1})
+ const waterOverview=async()=>({summary:{msgCount:20,wordCount:42,activeUsers:1,activeGroups:1},series:[],segments:[],platforms:[],topUsers:[self],topGroups:[]})
+ const waterMembers=async(o)=>({items:[self],total:1,summary:{msgCount:20,activeUsers:1},rankFor:o.rankFor?{rank:1,user:self}:undefined,hidden:null})
+ const waterMember=async()=>({user:self,summary:{msgCount:20,wordCount:42,activeDays:2,continuousDays:1,firstAt:1,lastAt:2,share:1},hours:Array(24).fill(0),segments:[],groups:[],series:[]})
+ const waterGroups=async()=>({items:[],total:0,summary:{groups:0,msgCount:0,wordCount:0,activeUsers:0}})
+ const waterGroup=async()=>({group:{},summary:{msgCount:0,wordCount:0,activeUsers:0},series:[],segments:[],topMembers:[],hidden:{count:0,messages:0,rows:[]},history:{count:0,messages:0,rows:[]}})
+ const waterVisibility=async()=>({rows:[],stats:{active:0,hiddenMessages:0}})
+ globalThis.Bot={makeLog:util.makeLog.bind(util),statistics:{config:{enabled:true,ranking:{format:'image',avatar:false}},waterScope,waterOverview,waterMembers,waterMember,waterGroups,waterGroup,waterVisibility}}
  const water=new Water()
  water.reply=x=>x
  water.render=(_,data)=>data.documentHtml

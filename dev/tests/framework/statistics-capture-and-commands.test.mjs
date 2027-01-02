@@ -162,13 +162,28 @@ test('Z147–154 water commands enforce account and scene boundaries, render fai
   globalThis.Bot = {
     statistics: {
       config: { enabled: true, ranking: { format: 'image' } },
-      rank: async (o) => ({
-        users: [{ name: 'Member', key: o.rankFor, msgCount: 5, share: 1 }],
-        targets: [],
-        summary: { msgCount: 5, activeUsers: 1 },
-        from: '2026-01-01',
-        to: '2026-01-05',
+      waterScope: async () => ({ earliest: '2026-01-01', groups: 1, users: 1 }),
+      waterOverview: async () => ({
+        summary: { msgCount: 5, wordCount: 0, activeUsers: 1, activeGroups: 1 },
+        series: [], segments: [], platforms: [],
+        topUsers: [{ name: 'Member', key: 'u', msgCount: 5, share: 1, position: 1 }],
+        topGroups: [],
       }),
+      waterMembers: async (o) => ({
+        items: [{ name: 'Member', key: 'u', msgCount: 5, share: 1, position: 1 }],
+        rankFor: o.rankFor ? { rank: 1, user: { name: 'Member', key: String(o.rankFor), msgCount: 5, share: 1, position: 1 } } : undefined,
+        total: 1,
+        summary: { msgCount: 5, activeUsers: 1 },
+        hidden: null,
+      }),
+      waterMember: async () => ({
+        user: { name: 'Member', key: 'u' },
+        summary: { msgCount: 5, wordCount: 0, activeDays: 1, continuousDays: 1, firstAt: 0, lastAt: 0, share: 1 },
+        hours: Array(24).fill(0), segments: [], groups: [], series: [],
+      }),
+      waterGroups: async () => ({ items: [], total: 0, summary: { groups: 0, msgCount: 0, wordCount: 0, activeUsers: 0 } }),
+      waterGroup: async () => ({ group: {}, summary: { msgCount: 0, wordCount: 0, activeUsers: 0 }, series: [], segments: [], topMembers: [], hidden: { count: 0, messages: 0, rows: [] }, history: { count: 0, messages: 0, rows: [] } }),
+      waterVisibility: async () => ({ rows: [], stats: { active: 0, hiddenMessages: 0 } }),
     },
   }
   const p = new Plugin()

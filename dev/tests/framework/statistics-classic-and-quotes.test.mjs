@@ -43,6 +43,13 @@ function setup(t) {
     statistics: {
       config: cfg,
       rank: (o) => db.rank(o),
+      waterScope: (o) => db.waterScope(o),
+      waterOverview: (o) => db.waterOverview(o),
+      waterMembers: (o) => db.waterMembers(o),
+      waterMember: (o) => db.waterMember(o),
+      waterGroups: (o) => db.waterGroups(o),
+      waterGroup: (o) => db.waterGroup(o),
+      waterVisibility: (o) => db.waterVisibility(o),
       waterAdmin: (o) => db.tx(() => waterAdmin(db, o)),
       dir,
     },

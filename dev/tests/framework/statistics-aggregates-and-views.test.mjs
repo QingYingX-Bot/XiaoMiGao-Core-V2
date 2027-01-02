@@ -126,6 +126,13 @@ test('Z201–204 commands use actual aggregates, cross-group personal periods an
     statistics: {
       config: cfg,
       rank: (o) => db.rank(o),
+      waterScope: (o) => db.waterScope(o),
+      waterOverview: (o) => db.waterOverview(o),
+      waterMembers: (o) => db.waterMembers(o),
+      waterMember: (o) => db.waterMember(o),
+      waterGroups: (o) => db.waterGroups(o),
+      waterGroup: (o) => db.waterGroup(o),
+      waterVisibility: (o) => db.waterVisibility(o),
       overview: () => ({ recvAll: 12, sendAll: 3, recv: 1, send: 0, users: 1, groups: 0, groupUsers: 0, privateUsers: 1, identities: 1 }),
       trend: (o) => db.rank({ ...o, mode: 'trend', range: 7 }),
     },
